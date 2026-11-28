@@ -337,6 +337,21 @@ stop_fake_mode_if_running() {
 # first, right after the initial kill) installed fine, but Mount Bridge and
 # Simulator (built afterwards) both failed with "Text file busy" despite
 # the same kill having run moments earlier for all three.
+# Ekos loses its INDI connection when the Web Manager profile is restarted (a driver rebuild does that) and does not come back on
+# its own. Ask before stopping the profile, reconnect after starting it - only if it was connected (gui_installer/ekos_session.py).
+ekos_session_was_connected() {
+  python3 "${pifinder_stellarmate_dir}/gui_installer/ekos_session.py" connected >/dev/null 2>&1
+}
+
+reconnect_ekos_session() {
+  echo "-> Reconnecting Ekos (restarting the INDI profile cut its connection) ..."
+  if python3 "${pifinder_stellarmate_dir}/gui_installer/ekos_session.py" reconnect; then
+    echo "✅ Ekos is connected again."
+  else
+    add_warning "Ekos did not connect again after the INDI profile restart - in KStars press Stop, then Start in Ekos."
+  fi
+}
+
 # Records the SMOS version this setup/restore completed against, so the Control
 # Center (and bin/smos_update_guard.py, when the Control Center itself was
 # wiped) can tell that a later SMOS update still needs a post-update restore.

@@ -170,6 +170,7 @@
       <li><strong>Uninstall</strong>: see its <a href="#uninstall">own section</a> below - the most severe entry here, also removes this Control Center's own checkout.</li>
     </ul>
   </li>
+  <li><strong>Ekos after a run</strong>: rebuilding the drivers restarts the INDI profile, which cuts Ekos' connection. If Ekos was connected before, the run stops and starts it again and waits until it is connected; if that fails, the summary says so - then press <em>Stop</em> and <em>Start</em> in Ekos.</li>
   <li><strong>Run Again</strong> (shown after a run finishes): resets this page back to the choice buttons above, without shutting anything down - use this if there's another install/update to do next. This webserver is meant to just keep running; restart it via PiFinder's own "Start Setup Wizard" button on the PFSM page if it's ever off, and stop it deliberately via <code>launch_setup_gui.sh --shutdown-webserver</code> from a terminal if you actually want to.</li>
 </ul>
 

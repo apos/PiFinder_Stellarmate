@@ -4,15 +4,16 @@
 
 ![PiFinder am Teleskop unter Sternenhimmel](docs/images/readme/PiFinder.jpg)
 
-> ### 🚀 **Release-Hinweis — v3.2.0**
+> ### 🚀 **Release-Hinweis — v3.2.1**
 >
 > Weniger falsche Bewegungen aus falschen Daten. **Noch nicht stabil** und nicht unter echtem Himmel getestet - bitte zuerst
-> [Stand von 3.2.0](#stand-von-320-noch-nicht-stabil) lesen.
+> [Stand von 3.2.1](#stand-von-321-noch-nicht-stabil) lesen.
 >
 > * **Unsichere Plate-Solves werden nicht benutzt**: Die Mount Bridge bewegt und synct darauf nichts (einstellbar, "Solve
 >   certainty").
 > * **Multi-Point-Alignment** zählt auch einen Punkt, den eine Montierung mit eigenem Modell übernommen hat.
 > * Control Center: Die Versionen stehen im Kopf; der Mount-Bridge-Bereich ist zentriert.
+> * 3.2.1: Nach Installation oder Update verbindet sich Ekos wieder von selbst mit INDI.
 > * Aufgeräumt: Eine ungenutzte Datei, die alle Sicherheitsmeldungen auslöste, ist weg; Discord-Links aktualisiert.
 >
 > Neu in 3.1.0: Park ist Park, OnStep über USB, Montierungen mit eigenem Alignment, Zeit- und Standortprüfung. Neu in 3.0.0:
@@ -65,7 +66,7 @@ lebt in [Readme_design_decisions_de.md](Readme_design_decisions_de.md).)
 >
 > * Gepinnt auf **PiFinder 2.6.4** auf **StellarMate OS 2.4.0** (Arch Linux) über `version.txt` /
 >   `pifinder_stellarmate_setup.sh` — ein fester Release-Tag, nicht der bewegliche HEAD des upstream
->   `release`-Branches. Mit PFSM 3.2.0 bisher auf einem Pi 5 getestet; Pi 4 und x86 stehen aus —
+>   `release`-Branches. Mit PFSM 3.2.1 bisher auf einem Pi 5 getestet; Pi 4 und x86 stehen aus —
 >   [Versionskompatibilität](#versionskompatibilität) hat die Details.
 > * **Pi 5 Tastatur ⚠️** — ein Geekworm-X1203-UPS-Shield belegt GPIO 16 gemeinsam mit Tastatur-
 >   Spalte 0 (Tasten 7/4/1/LEFT), die Spalte fällt aus. Hardware-Konflikt zwischen den zwei
@@ -81,9 +82,9 @@ lebt in [Readme_design_decisions_de.md](Readme_design_decisions_de.md).)
 
 ---
 
-## Stand von 3.2.0: noch nicht stabil
+## Stand von 3.2.1: noch nicht stabil
 
-3.2.0 ist ein Release für alle, die beim Testen helfen möchten. Es wurde **noch nicht unter echtem Himmel getestet**.
+3.2.1 ist ein Release für alle, die beim Testen helfen möchten. Es wurde **noch nicht unter echtem Himmel getestet**.
 
 | Bereich | Stand |
 |---|---|
@@ -108,7 +109,7 @@ Alles weitere Offene: [Issues](https://github.com/apos/PiFinder_Stellarmate/issu
 
 ## Inhaltsverzeichnis
 
-1. [Stand von 3.2.0](#stand-von-320-noch-nicht-stabil)
+1. [Stand von 3.2.1](#stand-von-321-noch-nicht-stabil)
 2. [Schnellstart](#schnellstart)
 3. [Hauptfunktionen & Änderungen](#hauptfunktionen--änderungen)
 4. [Hardware-Anforderungen](#hardware-anforderungen)
@@ -513,7 +514,7 @@ das zu wiederholen.
 
 | PiFinder | SMOS | Pi 4 | Pi 5 | UTM x86 (Dev / Simulator) |
 |---|---|---|---|---|
-| 2.6.4 | 2.4.0 | — (3.x noch nicht getestet) | ✅ PFSM 3.2.0 mit simuliertem Himmel und den INDI-Simulatoren, automatischer Regressionslauf, ein echter OnStep drinnen; kein Kamera- oder Himmelstest; Tastaturspalte mit UPS-Shield ausgefallen (siehe oben) | — (3.0.0 noch nicht getestet) |
+| 2.6.4 | 2.4.0 | — (3.x noch nicht getestet) | ✅ PFSM 3.2.1 mit simuliertem Himmel und den INDI-Simulatoren, automatischer Regressionslauf, ein echter OnStep drinnen; kein Kamera- oder Himmelstest; Tastaturspalte mit UPS-Shield ausgefallen (siehe oben) | — (3.0.0 noch nicht getestet) |
 | 2.6.3 | 2.4.0 | ✅ getestet — echtes Update 2.3.0 → 2.4.0, Restore, Reboot von NVMe (siehe NVMe-Hinweis unter "SMOS-Updates"); Kamera-Hardwaretest steht aus | ⚠️ unter 2.4.0 nicht verifiziert (seit dem Update nicht erreichbar) | ✅ getestet — echtes Update 2.3.0 → 2.4.0 und Restore, Control Center, Mount Bridge gegen den PiFinder Simulator |
 | 2.6.3 | 2.3.0 | ✅ vollständig getestet | ✅ vollständig getestet | ✅ getestet — Installation, Control Center, Mount Bridge gegen den PiFinder Simulator (kein echtes Plate-Solving; siehe [Readme_UTM_dev_X86_de.md](Readme_UTM_dev_X86_de.md)) |
 | 2.6.0 | 2.2.1 | ✅ vollständig getestet | ✅ GPS/Web-UI/OLED bestätigt, ⚠️ Tastatur mit angeschlossenem Geekworm-X1203-UPS teilweise unbrauchbar (GPIO-16-Konflikt, siehe Banner oben) — Kamera-Adapterkabel ausstehend | — |

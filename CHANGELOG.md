@@ -5,6 +5,15 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+## [3.2.1] - 2026-11-28
+**Not stable yet** - read [Status of 3.2.1](https://github.com/apos/PiFinder_Stellarmate/blob/v3.2.1/README.md#status-of-321-not-stable-yet) before installing.
+
+### Fixed
+
+- Install / update: after the drivers were rebuilt, Ekos stayed disconnected from INDI (KStars' INDI panel reached no device).
+  When Ekos was connected before, it is now stopped, started and awaited again - also by `bin/build_indi_onstep_fix.sh`. New
+  `gui_installer/ekos_session.py`, `test_tools/ekos_session_test.py`.
+
 ## [3.2.0] - 2026-11-28
 **Not stable yet** - read [Status of 3.2.0](https://github.com/apos/PiFinder_Stellarmate/blob/v3.2.0/README.md#status-of-320-not-stable-yet) before installing.
 
