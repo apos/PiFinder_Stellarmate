@@ -72,6 +72,10 @@ fi
 
 echo "-> Stopping INDI server (if running) to avoid 'Text file busy'..."
 active_profile="$(curl -s http://localhost:8624/api/server/status 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d[0].get("active_profile",""))' 2>/dev/null || true)"
+ekos_was_connected=false
+if [[ -n "${active_profile}" ]]; then
+    ekos_session_was_connected && ekos_was_connected=true
+fi
 curl -s -X POST http://localhost:8624/api/server/stop >/dev/null 2>&1 || true
 sleep 1
 
@@ -92,6 +96,10 @@ sudo mv -f /usr/bin/indi_lx200generic.new /usr/bin/indi_lx200generic
 if [[ -n "${active_profile}" ]]; then
     echo "-> Restarting INDI server with profile '${active_profile}'..."
     curl -s -X POST "http://localhost:8624/api/server/start/${active_profile// /%20}" >/dev/null 2>&1 || true
+    if [[ "${ekos_was_connected}" == true ]]; then
+        sleep 3
+        reconnect_ekos_session
+    fi
 fi
 
 echo ""
