@@ -134,6 +134,17 @@
     white-space: nowrap;
   }
   #cc-hostname svg { flex-shrink: 0; }
+  /* The PiFinder_Stellarmate release as a chip on the title; the operating system's version follows the hostname. */
+  #cc-version {
+    align-self: center;
+    border: 1px solid #444;
+    border-radius: 999px;
+    padding: 1px 8px;
+    color: #8a8a8a;
+    font-size: 0.75rem;
+    font-weight: normal;
+    white-space: nowrap;
+  }
   @media (max-width: 767px) {
     h1 { font-size: 1.05rem; }
     #cc-header-icon { width: 22px; height: 22px; }
@@ -1638,11 +1649,13 @@
      feedback, this is the one thing in the tile the user actually needs at
      a glance, so it belongs next to the piece that produces it, at full
      size (not shrunk into a small badge). */
-  #mb-sky-layout { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.4rem 1.1rem; margin: 0.6rem 0 0.3rem 0; }
-  /* max-width: the diagram and the sky sit next to each other from the left edge instead of the sky being pushed to the far
-     right (its content, three badges in a row, is about 21rem wide); below 600 px the diagram is stacked anyway. */
+  /* Centred (owner, 2026-11-28: left-aligned the area looked restless): the badges, the sky picture and the card share one axis
+     when stacked, and the two columns stand together in the middle when side by side. */
+  #mb-sky-layout { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 0.4rem 1.1rem; margin: 0.6rem 0 0.3rem 0; }
+  /* max-width: the diagram and the sky stay next to each other instead of the sky being pushed to the far right (its content,
+     three badges in a row, is about 21rem wide); below 600 px the diagram is stacked anyway. */
   #mb-diagram { flex: 1 1 330px; min-width: 0; max-width: 22rem; container-type: inline-size; }
-  #mb-groups { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
+  #mb-groups { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.3rem; }
   .mb-grp { display: flex; align-items: center; gap: 0.3rem; flex-wrap: nowrap; }
   /* Middle group: Drift | Bridge (with Ekos, WM) | Alt on equal side columns, so the Bridge badge is always
      the centre and PiFinder, Bridge and Mount line up on one axis when stacked. */
@@ -1652,8 +1665,8 @@
   .mb-grp-mid > #mb-horizon-badge { grid-column: 3; grid-row: 1; justify-self: start; }
   /* Not enough room for one row: stack the groups centred, the blue arrows turn vertical between them. */
   @container (max-width: 600px) {
-    /* fit-content: the stacked diagram as a whole sits at the left edge; its elements stay centred on one axis inside it. */
-    #mb-groups { flex-direction: column; align-items: center; gap: 0; width: fit-content; }
+    /* fit-content with auto margins: the stacked diagram as a whole is centred, its elements on one axis inside it. */
+    #mb-groups { flex-direction: column; align-items: center; gap: 0; width: fit-content; margin-inline: auto; }
     #mb-groups > .mb-arrow { transform: rotate(90deg); min-width: 0; width: 2.2rem; height: 2.2rem; display: flex;
       align-items: center; justify-content: center; margin: -0.15rem 0; }
   }
@@ -2475,6 +2488,7 @@
       <span id="cc-title-full">PiFinder on Stellarmate Control Center</span>
       <span id="cc-title-short">Control Center</span>
       <span id="cc-title-role-suffix"></span>
+      <span id="cc-version" style="display:none;"></span>
     </h1>
     <span id="cc-hostname" title="This device's hostname - tells multiple open tabs/devices apart">
       <svg id="cc-device-icon-pi" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
@@ -2488,7 +2502,7 @@
         <rect x="2" y="4" width="20" height="13" rx="1.5"/>
         <line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>
       </svg>
-      <span id="cc-hostname-text"></span>
+      <span><span id="cc-hostname-text"></span><span id="cc-smos-version" title="StellarMate OS version of this device"></span></span>
     </span>
   </div>
   <button id="night-mode-toggle" onclick="toggleNightMode()" title="Night mode - all text glowing red, easier on dark-adapted eyes"><span class="nm-icon">&#9789;</span><span class="nm-label"> Night mode</span></button>
@@ -3393,8 +3407,8 @@ sudo systemctl start pifinder</pre>
           <div class="ql-section" id="onstep-web-row" style="display:none;"><span class="ql-label">OnStep Web UI:</span><span id="onstep-web-link"></span></div>
           <div class="hgroup-divider"></div>
           <div class="ql-section"><span class="ql-label">PFSM GitHub:</span><a href="https://github.com/apos/PiFinder_Stellarmate#readme" target="_blank" rel="noopener">Project docs</a><a href="https://github.com/apos/PiFinder_Stellarmate/blob/main/Readme_PiFinder_LX200.md" target="_blank" rel="noopener">INDI / LX200 docs</a></div>
-          <div class="ql-section"><span class="ql-label">PiFinder:</span><a href="https://pifinder.readthedocs.io/en/release/user_guide.html" target="_blank" rel="noopener">User Guide</a><a href="https://www.pifinder.io/support" target="_blank" rel="noopener">Support</a><a href="https://discord.gg/PFhduXzv5" target="_blank" rel="noopener">Discord</a></div>
-          <div class="ql-section"><span class="ql-label">StellarMate:</span><a href="https://stellarmate.com/" target="_blank" rel="noopener">stellarmate.com</a><a href="https://discord.gg/6ptpCwGUF" target="_blank" rel="noopener">Discord</a></div>
+          <div class="ql-section"><span class="ql-label">PiFinder:</span><a href="https://pifinder.readthedocs.io/en/release/user_guide.html" target="_blank" rel="noopener">User Guide</a><a href="https://www.pifinder.io/support" target="_blank" rel="noopener">Support</a><a href="https://discord.gg/wSPER2jt9" target="_blank" rel="noopener">Discord</a></div>
+          <div class="ql-section"><span class="ql-label">StellarMate:</span><a href="https://stellarmate.com/" target="_blank" rel="noopener">stellarmate.com</a><a href="https://discord.gg/SbQsy9Ykh" target="_blank" rel="noopener">Discord</a></div>
         </div>
       </div>
       </div>
@@ -7647,6 +7661,7 @@ async function init() {
   }
   // #268: hostname + device-type icon in the sticky header - a fixed fact
   // about this instance, so populated once here rather than every poll.
+  applyVersionLabels(data.pfsm_version, data.pfsm_unreleased, data.smos_version);
   if (data.hostname) {
     document.getElementById('cc-hostname-text').textContent = data.hostname;
     cachedHostname = data.hostname;
@@ -8154,6 +8169,18 @@ new MutationObserver(() => { showInstallTerminal(); updateLogExpandButton(); }).
   document.getElementById('log'), { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['class'] }
 );
 showInstallTerminal();
+
+// ---- version labels (begin) ----
+// Header: "v3.2.0" on the title, "· SMOS 2.4.0" behind the hostname. Whatever is unknown is simply not shown. A checkout with
+// changes after the release says so in the chip's tooltip.
+function applyVersionLabels(version, unreleased, smos) {
+  const chip = document.getElementById('cc-version');
+  chip.style.display = version ? '' : 'none';
+  chip.textContent = version ? 'v' + version : '';
+  chip.title = version ? 'PiFinder_Stellarmate ' + version + (unreleased ? ' plus changes that are not released yet' : '') : '';
+  document.getElementById('cc-smos-version').textContent = smos ? ' \u00b7 SMOS ' + smos : '';
+}
+// ---- version labels (end) ----
 
 // ---- show install run (begin) ----
 // The button of the "... is running" banner: opens the tile and its terminal if they are folded away and scrolls there, so that

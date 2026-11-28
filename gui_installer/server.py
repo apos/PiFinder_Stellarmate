@@ -4838,6 +4838,30 @@ def _read_first_line(path: Path):
     return v or None
 
 
+_CHANGELOG_RELEASE = re.compile(r"^## \[(\d+\.\d+\.\d+)\]")
+
+
+def _pfsm_version(changelog: Path = None):
+    """(version, unreleased) of this PiFinder_Stellarmate checkout, for the page header: the newest "## [x.y.z]" heading of the
+    changelog, and whether "[Unreleased]" above it already has entries (a checkout between two releases). Read from the file, not
+    from git: it is right without tags, in a copy and on any branch. (None, False) when there is no readable release heading."""
+    try:
+        text = (changelog or REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None, False
+    unreleased = False
+    section = False
+    for line in text.splitlines():
+        release = _CHANGELOG_RELEASE.match(line)
+        if release:
+            return release.group(1), unreleased
+        if line.startswith("## "):
+            section = line.startswith("## [Unreleased]")
+        elif section and line.startswith("- "):
+            unreleased = True
+    return None, False
+
+
 def _nvme_system_info() -> dict:
     """Is this device booted from a non-default-labelled root (the NVMe/USB
     layout, label SM_ROOT_NVM)? A SMOS update can rewrite the boot
@@ -5298,6 +5322,9 @@ class Handler(BaseHTTPRequestHandler):
                     # not just by IP in the URL bar.
                     "hostname": socket.gethostname(),
                     "device_type": _get_device_type(),
+                    "pfsm_version": _pfsm_version()[0],
+                    "pfsm_unreleased": _pfsm_version()[1],
+                    "smos_version": _read_first_line(SMOS_VERSION_FILE),
                     "maintenance_mode_since": _maintenance_mode_since,
                     "sim_mismatch_ever_resolved": _sim_mismatch_ever_resolved,
                     "pifinder_service_auto_stopped_for_remote": (
