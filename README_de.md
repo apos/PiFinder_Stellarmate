@@ -12,6 +12,7 @@
 > * **Unsichere Plate-Solves werden nicht benutzt**: Die Mount Bridge bewegt und synct darauf nichts (einstellbar, "Solve
 >   certainty").
 > * **Multi-Point-Alignment** zählt auch einen Punkt, den eine Montierung mit eigenem Modell übernommen hat.
+> * Control Center: Die Versionen stehen im Kopf; der Mount-Bridge-Bereich ist zentriert.
 > * Aufgeräumt: Eine ungenutzte Datei, die alle Sicherheitsmeldungen auslöste, ist weg; Discord-Links aktualisiert.
 >
 > Neu in 3.1.0: Park ist Park, OnStep über USB, Montierungen mit eigenem Alignment, Zeit- und Standortprüfung. Neu in 3.0.0:

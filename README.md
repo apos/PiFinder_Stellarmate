@@ -11,6 +11,7 @@
 >
 > * **Uncertain plate solves are not used**: the Mount Bridge neither moves nor syncs on them (adjustable, "Solve certainty").
 > * **Multi-Point Alignment** also counts a point that a mount with its own model took in.
+> * Control Center: the versions are shown in the header; the Mount Bridge area is centred.
 > * Housekeeping: an unused file that raised all security alerts is gone; Discord links updated.
 >
 > New in 3.1.0: park is park, OnStep over USB, mounts with their own alignment, time and location check. New in 3.0.0: GoTo
