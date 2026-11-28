@@ -70,7 +70,9 @@ build_and_install_indi_drivers() {
     # chance to matter, because the run that's SUPPOSED to leave the
     # device working again was the one guaranteeing it didn't, every time.
     active_profile="$(curl -s http://localhost:8624/api/server/status 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d[0].get("active_profile",""))' 2>/dev/null || true)"
+    local ekos_was_connected=false
     if [ -n "${active_profile}" ]; then
+        ekos_session_was_connected && ekos_was_connected=true
         curl -s -X POST http://localhost:8624/api/server/stop >/dev/null 2>&1 || true
     fi
     pkill -f "^(/[^ ]*/)?indi_pifinder_lx200( |\$)" 2>/dev/null || true
@@ -110,6 +112,10 @@ build_and_install_indi_drivers() {
         sleep 2
         echo "-> Restarting Web Manager profile '${active_profile}' (was running before this rebuild)..."
         curl -s -X POST "http://localhost:8624/api/server/start/${active_profile// /%20}" >/dev/null 2>&1 || true
+        if [ "${ekos_was_connected}" = true ]; then
+            sleep 3
+            reconnect_ekos_session
+        fi
     fi
 
     # for bin/compat_check.py: which libindi these drivers were built against

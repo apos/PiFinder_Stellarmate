@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The version the Control Center shows comes from the changelog (gui_installer/server.py, _pfsm_version).
 
-    python3 test_tools/version_labels_test.py
+    python3 test_tools/pfsm_version_test.py
 """
 import os
 import sys
