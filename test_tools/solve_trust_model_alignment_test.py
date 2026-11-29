@@ -178,8 +178,16 @@ def main(argv):
             switch(BRIDGE, "BRIDGE_MODE", "MODE_OFF")
             if limit:
                 indi_client.set_number(BRIDGE, "SOLVE_CERTAINTY", {"MIN_DIGITS": 8}, port=PORT)
-            with open(config) as f:
-                check("4 the limit is saved", "SOLVE_CERTAINTY" in f.read())
+            # The Bridge writes its configuration after it has handled the new value, not before set_number() returns: wait for it
+            # (on the slower UTM the file was read before the write, 2026-11-29).
+            def saved():
+                with open(config) as f:
+                    return "SOLVE_CERTAINTY" in f.read()
+            ok = until(saved, 10)
+            if not ok:
+                with open(config) as f:
+                    print("      config file without SOLVE_CERTAINTY:\n" + f.read(), flush=True)
+            check("4 the limit is saved", ok)
 
             # Multi-Point Alignment: PiFinder sees the scope beside every GoTo target, differently each time, so the model cannot
             # pass through all points and report each of them.
