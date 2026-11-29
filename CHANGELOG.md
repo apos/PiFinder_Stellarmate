@@ -7,6 +7,7 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ### Changed
 
+- Control Center: the reboot and shutdown questions, the power group label and the lost-connection notice name the device by its hostname instead of "the Pi" (the UTM asked "Reboot this Pi"). Test: `test_tools/power_device_name_test.js`
 - Control Center: "Optional external hardware" is a section of its own in the Simulation, Test and Power tile, no longer hidden inside "Hardware test and details" (visible when the hardware test is collapsed)
 - Regression runner: fetches the `bats-core` submodule itself when it is missing (a device installed through the Control Center has no submodules); a failed fetch counts as a failure instead of a silent skip
 
