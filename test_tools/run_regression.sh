@@ -58,10 +58,18 @@ offline() {
         pfsm_bridge_status pfsm_version pifinder_sky_follow pifinder_sky_renderer sky_math solver_arch_patch target_status; do
         run "${f}_test" 300 "$PY" "test_tools/${f}_test.py"
     done
+    # bats-core is a git submodule that the setup's install/update path does not fetch (developer tooling only), so a device that
+    # was installed or updated through the Control Center does not have it. Fetch it here instead of skipping the shell tests.
+    if [ ! -x bin/tests/vendor/bats-core/bin/bats ]; then
+        echo "      fetching the bats-core submodule for the shell tests ..."
+        git submodule update --init bin/tests/vendor/bats-core >"$LOGS/bats_fetch.log" 2>&1
+    fi
     if [ -x bin/tests/vendor/bats-core/bin/bats ]; then
         run shell_bats 600 bash bin/tests/run_all.sh
     else
-        echo "skip  shell tests: run 'git submodule update --init --recursive' first"
+        FAILED=$((FAILED + 1))
+        RESULTS+=("FAIL  shell tests: the bats-core submodule could not be fetched  $LOGS/bats_fetch.log")
+        echo "${RESULTS[-1]}"
     fi
 }
 
