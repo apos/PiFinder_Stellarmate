@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Fixed
+
+- PiFinder LX200 driver: RA and DEC were reported swapped, for as long as the connection lived, after PiFinder had answered one request late. The driver asks again after 2 s; the late answer stayed in the socket (`tcflush()` does nothing on a TCP socket) and was read as the answer to the next request, so every later request got the answer to the one before. The driver now throws away what is waiting before each request and checks that a reply is of the kind that was asked for (RA `HH:MM:SS`, DEC `+DD*MM'SS`). Test: `test_tools/lx200_stale_reply_test.py` (fails with the old binary, passes with the new one)
+
 ## [3.2.1] - 2026-11-28
 **Not stable yet** - read [Status of 3.2.1](https://github.com/apos/PiFinder_Stellarmate/blob/v3.2.1/README.md#status-of-321-not-stable-yet) before installing.
 
