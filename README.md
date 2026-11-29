@@ -104,16 +104,17 @@ Everything else that is open: [issues](https://github.com/apos/PiFinder_Stellarm
 1. [Status of 3.2.1](#status-of-321-not-stable-yet)
 2. [Quick Start](#quick-start)
 3. [Key Features & Changes](#key-features--changes)
-4. [Hardware Requirements](#hardware-requirements)
-5. [Installation](#installation)
-6. [After Installation: PiFinder's "PFSM" Page](#after-installation-pifinders-pfsm-page)
-7. [Ports](#ports)
-8. [Using the INDI Driver](#using-the-indi-driver)
-9. [SMOS Updates](#smos-updates)
-10. [Version Compatibility](#version-compatibility)
-11. [Roadmap](#roadmap)
-12. [Uninstallation](#uninstallation)
-13. [See Also](#see-also)
+4. [Use Cases and HowTo Videos](#use-cases-and-howto-videos)
+5. [Hardware Requirements](#hardware-requirements)
+6. [Installation](#installation)
+7. [After Installation: PiFinder's "PFSM" Page](#after-installation-pifinders-pfsm-page)
+8. [Ports](#ports)
+9. [Using the INDI Driver](#using-the-indi-driver)
+10. [SMOS Updates](#smos-updates)
+11. [Version Compatibility](#version-compatibility)
+12. [Roadmap](#roadmap)
+13. [Uninstallation](#uninstallation)
+14. [See Also](#see-also)
 
 ---
 
@@ -211,6 +212,27 @@ This setup modifies the stock PiFinder installation to better integrate with Ste
 *   **Comprehensive IP Address Display:** The web interface and the device's OLED status screen now show all available non-localhost IP addresses, providing better network visibility.
 *   **Dynamic User:** The web interface authentication is patched to use the current system user (e.g., `stellarmate`) instead of a hardcoded default.
 *   **Password-Protected Setup GUI:** `gui_installer/`'s webserver (destructive reinstall/update/reboot actions) now requires the same system-user password as PiFinder's own Remote login, checked via PAM — no separate password to remember.
+
+## Use Cases and HowTo Videos
+
+What you do with PFSM, numbered once and kept stable (U1, U2, ...). Each use case gets a short HowTo video. The videos are recorded
+on a test machine with simulators (Telescope Simulator, GSC sky simulation); the title card of every video names the versions
+it was recorded with (PFSM, PiFinder, SMOS, KStars, INDI).
+
+| No. | Use case | Video |
+|---|---|---|
+| U1 | **GoTo from the StellarMate app:** the mount slews, lands a little off, PiFinder solves the sky and the Mount Bridge corrects it | recorded, *not released yet* |
+| U2 | **Set up anywhere, then Sync mount from PiFinder:** the Sky panel shows where PiFinder points; one click and mount and PiFinder agree | planned |
+| U3 | **Multi-Point Alignment** with two stars around the target, then a new target | planned |
+| U4 | **GoTo from KStars on "PiFinder LX200":** the target goes to PiFinder (Push-To), the mount follows in the GoTo coupling | planned |
+| U5 | **Fine-tune with the direction keys** after arriving: the new position is kept | planned |
+| U6 | **Stop during a GoTo:** nothing drives on afterwards | planned |
+| U7 | **The scope was bumped:** a question card; keep the new position or go back to the target | planned |
+| U8 | **Dobson without GoTo:** Push-To only, choosing the mode | planned |
+| U9 | **PiFinder Client and Control host:** a PiFinder on one device, the mount on another | planned |
+| U10 | **Ekos profile and One-Click Setup:** the setup checklist turns green step by step, self-healing included | planned |
+| U11 | **Coupling modes compared:** Verify/Alert only, Auto-correct (Sync), GoTo | planned |
+| U12 | **Below the horizon:** the mount refuses a Sync or GoTo, and a recovery card appears | planned |
 
 ## Hardware Requirements
 
