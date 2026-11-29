@@ -186,13 +186,13 @@ Not covered: an automatic rebuild of the venv (planned), and what a SMOS delta u
 
 ## 6. What is missing (verified gaps)
 
-1. **No functional check built into the installation or the update.** The run ends with a summary of versions, the warnings, and a
+1. **No functional check built into the installation or the update result.** The run ends with a summary of versions, the warnings, and a
    probe whether the Control Center answers. Nothing in the setup asks the questions that matter: does `pifinder.service` run, does
    PiFinder's own API answer, are the three INDI drivers in the catalog and loadable, are all patches applied, do the
-   venv packages import? The Control Center has pieces of this (the status badges, the readiness checklist, the hardware test), but they
-   are not part of the setup's result. `help.html` says "Test Hardware" runs automatically once when the Control Center starts; the
-   code shows the button and the request handler but **no automatic call** (checked in `status_page.html` and `server.py`), so
-   either the help text is stale or the call is indirect. This is the largest gap; chapter 8 proposes one common check.
+   venv packages import? The Control Center has pieces of this: the status badges, the readiness checklist, and **Test Hardware, which
+   runs by itself when the Control Center starts** (`server.py`: a startup thread waits until PiFinder answers, runs the test and repeats it
+   until the GPS result is known) and on demand. They are not part of the setup's own result. (An earlier version of this paragraph said the
+   test only runs on a button press; that was wrong.) This is the largest gap; chapter 8 proposes one common check.
 2. **The post-checkout copy list exists twice, and the fresh-install branch has none.** Reinstall and update copy five groups of files;
    a fresh install relies on the patch script, which only copies `gps_stellarmate.py`. `diffs/server_py.diff` references the
    template `smos.html` without creating it. **To verify before any change:** one real fresh install (`bin/simulate_fresh_install.sh

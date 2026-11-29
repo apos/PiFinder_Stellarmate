@@ -58,18 +58,27 @@ offline() {
         pfsm_bridge_status pfsm_version pifinder_sky_follow pifinder_sky_renderer sky_math solver_arch_patch target_status; do
         run "${f}_test" 300 "$PY" "test_tools/${f}_test.py"
     done
+    # bats-core is a git submodule that the setup's install/update path does not fetch (developer tooling only), so a device that
+    # was installed or updated through the Control Center does not have it. Fetch it here instead of skipping the shell tests.
+    if [ ! -x bin/tests/vendor/bats-core/bin/bats ]; then
+        echo "      fetching the bats-core submodule for the shell tests ..."
+        git submodule update --init bin/tests/vendor/bats-core >"$LOGS/bats_fetch.log" 2>&1
+    fi
     if [ -x bin/tests/vendor/bats-core/bin/bats ]; then
         run shell_bats 600 bash bin/tests/run_all.sh
     else
-        echo "skip  shell tests: run 'git submodule update --init --recursive' first"
+        FAILED=$((FAILED + 1))
+        RESULTS+=("FAIL  shell tests: the bats-core submodule could not be fetched  $LOGS/bats_fetch.log")
+        echo "${RESULTS[-1]}"
     fi
 }
 
 driver() {
     local build="indi_pifinder_bridge/build"
     run driver_build 900 bash -c "cmake -S indi_pifinder_bridge -B $build -DCMAKE_BUILD_TYPE=Release && cmake --build $build -j3"
+    run lx200_driver_build 900 bash -c "cmake -S indi_pifinder -B indi_pifinder/build -DCMAKE_BUILD_TYPE=Release && cmake --build indi_pifinder/build -j3"
     local port
-    for port in 7689 7690 7691 7692 7693 7694 7695 7696 7697 7698 7699 9998 9999; do
+    for port in 7688 7689 7690 7691 7692 7693 7694 7695 7696 7697 7698 7699 4199 9998 9999; do
         if ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$port\$"; then
             echo "skip  driver tests: port $port is in use"
             FAILED=$((FAILED + 1))
@@ -77,7 +86,7 @@ driver() {
         fi
     done
     local t
-    for t in bridge_late_mount bridge_switch_mount bridge_off_stops_slew onstep_controller onstep_usb_alignment park_home_controller_goto mpa_onstep solve_trust_model_alignment; do
+    for t in bridge_late_mount bridge_switch_mount bridge_off_stops_slew onstep_controller onstep_usb_alignment park_home_controller_goto mpa_onstep solve_trust_model_alignment lx200_stale_reply; do
         run "${t}_test" 600 "$PY" "test_tools/${t}_test.py"
     done
 }

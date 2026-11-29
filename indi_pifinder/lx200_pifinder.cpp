@@ -46,6 +46,8 @@
 #include "lx200driver.h"
 #include "connectionplugins/connectiontcp.h"
 
+#include <cctype>
+#include <cerrno>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -205,6 +207,42 @@ std::optional<PiFinderHardwareStatus> httpGetPiFinderHardwareStatus(const std::s
 // one long LX200_TIMEOUT-second block per read (see readWithRetry()).
 static constexpr int LX200_READ_ATTEMPT_TIMEOUT = 2;
 static constexpr int LX200_READ_MAX_ATTEMPTS = 3;
+
+// What PiFinder answers to ":GR#" (right ascension, "HH:MM:SS#") and to ":GD#" (declination, "+DD*MM'SS#"). A reply of the
+// other kind to a request means the replies are out of step with the requests; it must not be taken as the answer.
+static bool looksLikeRa(const char *reply)
+{
+    return std::isdigit(static_cast<unsigned char>(reply[0])) && std::strchr(reply, ':') != nullptr;
+}
+
+static bool looksLikeDec(const char *reply)
+{
+    return reply[0] == '+' || reply[0] == '-';
+}
+
+// Empties what is waiting on the link, WITHOUT waiting. tcflush() empties the input queue of a terminal only: on the TCP
+// socket that reaches PiFinder's LX200 server it does nothing. An answer that arrived after its request had timed out (the
+// driver then asks again, see readWithRetry()) therefore stayed in the socket and was read as the answer to the NEXT request,
+// for as long as the connection lived: every later request got the answer to the one before, RA showed the declination and
+// DEC the right ascension (found live on the UTM, 2026-11-29). Returns the number of bytes thrown away.
+static int discardPendingInput(int fd)
+{
+    char junk[256];
+    int discarded = 0;
+    for (;;)
+    {
+        const ssize_t n = recv(fd, junk, sizeof(junk), MSG_DONTWAIT);
+        if (n > 0)
+        {
+            discarded += static_cast<int>(n);
+            continue;
+        }
+        if (n < 0 && errno == ENOTSOCK)
+            tcflush(fd, TCIFLUSH);   // a serial link, which tcflush() does serve
+        break;
+    }
+    return discarded;
+}
 
 // Standalone driver executable: no multi-driver Loader/fat-binary needed.
 // Links directly against the system's libindilx200/libindidriver.
@@ -431,7 +469,7 @@ bool LX200_PIFINDER::ReadScopeStatus()
     double ra_val, dec_val;
 
     // Get RA
-    if (readWithRetry("#:GR#", ra_response, sizeof(ra_response)) != 0)
+    if (readWithRetry("#:GR#", ra_response, sizeof(ra_response), looksLikeRa) != 0)
     {
         LOG_ERROR("Failed to get RA from PiFinder.");
         return false;
@@ -444,7 +482,7 @@ bool LX200_PIFINDER::ReadScopeStatus()
     }
 
     // Get Dec
-    if (readWithRetry("#:GD#", dec_response, sizeof(dec_response)) != 0)
+    if (readWithRetry("#:GD#", dec_response, sizeof(dec_response), looksLikeDec) != 0)
     {
         LOG_ERROR("Failed to get Dec from PiFinder.");
         return false;
@@ -576,14 +614,20 @@ void LX200_PIFINDER::pollCurrentTarget()
 // See the header's own comment and this file's LX200_READ_ATTEMPT_TIMEOUT/
 // LX200_READ_MAX_ATTEMPTS for why this retries instead of using one long
 // LX200_TIMEOUT-second block per read.
-int LX200_PIFINDER::readWithRetry(const char *data, char *response, int max_response_length)
+int LX200_PIFINDER::readWithRetry(const char *data, char *response, int max_response_length, bool (*valid)(const char *))
 {
     int rc = -1;
     for (int attempt = 0; attempt < LX200_READ_MAX_ATTEMPTS; ++attempt)
     {
         rc = setStandardProcedureAndReturnResponse(fd, data, response, max_response_length, LX200_READ_ATTEMPT_TIMEOUT);
-        if (rc == 0)
+        if (rc == 0 && (valid == nullptr || valid(response)))
             return 0;
+        if (rc == 0)
+        {
+            // an answer of the wrong kind: a late answer to an earlier request slipped in between the flush and this read
+            LOGF_WARN("Answer %s to %s is not what was asked for - asking again.", response, data);
+            rc = -1;
+        }
     }
     return rc;
 }
@@ -625,19 +669,27 @@ bool LX200_PIFINDER::Goto(double ra, double dec)
     return true;
 }
 
+void LX200_PIFINDER::flushInput(int fd, const char *data)
+{
+    const int discarded = discardPendingInput(fd);
+    if (discarded > 0)
+        LOGF_WARN("Threw away %d unread byte(s) on the PiFinder link around the request %s (a late answer to an earlier request).",
+                  discarded, data);
+}
+
 int LX200_PIFINDER::setStandardProcedureWithoutRead(int fd, const char *data)
 {
     int error_type;
     int nbytes_write = 0;
 
     DEBUGFDEVICE(getDefaultName(), DBG_SCOPE, "CMD <%s>", data);
-    tcflush(fd, TCIFLUSH);
+    flushInput(fd, data);
     if ((error_type = tty_write_string(fd, data, &nbytes_write)) != TTY_OK)
     {
         LOGF_ERROR("CMD <%s> write ERROR %d", data, error_type);
         return error_type;
     }
-    tcflush(fd, TCIFLUSH);
+    flushInput(fd, data);
     return 0;
 }
 
@@ -648,14 +700,14 @@ int LX200_PIFINDER::setStandardProcedureAndExpectChar(int fd, const char *data, 
     int nbytes_write = 0, nbytes_read = 0;
 
     DEBUGFDEVICE(getDefaultName(), DBG_SCOPE, "CMD <%s>", data);
-    tcflush(fd, TCIFLUSH);
+    flushInput(fd, data);
     if ((error_type = tty_write_string(fd, data, &nbytes_write)) != TTY_OK)
     {
         LOGF_ERROR("CMD <%s> write ERROR %d", data, error_type);
         return error_type;
     }
     error_type = tty_read(fd, bool_return, 1, LX200_TIMEOUT, &nbytes_read);
-    tcflush(fd, TCIFLUSH);
+    flushInput(fd, data);
 
     if (nbytes_read < 1)
     {
@@ -681,7 +733,7 @@ int LX200_PIFINDER::setStandardProcedureAndReturnResponse(int fd, const char *da
     int nbytes_write = 0, nbytes_read = 0;
 
     DEBUGFDEVICE(getDefaultName(), DBG_SCOPE, "CMD <%s>", data);
-    tcflush(fd, TCIFLUSH);
+    flushInput(fd, data);
     if ((error_type = tty_write_string(fd, data, &nbytes_write)) != TTY_OK)
     {
         LOGF_ERROR("CMD <%s> write ERROR %d", data, error_type);
@@ -692,7 +744,7 @@ int LX200_PIFINDER::setStandardProcedureAndReturnResponse(int fd, const char *da
     // (i.e. until timeoutSec expires) instead of returning as soon as the
     // short reply is complete. Read up to the terminator instead.
     error_type = tty_nread_section(fd, response, max_response_length, '#', timeoutSec, &nbytes_read);
-    tcflush(fd, TCIFLUSH);
+    flushInput(fd, data);
 
     if (nbytes_read < 1)
     {

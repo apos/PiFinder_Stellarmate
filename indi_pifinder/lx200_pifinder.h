@@ -65,7 +65,10 @@ class LX200_PIFINDER : public LX200Telescope
         // LX200_TIMEOUT-second block - keeps ReadScopeStatus() from stalling
         // the whole polling cycle on a merely-slow (not dead) reply, while
         // tolerating roughly the same total worst-case wait as before.
-        int readWithRetry(const char *data, char *response, int max_response_length);
+        // `valid` (optional) says whether an answer is of the kind that was asked for; a wrong kind counts as a failed attempt.
+        int readWithRetry(const char *data, char *response, int max_response_length, bool (*valid)(const char *) = nullptr);
+        // Throws away what is waiting on the link before a request (see discardPendingInput() in the .cpp: tcflush() does not work on a socket).
+        void flushInput(int fd, const char *data);
 
         // Polls PiFinder's own /api/current_target (the on-device push-to
         // selection - see PiFinder_Stellarmate#171) and publishes it via
