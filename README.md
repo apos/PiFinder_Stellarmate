@@ -151,7 +151,7 @@ the Pi required). See [Setup GUI / Control Center](#setup-gui--control-center-re
 <tr>
 <td align="center">
 <a href="docs/images/readme/cc_full_page.png"><img src="docs/images/readme/cc_full_page.png" width="460"></a><br>
-<sub>The Control Center, opened from any browser on the network — no desktop session on the Pi needed (Full Simulation shown)</sub>
+<sub>The Control Center, opened from any browser on the network — no desktop session on the Pi needed (Real Hardware + GSC Simulation shown)</sub>
 </td>
 </tr>
 </table>
