@@ -136,7 +136,7 @@ Is PiFinder's plate-solver producing a position right now? Read from PiFinder's 
 | 🟢 | `solving` | The camera is solving successfully. No age limit — separate from Mount Bridge's own 5 s freshness gate. |
 | 🟡 | `estimating from IMU` | No recent camera solve; position is dead-reckoned from the IMU. Pulses. |
 | 🔴 | `no star match` | Last attempt found no stars — normal indoors / no sky, not a fault. |
-| 🔴 | `not real – see Injected Solve` | An Injected Solve is active; the position isn't a real plate-solve. |
+| 🔴 | `not real – see Synthetic Solve / Manual one-shot seed below` | An Injected Solve (Synthetic Solve or Manual one-shot seed) is active; the position isn't a real plate-solve. |
 
 ### Injected
 
@@ -609,9 +609,13 @@ one rewrites the equipment profile for you (which PiFinder LX200, and whether a 
 
 | Role | This device | Profile it builds |
 |---|---|---|
-| **All-in-one** | PiFinder hardware **with** a mount attached here | PiFinder LX200 (local) + Mount Bridge |
-| **PiFinder host** | PiFinder only — the coupling happens on another box | PiFinder LX200 (local), no Mount Bridge |
+| **PiFinder host** | PiFinder runs here; a mount is optional — couple one here and this is the classic all-in-one setup (GoTo Mode) | PiFinder LX200 (local); the Mount Bridge comes in when you couple a mount here (step 3 of the Setup checklist, or One-Click Setup) |
+| **PiFinder Client** | PiFinder runs here, **no** mount — ready for a Control host on another device to couple it | PiFinder LX200 (local), no Mount Bridge |
 | **Control host** | No PiFinder hardware — couples a **remote** PiFinder to a mount here | PiFinder LX200 (remote, by IP) + Mount Bridge |
+
+*PiFinder host* and *PiFinder Client* build the same profile; the two cards only record which use
+case you mean (a device cannot detect on its own whether someone couples it remotely). The coloured
+**Role** line above the cards always shows what the selected profile actually makes this device do.
 
 The role is normally chosen once, during setup. A **Control host** is exactly the case for the
 **`INDI-only`** checkbox in the [Install or Update tile](#installing-or-updating) (`--mode=indi_only`):
