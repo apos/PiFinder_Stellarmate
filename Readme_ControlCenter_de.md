@@ -141,7 +141,7 @@ Produziert PiFinders Plate-Solver gerade eine Position? Aus PiFinders `solve_sou
 | 🟢 | `solving` | Die Kamera solvt erfolgreich. Ohne Altersgrenze — getrennt von Mount Bridges eigenem 5-s-Freshness-Gate. |
 | 🟡 | `estimating from IMU` | Kein aktueller Kamera-Solve; Position wird per IMU-Dead-Reckoning geschätzt. Pulsiert. |
 | 🔴 | `no star match` | Letzter Versuch fand keine Sterne — normal drinnen / ohne Himmel, kein Fehler. |
-| 🔴 | `not real – see Injected Solve` | Ein Injected Solve ist aktiv; die Position ist kein echter Plate-Solve. |
+| 🔴 | `not real – see Synthetic Solve / Manual one-shot seed below` | Ein Injected Solve (Synthetic Solve oder Manual one-shot seed) ist aktiv; die Position ist kein echter Plate-Solve. |
 
 ### Injected
 
@@ -632,9 +632,13 @@ Bridge):
 
 | Rolle | Dieses Gerät | Profil, das sie baut |
 |---|---|---|
-| **All-in-one** | PiFinder-Hardware **mit** hier angeschlossener Montierung | PiFinder LX200 (lokal) + Mount Bridge |
-| **PiFinder host** | Nur PiFinder — die Kopplung läuft auf einem anderen Rechner | PiFinder LX200 (lokal), keine Mount Bridge |
+| **PiFinder host** | PiFinder läuft hier; eine Montierung ist optional — wird sie hier gekoppelt, ist das der klassische All-in-one-Aufbau (GoTo Mode) | PiFinder LX200 (lokal); die Mount Bridge kommt dazu, wenn hier eine Montierung gekoppelt wird (Schritt 3 der Setup-Checkliste oder One-Click Setup) |
+| **PiFinder Client** | PiFinder läuft hier, **keine** Montierung — bereit für einen Control host auf einem anderen Gerät | PiFinder LX200 (lokal), keine Mount Bridge |
 | **Control host** | Keine PiFinder-Hardware — koppelt einen **entfernten** PiFinder an eine Montierung hier | PiFinder LX200 (entfernt, per IP) + Mount Bridge |
+
+*PiFinder host* und *PiFinder Client* bauen dasselbe Profil; die beiden Karten halten nur fest, welcher
+Einsatz gemeint ist (ein Gerät kann nicht selbst erkennen, ob es von außen gekoppelt wird). Die farbige
+**Role**-Zeile über den Karten zeigt immer, was das gewählte Profil dieses Gerät tatsächlich tun lässt.
 
 Die Rolle wird normalerweise einmal beim Setup gewählt. Ein **Control host** ist genau der Fall für
 die **`INDI-only`**-Checkbox im [Install- oder Update-Tile](#installieren-oder-aktualisieren)

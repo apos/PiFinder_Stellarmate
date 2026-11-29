@@ -4380,7 +4380,7 @@ function applySolveStatus(data) {
   // feedback, #128).
   if (data.fake_solve_active === true) {
     setHwDot(dotEl, 'status-dot dot-red');
-    textEl.textContent = 'not real - see Injected Solve below';
+    textEl.textContent = 'not real - see Synthetic Solve / Manual one-shot seed below';
     return;
   }
   // Found live (2026-09-11, direct feedback: "Dann ist die Logik im CC
