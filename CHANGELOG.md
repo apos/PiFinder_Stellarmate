@@ -5,7 +5,14 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Changed
+
+- Control Center: "Optional external hardware" is a section of its own in the Simulation, Test and Power tile, no longer hidden inside "Hardware test and details" (visible when the hardware test is collapsed)
+- Regression runner: fetches the `bats-core` submodule itself when it is missing (a device installed through the Control Center has no submodules); a failed fetch counts as a failure instead of a silent skip
+
 ### Fixed
+
+- Test `solve_trust_model_alignment_test.py`: waits for the Mount Bridge's configuration write before checking that the solve-certainty limit is saved (failed on the slower UTM)
 
 - PiFinder LX200 driver: RA and DEC were reported swapped, for as long as the connection lived, after PiFinder had answered one request late. The driver asks again after 2 s; the late answer stayed in the socket (`tcflush()` does nothing on a TCP socket) and was read as the answer to the next request, so every later request got the answer to the one before. The driver now throws away what is waiting before each request and checks that a reply is of the kind that was asked for (RA `HH:MM:SS`, DEC `+DD*MM'SS`). Test: `test_tools/lx200_stale_reply_test.py` (fails with the old binary, passes with the new one)
 
