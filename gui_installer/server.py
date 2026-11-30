@@ -14,6 +14,7 @@ but the bare system python3.
 import base64
 import datetime
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -299,6 +300,40 @@ _AUTH_LOCKOUT_WINDOW = 30.0  # seconds
 # the rest queue briefly (blocking on the semaphore costs no CPU/GIL time)
 # instead of all hitting PAM's expensive hashing at once.
 _auth_semaphore = threading.Semaphore(2)
+# Successful password checks are remembered for a short time (2026-11-30, measured live on the UTM: every request ran PAM, that
+# is one unix_chkpwd process hashing the password, ~15 per second with one open page; with the open pages of a screen
+# recording two to three cores, and PiFinder's solver - a lower CPUWeight than this service - stopped delivering solves).
+# Only successes are remembered, only in this process's memory, keyed by an HMAC of user and password under a random key made
+# at start - the password itself is never kept. A wrong password always goes to PAM and never touches the cache; the lockout
+# above is checked first, as before. A password changed on the system is noticed within _AUTH_CACHE_SEC.
+_AUTH_CACHE_SEC = 60.0
+_AUTH_CACHE_MAX = 16
+_auth_cache_key = os.urandom(32)
+_auth_cache = {}  # HMAC digest -> monotonic expiry
+
+
+def _auth_cache_digest(user, password):
+    return hmac.new(_auth_cache_key, f"{user}\0{password}".encode("utf-8"), hashlib.sha256).digest()
+
+
+def _auth_cache_hit(digest, now):
+    with _lock:
+        expiry = _auth_cache.get(digest)
+        if expiry is None:
+            return False
+        if expiry <= now:
+            del _auth_cache[digest]
+            return False
+        return True
+
+
+def _auth_cache_store(digest, now):
+    with _lock:
+        for old in [d for d, e in _auth_cache.items() if e <= now]:
+            del _auth_cache[old]
+        if len(_auth_cache) >= _AUTH_CACHE_MAX:
+            _auth_cache.clear()
+        _auth_cache[digest] = now + _AUTH_CACHE_SEC
 
 _lines = []
 _running = False
@@ -5123,10 +5158,19 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_401()
                 return False
 
+        digest = _auth_cache_digest(AUTH_USER, password)
+        if _auth_cache_hit(digest, now):
+            # A remembered success is still a success: it clears this client's failure count, as a PAM check does. Without
+            # this, one stale tab with an old password locked out the open page with the right one.
+            with _lock:
+                _auth_failures.pop(client_ip, None)
+            return True
         with _auth_semaphore:
-            ok = pam_auth.verify_password(AUTH_USER, password)
+            # Another request may have checked the same password while this one waited for the semaphore.
+            ok = _auth_cache_hit(digest, time.monotonic()) or pam_auth.verify_password(AUTH_USER, password)
 
         if ok:
+            _auth_cache_store(digest, time.monotonic())
             with _lock:
                 _auth_failures.pop(client_ip, None)
             return True
