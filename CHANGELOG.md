@@ -5,6 +5,9 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+## [3.3.1] - 2026-11-30
+**Not stable yet** - read [Status of 3.3.1](https://github.com/apos/PiFinder_Stellarmate/blob/v3.3.1/README.md#status-of-331-not-stable-yet) before installing.
+
 ### Added
 
 - Control Center off and on: "Turn off" next to Restart (Service and power actions › Control Center) stops the Control Center and keeps it off after a reboot (the existing `POST /shutdown`, which disables `pifinder-control-center.service`). It asks first in the top banner, says that PiFinder, INDI and the mount keep running and how to turn it on again, and links the new Readme section [Turning the Control Center off and on](Readme_ControlCenter.md#turning-the-control-center-off-and-on); while an install or update runs it is refused. Afterwards the page says the Control Center is off instead of "connection lost". PiFinder's menu gets **Tools › Control Center › On / Off** (new module `pfsm_control_center.py` via `diffs/pfsm_control_center_py.diff`, entry in `diffs/menu_structure_py.diff`, regenerated against PiFinder 2.6.4); the check mark shows whether it runs, "Off" is refused during an install or update too. Tests: `test_tools/cc_turn_off_test.js`, `test_tools/pfsm_control_center_test.py`
