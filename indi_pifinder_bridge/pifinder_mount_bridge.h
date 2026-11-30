@@ -800,6 +800,8 @@ class PiFinderMountBridge : public INDI::DefaultDevice
         // A mount GoTo from another client is under way: it may not show as Busy yet (or at all), so SLEWING also waits until
         // the mount has stood still for FOREIGN_GOTO_STILL_SEC.
         bool m_foreignGotoSettling = false;
+        // handleGotoForward(): the RA0/Dec0 target warning was already given for the current stretch at 0/0 (say it once).
+        bool m_targetAtOriginWarned = false;
         double m_foreignGotoSeenEpoch = 0.0;
         static constexpr double FOREIGN_GOTO_STILL_SEC = 4.0;
         // Until the next GoTo (or a coupling change, or a manual trigger) the Bridge starts no movement on its own. Set when

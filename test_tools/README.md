@@ -9,7 +9,7 @@ bash test_tools/run_regression.sh
 | Call | Covers | Needs | Touches |
 |---|---|---|---|
 | `run_regression.sh` (offline) | page logic (JS), Python logic, the shell tests (bats; the runner fetches the `bats-core` submodule itself when it is missing) | node; PiFinder's venv for the sky renderer; network once for `bats-core` | nothing |
-| `run_regression.sh driver` | + the Mount Bridge against stand-ins on its own INDI servers: late and switched mounts, coupling off during a slew, OnStep hand controller and alignment (network and USB), park / home and a mount with its own alignment, uncertain plate solves and alignment on a mount with a model; the PiFinder LX200 driver against a PiFinder stand-in that answers late (RA and DEC stay apart) | libindi development files; free ports 7688-7699, 4199, 9998, 9999 | nothing running |
+| `run_regression.sh driver` | + the Mount Bridge against stand-ins on its own INDI servers: late and switched mounts, coupling off during a slew, OnStep hand controller and alignment (network and USB), park / home and a mount with its own alignment, uncertain plate solves and alignment on a mount with a model; the PiFinder LX200 driver against a PiFinder stand-in that answers late (RA and DEC stay apart) | libindi development files; free ports 7687-7699, 4199, 9998, 9999 | nothing running |
 | `run_regression.sh live --move` | + the running Full Simulation: GoTo following and refining, Multi-Point Alignment | the simulator profile with the Mount Bridge, the GSC sky simulation available | **moves the Telescope Simulator**, restarts the sky simulation, leaves it in the GoTo coupling |
 | `run_regression.sh all --move` | everything (about 40 minutes on a Pi 5) | all of the above | as above |
 
@@ -38,6 +38,7 @@ mount (`align_sync_test`, `keypad_gpio_matrix_test`, `pifinder_pushto_stress_tes
 | `onstep_watch.py`, `bridge_props.py`, `bridge_messages.py`, `bridge_stall_catcher.py` | watching a running system |
 | `fake_onstep_indi_driver.py` | the stand-in OnStep INDI driver used by the OnStep tests |
 | `lx200_stale_reply_test.py` | the PiFinder LX200 driver keeps RA and DEC apart when PiFinder answers late or sends an unasked answer (2026-11-29); run it with the OLD binary to see it fail |
+| `bridge_origin_target_warning_test.py` | the Mount Bridge says "PiFinder's target is suspiciously close to RA0/Dec0" once, not on every tick, and once more after the target left 0/0 and came back (2026-11-30); own indiserver on port 7687; run it with the OLD binary to see it fail |
 | `onstep_mount_type_check.py` | what a (patched) OnStep driver build reports as mount type |
 
 Writing a new test: it sets up its own preconditions, restores what it changed, keeps its raw output, and refuses to run where it

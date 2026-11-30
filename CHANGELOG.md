@@ -13,6 +13,8 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ### Fixed
 
+- Mount Bridge: "PiFinder's target is suspiciously close to RA0/Dec0" came every 2 s while PiFinder LX200 had no push-to target (its TARGET_EOD_COORD sits at 0/0) and filled the INDI log; it is now said once, and again only after the target was elsewhere in between. Test: `test_tools/bridge_origin_target_warning_test.py`
+- Mount Bridge: with no fresh PiFinder solve the tick handed an unset mount position to the reposition check; depending on what the memory held, Goto-Forward did not run at all or did. The positions now start as "unknown" and the RA0/Dec0 guard of the reposition check only judges positions that were read
 - Test `solve_trust_model_alignment_test.py`: waits for the Mount Bridge's configuration write before checking that the solve-certainty limit is saved (failed on the slower UTM)
 
 - PiFinder LX200 driver: RA and DEC were reported swapped, for as long as the connection lived, after PiFinder had answered one request late. The driver asks again after 2 s; the late answer stayed in the socket (`tcflush()` does nothing on a TCP socket) and was read as the answer to the next request, so every later request got the answer to the one before. The driver now throws away what is waiting before each request and checks that a reply is of the kind that was asked for (RA `HH:MM:SS`, DEC `+DD*MM'SS`). Test: `test_tools/lx200_stale_reply_test.py` (fails with the old binary, passes with the new one)
