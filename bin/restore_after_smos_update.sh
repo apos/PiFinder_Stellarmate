@@ -75,15 +75,20 @@ restore_x86() {
     echo "    (ARM repos, config.txt overlays, swapfile, picamera2 patch)."
     echo ""
 
-    # GitHub CLI + rclone (basic-memory/Nextcloud sync): wiped by the update;
-    # neither is a runtime dependency, so best effort and non-fatal - same
-    # unlock/keyring/install/relock window the setup uses for its own
-    # packages (bin/os_detect.sh). The Pi path installs both above.
-    local dev_pkgs=()
-    command -v gh >/dev/null 2>&1 || dev_pkgs+=(github-cli)
-    command -v rclone >/dev/null 2>&1 || dev_pkgs+=(rclone)
+    # The extra programs (bin/package.list - the same list smos-post-update.sh installs on a Pi - plus
+    # spice-vdagent in a VM): wiped by the update; none is a runtime dependency, so best effort and
+    # non-fatal - same unlock/keyring/install/relock window the setup uses for its own packages
+    # (bin/os_detect.sh). Before 2026-11-30 only github-cli and rclone were restored here.
+    local list="$(dirname "$(realpath "$0")")/package.list"
+    [ -f "/home/stellarmate/bin/package.list" ] && list="/home/stellarmate/bin/package.list"
+    local where=""
+    systemd-detect-virt --vm --quiet 2>/dev/null && where="vm"
+    local dev_pkgs=() pkg
+    while IFS= read -r pkg; do
+        pacman -Q "${pkg}" >/dev/null 2>&1 || dev_pkgs+=("${pkg}")
+    done < <(pfsm_extra_packages "${list}" "${where}")
     if [ "${#dev_pkgs[@]}" -gt 0 ]; then
-        echo "🔧 Restoring dev tooling: ${dev_pkgs[*]} ..."
+        echo "🔧 Restoring extra programs: ${dev_pkgs[*]} ..."
         # shellcheck disable=SC1091
         source "$(dirname "$0")/os_detect.sh"
         if os_pacman_has_atomic_updates_script && os_pacman_atomic_updates_disable; then
