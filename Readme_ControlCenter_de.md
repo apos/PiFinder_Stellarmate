@@ -269,6 +269,12 @@ der venv-Bootstrap-Selbst-Neustart wird automatisch behandelt. Ein 10-Schritt-Fo
 Checkliste tracken die Phasen-Marker des Skripts; der Reboot-Button erscheint nur, wenn sich
 `/boot/config.txt` geändert hat.
 
+Während Install, Update oder Reinstall läuft, ist **jedes Bedienelement der Seite gesperrt** (gedimmt, keine Klicks, keine
+Eingaben): ein Klick könnte den Lauf stören, z. B. die Mount Bridge neu verbinden, während das Update die INDI-Treiber neu baut.
+Frei bleiben die Kopfleiste, das Auf- und Zuklappen von Abschnitten und Kacheln, die Hilfe-Links und das Install-Terminal
+(Kopieren, Vergrößern). **Unlock controls** in der Leiste "... is running" entsperrt für diesen Lauf und diesen Browser-Tab; die
+Leiste wird dann gelb und warnt, **Lock again** sperrt wieder, und der nächste Lauf ist ohnehin gesperrt.
+
 ### Reset / Uninstall
 
 Zwei destruktive Aktionen, nach Wirkungsbereich gruppiert. Beide fragen vorher; dieselben
