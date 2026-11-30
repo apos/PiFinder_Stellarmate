@@ -286,6 +286,32 @@ def landing_error(goto_error, slew_deg, ref_deg=GOTO_ERROR_REF_DEG, floor=GOTO_E
 NUDGE_FILE = os.path.expanduser("~/.pfsm/gsc_sim_nudge.json")
 
 
+class GotoErrorFile:
+    """The landing error, changeable while this runs (the Control Center writes it, bm 00237): a JSON file {"east": arcmin,
+    "north": arcmin}, both 0 for a perfect mount. Read again only when it changed; a missing or broken file keeps what was there.
+    The new error applies to the next GoTo that finishes - the sky in the picture does not move."""
+
+    def __init__(self, path):
+        self.path, self.seen = path, None
+
+    def changed(self):
+        """(east, north), None for a perfect mount, or False when nothing changed."""
+        if not self.path:
+            return False
+        try:
+            st = os.stat(self.path)
+            signature = (st.st_mtime_ns, st.st_size, st.st_ino)
+            if signature == self.seen:
+                return False
+            with open(self.path) as handle:
+                data = json.load(handle)
+            east, north = float(data.get("east", 0.0)), float(data.get("north", 0.0))
+        except (OSError, ValueError, TypeError, AttributeError):
+            return False
+        self.seen = signature
+        return (east, north) if (east or north) else None
+
+
 def take_nudge(path=NUDGE_FILE):
     """A one-off shift of the real sky against what the mount reports, as if the clutch slipped or the scope was bumped: the file
     {"east": arcmin, "north": arcmin} is read and removed. Returns (east, north), "recentre" for {"recentre": true} (the sky goes
@@ -398,6 +424,7 @@ def follow(args):
           + f"; misalignment {args.misalign_east:+.1f}' east, {args.misalign_north:+.1f}' north", flush=True)
     offset = (args.misalign_east, args.misalign_north)
     goto_error = (args.goto_error_east, args.goto_error_north) if (args.goto_error_east or args.goto_error_north) else None
+    goto_error_file = GotoErrorFile(args.goto_error_file)
     seen_slews = watcher.slew_count
     prev_look = None
     last = None
@@ -443,6 +470,12 @@ def follow(args):
             if time.time() >= settle_until:
                 offset, jump = absorb_sync(prev_look, look, offset, watcher.manual_active())
             prev_look = look
+            new_error = goto_error_file.changed()
+            if new_error is not False and new_error != goto_error:
+                goto_error = new_error
+                print(f"{time.strftime('%H:%M:%S')} LANDING ERROR now "
+                      + ("none (a perfect mount)" if goto_error is None else f"{goto_error[0]:+.1f}' east, {goto_error[1]:+.1f}' north")
+                      + " for a GoTo of {:.0f} deg - from the next GoTo on".format(args.goto_error_ref_deg), flush=True)
             nudge = take_nudge(args.nudge_file)
             if nudge == "recentre":
                 offset = (args.misalign_east, args.misalign_north)
@@ -537,6 +570,8 @@ def main(argv=None):
                     help="the slew length the --goto-error-* values belong to (0: every GoTo lands exactly that far off)")
     ap.add_argument("--goto-error-floor", type=float, default=GOTO_ERROR_FLOOR, metavar="FRACTION",
                     help="a very short slew still lands this fraction of the error off")
+    ap.add_argument("--goto-error-file", metavar="JSON", help="a JSON file {east, north} (arcmin) that replaces --goto-error-* "
+                    "whenever it changes, without a restart (the Control Center writes it)")
     ap.add_argument("--nudge-file", default=NUDGE_FILE, help="a JSON file {east, north} (arcmin) shifts the real sky once, as if the "
                     "clutch slipped (used for testing the Bridge's reaction to a disturbance)")
     ap.add_argument("--target-pixel", nargs=2, type=float, metavar=("Y", "X"),

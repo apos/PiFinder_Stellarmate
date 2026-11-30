@@ -44,8 +44,14 @@ for (const st of ['starting', 'restoring', 'waiting']) {
 ok(T.gscSimTileModel(running({ state: 'on', landing: 'unknown' })).landing === '', 'an unknown landing id shows nothing');
 
 // the page: four tiles, the older two grouped under "Other test modes"
-const ids = ['mode-tile-real', 'mode-tile-gsc', 'mode-tile-sim', 'mode-tile-fake', 'gsc-sim-panel', 'gsc-sim-idle', 'gsc-sim-landing', 'gsc-sim-pending'];
+const ids = ['mode-tile-real', 'mode-tile-gsc', 'mode-tile-sim', 'mode-tile-fake', 'gsc-sim-panel', 'gsc-sim-idle', 'gsc-sim-landing', 'gsc-sim-landing-row', 'gsc-sim-pending'];
 ids.forEach((id) => ok(html.includes('id="' + id + '"'), 'page has #' + id));
+// bm 00237: the landing error is a runtime setting - its selection is not inside the "no simulated sky" box (hidden while it runs)
+const idleBox = html.slice(html.indexOf('id="gsc-sim-idle"'), html.indexOf('</div>', html.indexOf('id="gsc-sim-idle"')));
+ok(!idleBox.includes('id="gsc-sim-landing"') && html.indexOf('id="gsc-sim-landing"') > html.indexOf('id="gsc-sim-landing-row"'),
+   'the landing selection sits in its own row, visible while the simulation runs');
+ok(/id="gsc-sim-landing" onchange="changeGscSimLanding\(this.value\)"/.test(html) && html.includes("'/api/gsc_sim_set_landing?landing='"),
+   'changing it while the simulation runs is sent to the server at once');
 const posGsc = html.indexOf('id="mode-tile-gsc"'), posOther = html.indexOf('Other test modes</div>'), posSim = html.indexOf('id="mode-tile-sim"'), posFake = html.indexOf('id="mode-tile-fake"');
 ok(posGsc > 0 && posGsc < posOther && posOther < posSim && posSim < posFake, 'GSC tile first; Full Simulation and Fake Mode after "Other test modes"');
 ok(/class="mode-tile mode-tile-minor" id="mode-tile-sim"/.test(html) && /class="mode-tile mode-tile-minor" id="mode-tile-fake"/.test(html), 'the two older modes are the quiet tiles');

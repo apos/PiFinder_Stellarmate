@@ -3124,12 +3124,14 @@
         <div id="gsc-sim-panel" class="gsc-sim-info" style="display:none;">
           <div id="gsc-sim-chips" class="gsc-sim-line"></div>
           <div id="gsc-sim-pending" class="gsc-sim-line gsc-sim-pending-text"></div>
-          <div id="gsc-sim-landing-running" class="gsc-sim-note"></div>
           <div class="gsc-sim-note">The camera picture is replaced by the simulated sky. The old PiFinder Simulator device is left out of this mode.</div>
         </div>
         <div id="gsc-sim-idle" class="gsc-sim-idle">
           <span>No simulated sky. Click &quot;Real Hardware + GSC Simulation&quot; to test without a night sky.</span>
-          <label class="gsc-sim-landing">Landing error of a GoTo: <select id="gsc-sim-landing"></select></label>
+        </div>
+        <!-- Always visible (also while the simulation runs): a change applies at once, from the next GoTo on (bm 00237). -->
+        <div id="gsc-sim-landing-row" class="gsc-sim-idle" style="display:none;">
+          <label class="gsc-sim-landing" title="How far a finished GoTo of 45 degrees lands off its target in the simulated sky. none: a perfect mount. typical: like a real mount without a perfect alignment. large: the Mount Bridge's correction is clearly visible (demonstrations, tests). Changeable while the simulation runs: it applies to the next GoTo.">Landing error of a GoTo: <select id="gsc-sim-landing" onchange="changeGscSimLanding(this.value)"></select></label>
         </div>
         <div class="mode-tiles-minor-label">Other test modes</div>
         <div class="mode-tiles mode-tiles-minor">
@@ -5265,12 +5267,14 @@ function applyGscSim(s) {
   m.chips.forEach((c) => {
     const e = document.createElement('span'); e.className = 'gsc-sim-check' + (c.ok ? '' : ' gsc-wait'); e.textContent = (c.ok ? '\u2713 ' : '\u2026 ') + c.text; chips.appendChild(e);
   });
-  document.getElementById('gsc-sim-landing-running').textContent = m.landing;
   const select = document.getElementById('gsc-sim-landing');
   if (s && s.landings && select.options.length === 0) {
     s.landings.forEach((l) => { const o = document.createElement('option'); o.value = l.id; o.textContent = l.label; select.appendChild(o); });
     select.value = 'typical';
   }
+  // The selection shows the running value; it is not overwritten while the user has it open or a change is on its way.
+  if (s && s.running && s.landing && !gscSimLandingBusy && document.activeElement !== select) select.value = s.landing;
+  document.getElementById('gsc-sim-landing-row').style.display = m.locked || !(s && s.landings) ? 'none' : '';
   updateRealHardwareTile();
 }
 async function refreshGscSim() {
@@ -5303,6 +5307,26 @@ async function toggleGscSim() {
     await ccNoticeBanner('The simulation did not start: ' + e);
   } finally {
     gscSimBusy = false;
+    refreshGscSim();
+  }
+}
+let gscSimLandingBusy = false;
+async function changeGscSimLanding(landing) {
+  // Before a start the selection is only remembered (toggleGscSim() sends it); while the simulation runs it is applied at once.
+  if (!(gscSimLast && gscSimLast.running) || gscSimBusy) return;
+  const label = ((gscSimLast.landings || []).find((l) => l.id === landing) || {}).label || landing;
+  gscSimLandingBusy = true;
+  try {
+    const resp = await fetch('/api/gsc_sim_set_landing?landing=' + encodeURIComponent(landing), { method: 'POST' });
+    const data = await resp.json();
+    if (!data.ok) await ccNoticeBanner('The landing error was not changed: ' + (data.error || 'unknown error'));
+    else await ccNoticeBanner('Landing error changed to ' + label + (data.restarted ? ' - sky simulation restarted.' : ' - it applies from the next GoTo on.')
+      + (data.warnings && data.warnings.length ? ' ' + data.warnings.join(' ') : ''));
+    applyGscSim(data);
+  } catch (e) {
+    await ccNoticeBanner('The landing error was not changed: ' + e);
+  } finally {
+    gscSimLandingBusy = false;
     refreshGscSim();
   }
 }
