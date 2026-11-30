@@ -812,6 +812,15 @@ fi
 echo "------------------------------------"
 
 # #####################################################
+# PiFinder: Tools > Control Center (On / Off) turns pifinder-control-center.service on and off (2026-11-30). A new module
+# (create-diff), applied for every PiFinder version and BEFORE menu_structure.py, which imports it: a menu without its module
+# would stop PiFinder from starting.
+echo "🔧 Adding pfsm_control_center.py ..."
+apply_patch_or_warn "${pfsm_control_center_py}" "${pifinder_stellarmate_dir}/diffs/pfsm_control_center_py.diff"
+python3 -m py_compile "${pfsm_control_center_py}" && echo "✅ Syntax OK" || echo "❌ Syntax ERROR due to patch"
+echo "------------------------------------"
+
+# #####################################################
 # menu_structure.py
 echo "🔧 Updating menu_structure.py ..."
 cp "$menu_py" "$menu_py.bak"

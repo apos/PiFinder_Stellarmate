@@ -328,6 +328,10 @@ bash gui_installer/launch_setup_gui.sh          # start (idempotent; prints its 
 bash gui_installer/launch_setup_gui.sh --shutdown-webserver   # stop
 ```
 
+It can also be turned off on the page itself (Service and power actions › Control Center › Turn off) and turned on and off
+in PiFinder's own menu (Tools › Control Center › On / Off); it stays off after a reboot. Details:
+[Turning the Control Center off and on](Readme_ControlCenter.md#turning-the-control-center-off-and-on).
+
 Starting it prints one URL per network interface — open whichever one is reachable from your
 device:
 
