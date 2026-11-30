@@ -80,6 +80,13 @@ class AuthCache(unittest.TestCase):
         self.assertFalse(handler(RIGHT, ip="10.0.0.9")._require_auth())
         self.assertEqual(self.verify.call_count, calls)
 
+    def test_wrong_requests_in_between_do_not_lock_out_the_remembered_password(self):
+        self.assertTrue(handler(RIGHT)._require_auth())
+        for _ in range(server._AUTH_LOCKOUT_THRESHOLD * 3):
+            self.clock[0] += 2
+            self.assertFalse(handler("wrong")._require_auth())
+            self.assertTrue(handler(RIGHT)._require_auth())
+
     def test_the_password_itself_is_not_kept(self):
         self.assertTrue(handler(RIGHT)._require_auth())
         (digest,) = server._auth_cache.keys()

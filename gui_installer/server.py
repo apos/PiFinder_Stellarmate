@@ -5160,6 +5160,10 @@ class Handler(BaseHTTPRequestHandler):
 
         digest = _auth_cache_digest(AUTH_USER, password)
         if _auth_cache_hit(digest, now):
+            # A remembered success is still a success: it clears this client's failure count, as a PAM check does. Without
+            # this, one stale tab with an old password locked out the open page with the right one.
+            with _lock:
+                _auth_failures.pop(client_ip, None)
             return True
         with _auth_semaphore:
             # Another request may have checked the same password while this one waited for the semaphore.
