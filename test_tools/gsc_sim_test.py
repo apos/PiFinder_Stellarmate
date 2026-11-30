@@ -518,9 +518,18 @@ class SetLanding(Base):
     def landing_file(self):
         return json.loads(g.LANDING_PATH.read_text())
 
+    def start(self, landing, popen=None, **kw):
+        """g.start(), then wait until the child really is the follower: right after Popen /proc/<pid>/cmdline can still show the
+        parent for a moment, and set_landing() would then find "not running" (failed once in a regression run, 2026-11-30)."""
+        result = g.start(landing, popen=popen or self.popen, **kw)
+        end = time.time() + 5
+        while time.time() < end and not g._alive(g.read_state().get("pid")):
+            time.sleep(0.02)
+        return result
+
     def test_typical_to_large_while_running(self):
         indi = FakeIndi()
-        self.assertTrue(g.start("typical", "Telescope Simulator", indi=indi, popen=self.popen)["ok"])
+        self.assertTrue(self.start("typical", device="Telescope Simulator", indi=indi)["ok"])
         self.assertEqual(self.landing_file(), {"landing": "typical", "east": 8.0, "north": -5.0}, "the start writes the file")
         before = g.read_state()
         result = g.set_landing("large", popen=self.popen)
@@ -539,7 +548,7 @@ class SetLanding(Base):
             self.assertEqual(after[key], before[key], key)
 
     def test_the_same_value_changes_nothing(self):
-        g.start("large", popen=self.popen)
+        self.start("large")
         mtime = g.LANDING_PATH.stat().st_mtime_ns
         result = g.set_landing("large", popen=self.popen)
         self.assertTrue(result["ok"])
@@ -548,7 +557,7 @@ class SetLanding(Base):
     def test_a_follower_from_before_the_change_is_restarted_with_the_new_value(self):
         old = lambda cmd, **kw: subprocess.Popen([sys.executable, str(g.FOLLOW_SCRIPT)], **kw)  # noqa: E731  (no --goto-error-file)
         self.test_mode["on"] = False
-        g.start("typical", popen=old)
+        self.start("typical", popen=old)
         before = g.read_state()
         result = g.set_landing("large", popen=self.popen)
         after = g.read_state()
@@ -561,7 +570,7 @@ class SetLanding(Base):
         self.assertTrue(self.test_mode["on"])
 
     def test_the_watchdog_restarts_with_the_changed_value(self):
-        g.start("typical", popen=self.popen)
+        self.start("typical")
         g.set_landing("large", popen=self.popen)
         pid = g.read_state()["pid"]
         os.kill(pid, 9)
