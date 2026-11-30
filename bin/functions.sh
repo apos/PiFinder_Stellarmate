@@ -376,6 +376,24 @@ install_smos_update_guard() {
   systemctl --user daemon-reload 2>/dev/null || true
 }
 
+# The extra programs a SMOS update wipes and the post-update restore installs again: one name per line of
+# bin/package.list (a device-local ~/bin/package.list wins, as in smos-post-update.sh), blank lines and
+# # comments skipped. In a virtual machine (the UTM) also spice-vdagent: without it the clipboard between
+# the Mac and the VM window does not work (2026-11-30). Prints one name per line. $1: the list file,
+# $2: "vm" when running in a virtual machine.
+pfsm_extra_packages() {
+  local list="$1" where="$2" pkg
+  if [ -f "${list}" ]; then
+    while IFS= read -r pkg || [ -n "${pkg}" ]; do
+      pkg="${pkg%%#*}"
+      pkg="${pkg//[[:space:]]/}"
+      [ -n "${pkg}" ] && echo "${pkg}"
+    done < "${list}"
+  fi
+  [ "${where}" = "vm" ] && echo "spice-vdagent"
+  return 0
+}
+
 # One canonical smos-post-update.sh: ~/bin/smos-post-update.sh used to be an independent copy
 # that went stale (the Pi 4 still had the 31 May version, issue #561). Replaced by a symlink to
 # the repo script; an existing regular file is kept as *.old-<date>.

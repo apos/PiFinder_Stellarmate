@@ -4,3 +4,4 @@ wireguard-tools
 rclone
 tree
 github-cli
+tmux
