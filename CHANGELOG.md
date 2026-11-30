@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Added
+
+- Control Center: while an install, update or reinstall runs, every control of the page is locked (dimmed, clicks and keys stopped), so a click cannot disturb the run - before, e.g. "Reconnect Mount Bridge" could be clicked while the update rebuilt the INDI drivers. Free stay the header strip, folding sections and tiles, help links and the install terminal. "Unlock controls" in the running strip unlocks for this run and tab (the strip turns amber and warns, "Lock again" locks again); every new run is locked again. Test: `test_tools/run_lock_test.js`
+
 ## [3.3.1] - 2026-11-30
 **Not stable yet** - read [Status of 3.3.1](https://github.com/apos/PiFinder_Stellarmate/blob/v3.3.1/README.md#status-of-331-not-stable-yet) before installing.
 

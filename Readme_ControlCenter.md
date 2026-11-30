@@ -259,6 +259,12 @@ Runs `pifinder_stellarmate_setup.sh` via its `--action=` flag — no terminal pr
 venv-bootstrap self-restart handled automatically. A 10-step progress bar + checklist track the
 script's phase markers; the Reboot button shows only when `/boot/config.txt` changed.
 
+While an install, update or reinstall runs, **every control of the page is locked** (dimmed, no clicks, no typing): a
+click could disturb the run, e.g. reconnect the Mount Bridge while the update rebuilds the INDI drivers. Free stay the header
+strip, folding sections and tiles, help links and the install terminal (copy, expand). **Unlock controls** in the strip
+"... is running" unlocks them for this run and this browser tab; the strip then turns amber and warns, **Lock again** locks
+again, and the next run is locked anyway.
+
 ### Reset / Uninstall
 
 Two destructive actions, grouped by scope. Both confirm first; the same explanations are in
