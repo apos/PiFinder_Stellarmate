@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Added
+
+- Control Center, PiFinder tile: a number field next to the Quick keys stands in for PiFinder's number keys (layout A in the free cell bottom left, layout B as a row above ENTER). Enter sends the typed digits one by one to PiFinder's `/key_callback`, the same codes as its own Remote page's numpad, so `31` in the Messier list jumps to M31. No square key is sent afterwards; the user confirms on the OLED mirror. A refused digit stops the row, the field flashes red and keeps the number. `/api/pifinder_key` now passes the digits 0-9 (and still nothing else new). Tests: `test_tools/pf_number_entry_test.js`, `test_tools/pifinder_key_codes_test.py`
+
 ### Changed
 
 - Control Center, Install or Update: after Install, Update or Reinstall has started, the page scrolls to the run by itself, the same as the "Show Install or Update" button of the running banner (opens the tile and its terminal if they are folded away). Before, it stayed where the confirmation banner had been. Test: `test_tools/install_terminal_test.js`

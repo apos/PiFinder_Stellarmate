@@ -787,6 +787,26 @@
     gap: 0.5rem;
   }
   #pf-keypad-b .pf-key-long, #pf-keypad-b .pf-key-enter { font-size: 0.8rem; height: 42px; }
+  /* Number field (2026-11-30): a cell of the keypad, red-rimmed so it reads as an input and not a key. Enter sends the
+     digits to PiFinder one by one (pfNumberKey); it never sends SQUARE, the user confirms on the OLED mirror. */
+  .pf-number {
+    box-sizing: border-box; width: 100%; min-width: 0; height: 58px; padding: 0 4px;
+    background: #1b1b1b; border: 1px solid #c0392b; border-radius: 6px; color: #fff;
+    font: 500 1.15rem ui-monospace, Menlo, Consolas, monospace; letter-spacing: 1px; text-align: center;
+    transition: filter 0.08s ease;
+  }
+  .pf-number::placeholder { color: #666; }
+  .pf-number:focus { outline: none; border-color: #e57368; box-shadow: 0 0 0 2px rgba(229, 115, 104, 0.35); }
+  .pf-number.pf-key-pressed { filter: brightness(1.4); }
+  .pf-number.pf-key-error { background: #5c1f1f; border-color: #e53935; }
+  .pf-number-row {
+    display: flex; align-items: center; gap: 0.5rem; height: 42px; padding: 0 0.6rem;
+    background: #1b1b1b; border: 1px solid #c0392b; border-radius: 6px; cursor: text;
+  }
+  .pf-number-row:focus-within { border-color: #e57368; box-shadow: 0 0 0 2px rgba(229, 115, 104, 0.35); }
+  .pf-number-row .pf-number { height: 100%; border: none; background: transparent; box-shadow: none; text-align: left; font-size: 1rem; padding: 0; }
+  .pf-number-row:has(.pf-key-error) { background: #5c1f1f; border-color: #e53935; }
+  .pf-number-tag { color: #888; font-size: 0.7rem; letter-spacing: 0.4px; flex-shrink: 0; }
   #pf-keypad-c-grid { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
   .pf-keypad-c-btn {
     display: block;
@@ -2607,6 +2627,7 @@
             <button class="pf-key" style="grid-column:1; grid-row:2;" onclick="pfSendKey('LEFT', this)"><svg class="pf-arrow" style="transform:rotate(-90deg);" viewBox="0 0 24 24"><path d="M12 4 L20 16 L4 16 Z"/></svg></button>
             <button class="pf-key pf-key-enter" style="grid-column:2; grid-row:2;" onclick="pfSendKey('SQUARE', this)" title="Enter">&#9632;</button>
             <button class="pf-key" style="grid-column:3; grid-row:2;" onclick="pfSendKey('RIGHT', this)"><svg class="pf-arrow" style="transform:rotate(90deg);" viewBox="0 0 24 24"><path d="M12 4 L20 16 L4 16 Z"/></svg></button>
+            <input id="pf-number-a" class="pf-number" style="grid-column:1; grid-row:3;" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="123" autocomplete="off" aria-label="Number for PiFinder" title="Type a number and press Enter: the digits go to PiFinder one by one, like its own number keys (31 in the Messier list jumps to M31). Confirm with &#9632; yourself." oninput="pfNumberClean(this)" onkeydown="pfNumberKey(event)">
             <button class="pf-key" style="grid-column:2; grid-row:3;" onclick="pfSendKey('DOWN', this)"><svg class="pf-arrow" style="transform:rotate(180deg);" viewBox="0 0 24 24"><path d="M12 4 L20 16 L4 16 Z"/></svg></button>
             <button id="pf-key-long-a" class="pf-key-long-square" onclick="pfToggleLong(this)">LONG</button>
           </div>
@@ -2620,6 +2641,11 @@
             <button class="pf-key" onclick="pfSendKey('MINUS', this)" title="Minus">&minus;</button>
             <button id="pf-key-long-b" class="pf-key pf-key-long" style="grid-column:span 2;" onclick="pfToggleLong(this)">LONG</button>
             <button class="pf-key" onclick="pfSendKey('PLUS', this)" title="Plus">+</button>
+            <label class="pf-number-row" style="grid-column:span 4;" title="Type a number and press Enter: the digits go to PiFinder one by one, like its own number keys (31 in the Messier list jumps to M31). Confirm with &#9632; ENTER yourself.">
+              <span class="pf-number-tag">No.</span>
+              <input id="pf-number-b" class="pf-number" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="123" autocomplete="off" aria-label="Number for PiFinder" oninput="pfNumberClean(this)" onkeydown="pfNumberKey(event)">
+              <span class="pf-number-tag" aria-hidden="true">&#8629;</span>
+            </label>
             <button class="pf-key pf-key-enter" style="grid-column:span 4;" onclick="pfSendKey('SQUARE', this)">&#9632; ENTER</button>
           </div>
         </div>
@@ -5772,6 +5798,7 @@ async function toggleDebugSolve() {
   // interval isn't wired to this, so nothing else will pick it up later.
 }
 
+// ---- Quick keys (begin) ----
 // PiFinder tile "Quick keys" - drives PiFinder's own OLED menu without
 // switching to its separate Remote page. Same LEFT/UP/DOWN/RIGHT/SQUARE
 // codes (and the LNG_ Long-combo) as remote.html's buttonClicked(), sent
@@ -5819,23 +5846,41 @@ function pifinderHost() {
   return pifinderScreenUrl ? new URL(pifinderScreenUrl).hostname : null;
 }
 
+// One press, or a row of presses (the number field's digits), through the
+// same guard, flash and failure handling. Returns true when PiFinder took
+// every key.
+function pfSetKeypadBusy(busy) {
+  pfKeyBusy = busy;
+  document.getElementById('pf-keypad-a').classList.toggle('pf-keypad-busy', busy);
+  document.getElementById('pf-keypad-b').classList.toggle('pf-keypad-busy', busy);
+}
+
 async function pfSendKey(code, btn) {
-  if (pfKeyBusy) return;
-  pfKeyBusy = true;
-  document.getElementById('pf-keypad-a').classList.add('pf-keypad-busy');
-  document.getElementById('pf-keypad-b').classList.add('pf-keypad-busy');
+  if (pfKeyBusy) return false;
+  if (pfLongArmed && pifinderScreenUrl) {
+    code = `LNG_${code}`;
+    pfLongArmed = false;
+    document.getElementById('pf-key-long-a').classList.remove('pf-armed');
+    document.getElementById('pf-key-long-b').classList.remove('pf-armed');
+  }
+  return pfSendKeys([code], btn);
+}
+
+// codes are sent one after the other, each only once PiFinder has answered
+// the one before (its web server handles one request at a time, see
+// pfKeyBusy above); the first failure stops the row.
+async function pfSendKeys(codes, btn) {
+  if (pfKeyBusy) return false;
+  pfSetKeypadBusy(true);
   if (!pifinderScreenUrl) {
     // Screen mirror hasn't been discovered (yet) - _pifinder_send_key() has
     // no host/port to send to at all. Used to fall through silently here,
     // which is indistinguishable from a working press from the pressed-flash
     // alone - flash red instead so a dead keypad actually looks dead.
     pfFlashKey(btn, true);
-    pfKeyBusy = false;
-    document.getElementById('pf-keypad-a').classList.remove('pf-keypad-busy');
-    document.getElementById('pf-keypad-b').classList.remove('pf-keypad-busy');
-    return;
+    pfSetKeypadBusy(false);
+    return false;
   }
-  pfFlashKey(btn);
   const screenUrl = new URL(pifinderScreenUrl);
   const port = screenUrl.port || '80';
   // Control host role (2026-09-12, direct feedback: Quick keys did nothing
@@ -5844,41 +5889,69 @@ async function pfSendKey(code, btn) {
   // remote; _pifinder_send_key() defaults to 127.0.0.1 on its own when this
   // is omitted, so a plain local setup is unaffected either way.
   const host = screenUrl.hostname;
-  if (pfLongArmed) {
-    code = `LNG_${code}`;
-    pfLongArmed = false;
-    document.getElementById('pf-key-long-a').classList.remove('pf-armed');
-    document.getElementById('pf-key-long-b').classList.remove('pf-armed');
-  }
+  let sent = true;
   try {
-    const resp = await fetch(`/api/pifinder_key?port=${port}&key=${code}&host=${encodeURIComponent(host)}`, { method: 'POST' });
-    // _pifinder_send_key() (server.py) returns false - without raising -
-    // for a bad ?port=, a rejected login (default Remote-page password
-    // changed), or PiFinder just not answering. That used to be swallowed
-    // here entirely; check it explicitly now so those failures are visible
-    // instead of looking exactly like a successful press.
-    const result = await resp.json().catch(() => ({ success: false }));
-    if (!result.success) {
-      pfFlashKey(btn, true);
-    } else if (pifinderScreenUrl) {
-      // The normal OLED mirror only ticks once a second (refreshPiFinderScreen's
-      // own setTimeout chain) - after a press, force one extra fetch right now
-      // instead of waiting up to a second for that chain's next tick, so the
-      // screen visibly reacts to the press instead of looking like it needs a
-      // manual page reload to catch up. A plain one-off src update, not a call
-      // to refreshPiFinderScreen() itself - that function reschedules its own
-      // next tick via onload/onerror, so calling it again here would spawn a
-      // second parallel polling chain instead of just refreshing once.
-      document.getElementById('pifinder-screen').src = pifinderScreenUrl + '?t=' + Date.now();
+    for (const code of codes) {
+      pfFlashKey(btn);
+      const resp = await fetch(`/api/pifinder_key?port=${port}&key=${encodeURIComponent(code)}&host=${encodeURIComponent(host)}`, { method: 'POST' });
+      // _pifinder_send_key() (server.py) returns false - without raising -
+      // for a bad ?port=, a rejected login (default Remote-page password
+      // changed), or PiFinder just not answering. That used to be swallowed
+      // here entirely; check it explicitly now so those failures are visible
+      // instead of looking exactly like a successful press.
+      const result = await resp.json().catch(() => ({ success: false }));
+      if (!result.success) { sent = false; break; }
     }
   } catch (e) {
-    pfFlashKey(btn, true);
+    sent = false;
   } finally {
-    pfKeyBusy = false;
-    document.getElementById('pf-keypad-a').classList.remove('pf-keypad-busy');
-    document.getElementById('pf-keypad-b').classList.remove('pf-keypad-busy');
+    pfSetKeypadBusy(false);
   }
+  if (!sent) {
+    pfFlashKey(btn, true);
+  } else if (pifinderScreenUrl) {
+    // The normal OLED mirror only ticks once a second (refreshPiFinderScreen's
+    // own setTimeout chain) - after a press, force one extra fetch right now
+    // instead of waiting up to a second for that chain's next tick, so the
+    // screen visibly reacts to the press instead of looking like it needs a
+    // manual page reload to catch up. A plain one-off src update, not a call
+    // to refreshPiFinderScreen() itself - that function reschedules its own
+    // next tick via onload/onerror, so calling it again here would spawn a
+    // second parallel polling chain instead of just refreshing once.
+    document.getElementById('pifinder-screen').src = pifinderScreenUrl + '?t=' + Date.now();
+  }
+  return sent;
 }
+
+// Number field (2026-11-30, PiFinder has number keys, the Quick keys had
+// none): digits only, at most six (a Named Stars HIP number has six - see
+// PiFinder's object_list.key_number()). Enter sends them as PiFinder's own
+// number keys, one by one; what a number does depends on PiFinder's screen
+// (an object list jumps to it, the date entry takes it as a digit). No
+// SQUARE afterwards: the user sees on the OLED mirror where it landed and
+// confirms with the square key.
+function pfNumberDigits(text) {
+  return String(text == null ? '' : text).replace(/\D/g, '').slice(0, 6);
+}
+
+function pfNumberClean(input) {
+  const digits = pfNumberDigits(input.value);
+  if (digits !== input.value) input.value = digits;
+}
+
+async function pfNumberKey(ev) {
+  if (ev.key !== 'Enter') return;
+  ev.preventDefault();
+  const input = ev.target;
+  const digits = pfNumberDigits(input.value);
+  if (!digits) {
+    pfFlashKey(input, true);
+    return;
+  }
+  if (await pfSendKeys(digits.split(''), input)) input.value = '';
+  input.focus();
+}
+// ---- Quick keys (end) ----
 
 // Layout C: one button per discovered IP, straight to PiFinder's own
 // Remote page (new tab) - reuses knownIps (populated once at page load
