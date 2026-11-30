@@ -339,6 +339,10 @@ bash gui_installer/launch_setup_gui.sh          # starten (idempotent; gibt die 
 bash gui_installer/launch_setup_gui.sh --shutdown-webserver   # stoppen
 ```
 
+Ausschalten geht auch auf der Seite selbst (Service and power actions › Control Center › Turn off), Ein- und Ausschalten
+auch in PiFinders eigenem Menü (Tools › Control Center › On / Off); es bleibt nach einem Neustart aus. Details:
+[Control Center aus- und einschalten](Readme_ControlCenter_de.md#control-center-aus--und-einschalten).
+
 Beim Starten gibt das Skript eine URL pro Netzwerkschnittstelle aus — öffne die, die von deinem
 Gerät aus erreichbar ist:
 

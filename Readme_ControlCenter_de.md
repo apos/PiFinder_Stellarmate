@@ -324,8 +324,24 @@ funktioniert der Toggle unabhängig vom Port, auf dem PiFinder gelandet ist).
 ### Power-Aktionen
 
 Reboot / Shutdown (`sudo reboot` / `sudo poweroff`), jeweils mit Bestätigungsdialog. Getrennt von
-**Close Setup**, das nur diesen Webserver stoppt und `pifinder-control-center.service` als
-deaktiviert persistiert, damit er beim Boot nicht wieder anläuft.
+**Turn off** (nächster Abschnitt), das nur diesen Webserver stoppt.
+
+### Control Center aus- und einschalten
+
+Das Control Center ist die systemd-Unit `pifinder-control-center.service`. Ausschalten beendet nur diese Webseite:
+PiFinder, INDI, KStars/Ekos und die Montierung laufen weiter, die Mount Bridge arbeitet weiter. Es **bleibt auch nach
+einem Neustart aus**, bis es wieder eingeschaltet wird. Während eines Install- oder Update-Laufs wird das Ausschalten
+abgelehnt.
+
+| | Ausschalten | Einschalten |
+|---|---|---|
+| Control-Center-Seite | Simulation, Test and Power › Service and power actions › Control Center › **Turn off** (mit Rückfrage) | — (die Seite ist aus) |
+| PiFinders eigenes Menü | **Tools › Control Center › Off** | **Tools › Control Center › On** (der Haken zeigt, ob es läuft) |
+| Terminal (SSH) | `bash ~/PiFinder_Stellarmate/gui_installer/launch_setup_gui.sh --shutdown-webserver` | `bash ~/PiFinder_Stellarmate/gui_installer/launch_setup_gui.sh` |
+
+Nach dem Einschalten die Seite im Browser neu laden (Port 8777). Den Menüpunkt in PiFinder fügt der PiFinder-Patch von
+PFSM hinzu (`diffs/pfsm_control_center_py.diff`, `diffs/menu_structure_py.diff`); ein Standard-PiFinder als PiFinder
+Client hat ihn nicht.
 
 ---
 
@@ -763,7 +779,7 @@ durchzukommen, bevor die Verbindung abreißt.
 
 | Komponente | Persistenz-Mechanismus |
 |---|---|
-| Control Center selbst | `pifinder-control-center.service` — `systemctl enable/disable --now`, umgeschaltet über die "Close Setup"-/Launch-Aktionen |
+| Control Center selbst | `pifinder-control-center.service` — `systemctl enable/disable --now`, umgeschaltet über "Turn off", PiFinders Tools › Control Center und `launch_setup_gui.sh` |
 | Install-/Update-Läufe | Einmaliger Subprozess pro Lauf, keine Persistenz nötig (läuft entweder durch oder wird abgebrochen) |
 | Fake/Real Mode | `test_tools/fake_mode.sh` verwaltet `pifinder.service` (systemd) vs. eine per `pf_remote.py` gestartete Fake-Instanz |
 | Externes SPI-LCD | Overlay-Zeile in `/boot/config.txt` — übersteht Reboots per Definition (Firmware-Ebene) |

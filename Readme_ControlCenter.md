@@ -313,8 +313,23 @@ the toggle works whichever port PiFinder landed on).
 ### Power Actions
 
 Reboot / Shutdown (`sudo reboot` / `sudo poweroff`), each with a confirmation dialog. Separate from
-**Close Setup**, which stops only this web server and persists
-`pifinder-control-center.service` as disabled so it doesn't restart on boot.
+**Turn off** (next section), which stops only this web server.
+
+### Turning the Control Center off and on
+
+The Control Center is the systemd unit `pifinder-control-center.service`. Turning it off stops only this web page:
+PiFinder, INDI, KStars/Ekos and the mount keep running, and the Mount Bridge keeps working. It **stays off after a
+reboot** until it is turned on again. Turning it off is refused while an install or update runs.
+
+| | Turn off | Turn on |
+|---|---|---|
+| Control Center page | Simulation, Test and Power › Service and power actions › Control Center › **Turn off** (asks first) | — (the page is off) |
+| PiFinder's own menu | **Tools › Control Center › Off** | **Tools › Control Center › On** (the check mark shows whether it runs) |
+| Terminal (SSH) | `bash ~/PiFinder_Stellarmate/gui_installer/launch_setup_gui.sh --shutdown-webserver` | `bash ~/PiFinder_Stellarmate/gui_installer/launch_setup_gui.sh` |
+
+After turning it on, reload the page in the browser (port 8777). PiFinder's menu entry is added by PFSM's PiFinder patch
+(`diffs/pfsm_control_center_py.diff`, `diffs/menu_structure_py.diff`); a standard PiFinder used as PiFinder Client does not
+have it.
 
 ---
 
@@ -735,7 +750,7 @@ completing at all before the connection drops.
 
 | Component | Persistence mechanism |
 |---|---|
-| Control Center itself | `pifinder-control-center.service` — `systemctl enable/disable --now`, toggled by the "Close Setup"/launch actions |
+| Control Center itself | `pifinder-control-center.service` — `systemctl enable/disable --now`, toggled by "Turn off", PiFinder's Tools › Control Center and `launch_setup_gui.sh` |
 | Install/update runs | One-shot subprocess per run, no persistence needed (either finishes or is cancelled) |
 | Fake/Real Mode | `test_tools/fake_mode.sh` manages `pifinder.service` (systemd) vs. a `pf_remote.py`-launched fake instance |
 | External SPI LCD | `/boot/config.txt` overlay line — persists across reboots by definition (firmware-level) |

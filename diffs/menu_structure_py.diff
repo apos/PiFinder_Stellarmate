@@ -1,6 +1,14 @@
 --- python/PiFinder/ui/menu_structure.py.orig
 +++ python/PiFinder/ui/menu_structure.py
-@@ -994,24 +994,7 @@ pifinder_menu = {
+@@ -21,6 +21,7 @@
+ from PiFinder.ui.radec_entry import UIRADecEntry
+ from PiFinder.ui.telemetry_list import UITelemetryList
+ import PiFinder.ui.callbacks as callbacks
++import PiFinder.pfsm_control_center as pfsm_control_center  # PiFinder_Stellarmate: Tools > Control Center
+ 
+ 
+ # override locally the gettext marker function, i.e. the strings are not translated on load, but extracted. CHECK END OF FILE
+@@ -984,24 +985,7 @@
                          },
                      ],
                  },
@@ -26,7 +34,7 @@
                  {
                      "name": _("Mount Type"),
                      "class": UITextMenu,
-@@ -1112,6 +1095,10 @@ pifinder_menu = {
+@@ -1145,6 +1129,10 @@
                                              "name": _("GPSD (generic)"),
                                              "value": "gpsd",
                                          },
@@ -37,11 +45,33 @@
                                      ],
                                  },
                                  {
-@@ -1217,7 +1204,6 @@ pifinder_menu = {
+@@ -1253,9 +1241,28 @@
                      ],
                  },
                  {"name": _("Console"), "class": UIConsole},
 -                {"name": _("Software Upd"), "class": UISoftware},
                  {"name": _("Test Mode"), "callback": callbacks.activate_debug},
                  {
++                    # PiFinder_Stellarmate: turn the Control Center (pifinder-control-center.service) on or off; the check mark
++                    # shows whether it runs. See PiFinder_Stellarmate's pfsm_control_center.py.
++                    "name": _("Control Center"),
++                    "class": UITextMenu,
++                    "select": "single",
++                    "value_callback": pfsm_control_center.menu_state,
++                    "items": [
++                        {
++                            "name": _("On"),
++                            "value": pfsm_control_center.ON,
++                            "callback": pfsm_control_center.menu_on,
++                        },
++                        {
++                            "name": _("Off"),
++                            "value": pfsm_control_center.OFF,
++                            "callback": pfsm_control_center.menu_off,
++                        },
++                    ],
++                },
++                {
                      "name": _("Experimental"),
+                     "class": UITextMenu,
+                     "select": "Single",

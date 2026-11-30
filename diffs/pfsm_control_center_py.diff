@@ -1,0 +1,89 @@
+--- python/PiFinder/pfsm_control_center.py.orig
++++ python/PiFinder/pfsm_control_center.py
+@@ -0,0 +1,86 @@
++"""PiFinder_Stellarmate: turn the Control Center on and off from PiFinder's own menu (Tools > Control Center).
++
++The Control Center is the systemd unit pifinder-control-center.service. "On" enables and starts it, "Off" disables and stops
++it, so the choice also holds after a reboot - the same as the Control Center's own "Turn off" button (its POST /shutdown) and
++gui_installer/launch_setup_gui.sh. Like /shutdown, "Off" is refused while an install or update run is in progress: the
++Control Center's GET /state (no login needed) says so. PiFinder runs as the stellarmate user, which may use sudo without a
++password on StellarMate OS; -n makes a missing right fail at once instead of waiting for a password nobody can type.
++"""
++import json
++import subprocess
++import urllib.request
++
++UNIT = "pifinder-control-center.service"
++STATE_URL = "http://127.0.0.1:8777/state"
++ON = "On"
++OFF = "Off"
++
++
++def _run(args, timeout=30):
++    try:
++        return subprocess.run(args, capture_output=True, text=True, timeout=timeout).returncode
++    except (OSError, subprocess.SubprocessError):
++        return None
++
++
++def is_running():
++    """True while the Control Center's service is active."""
++    return _run(["systemctl", "is-active", "--quiet", UNIT], timeout=10) == 0
++
++
++def run_in_progress():
++    """True while the Control Center runs an install or update. Not answering counts as no run (it may be off already)."""
++    try:
++        with urllib.request.urlopen(STATE_URL, timeout=3) as resp:
++            return bool(json.load(resp).get("running"))
++    except (OSError, ValueError):
++        return False
++
++
++def turn_on():
++    """Enables and starts the Control Center. Returns True when systemctl did it."""
++    return _run(["sudo", "-n", "systemctl", "enable", "--now", UNIT]) == 0
++
++
++def turn_off():
++    """Disables and stops the Control Center. Returns "off", "busy" (an install or update is running) or "failed"."""
++    if run_in_progress():
++        return "busy"
++    return "off" if _run(["sudo", "-n", "systemctl", "disable", "--now", UNIT]) == 0 else "failed"
++
++
++# ---- menu callbacks (Tools > Control Center); every PiFinder menu callback takes the current UI module ----
++# Messages are two short lines: the OLED popup holds about 15 characters per line.
++
++def menu_state(ui_module):
++    """value_callback: the item that gets the check mark."""
++    return [ON if is_running() else OFF]
++
++
++def _mark(ui_module, value):
++    # The text menu reads value_callback only when it opens; set the check mark of the open menu directly.
++    try:
++        ui_module._selected_values = [value]
++    except AttributeError:
++        pass
++
++
++def menu_on(ui_module):
++    if turn_on():
++        _mark(ui_module, ON)
++        ui_module.message("Control Center\non", 2)
++    else:
++        _mark(ui_module, ON if is_running() else OFF)
++        ui_module.message("CC start\nfailed", 2)
++
++
++def menu_off(ui_module):
++    result = turn_off()
++    if result == "off":
++        _mark(ui_module, OFF)
++        ui_module.message("Control Center\noff", 2)
++    elif result == "busy":
++        ui_module.message("CC busy,\ntry later", 2)
++    else:
++        _mark(ui_module, ON if is_running() else OFF)
++        ui_module.message("CC stop\nfailed", 2)
