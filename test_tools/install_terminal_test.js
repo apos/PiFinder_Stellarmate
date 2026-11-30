@@ -46,5 +46,13 @@ ok(page('', '', 700, 50) === 'scroll 642', 'open tile: only scrolls, just below 
 ok(page('none', 'none', 700, 0) === 'open install-tile-body, open log-wrap, scroll 592', 'folded away: opens the tile and the terminal first');
 ok(page('', '', 20, 0) === 'scroll 0', 'never scrolls above the top');
 
+// Install, Update and Reinstall go to the run by themselves once the server has started it (2026-11-30) - not when it refused.
+const st = html.indexOf('async function start(action, triggerEl) {');
+const body = html.slice(st, html.indexOf('\n}\n', st));
+const refused = body.indexOf('if (!data.started) {');
+const shown = body.indexOf('showInstallRun();');
+ok(st > 0 && refused > 0 && shown > refused && body.slice(refused, shown).includes('return;'), 'start(): scrolls to the run after a successful start, not after a refusal');
+ok(body.indexOf('showInstallRun();') === body.lastIndexOf('showInstallRun();'), 'start(): scrolls once');
+
 if (failed) { console.error(failed + ' failed'); process.exit(1); }
 console.log('all ok');

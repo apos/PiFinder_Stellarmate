@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Changed
+
+- Control Center, Install or Update: after Install, Update or Reinstall has started, the page scrolls to the run by itself, the same as the "Show Install or Update" button of the running banner (opens the tile and its terminal if they are folded away). Before, it stayed where the confirmation banner had been. Test: `test_tools/install_terminal_test.js`
+
 ## [3.3.0] - 2026-11-30
 **Not stable yet** - read [Status of 3.3.0](https://github.com/apos/PiFinder_Stellarmate/blob/v3.3.0/README.md#status-of-330-not-stable-yet) before installing.
 
