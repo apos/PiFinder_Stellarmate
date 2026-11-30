@@ -5,6 +5,17 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+## [3.3.0] - 2026-11-30
+**Not stable yet** - read [Status of 3.3.0](https://github.com/apos/PiFinder_Stellarmate/blob/v3.3.0/README.md#status-of-330-not-stable-yet) before installing.
+
+### Fixed
+
+- PiFinder LX200 driver: RA and DEC were reported swapped, for as long as the connection lived, after PiFinder had answered one request late. The driver asks again after 2 s; the late answer stayed in the socket (`tcflush()` does nothing on a TCP socket) and was read as the answer to the next request, so every later request got the answer to the one before. The driver now throws away what is waiting before each request and checks that a reply is of the kind that was asked for (RA `HH:MM:SS`, DEC `+DD*MM'SS`). Test: `test_tools/lx200_stale_reply_test.py` (fails with the old binary, passes with the new one)
+- Mount Bridge: "PiFinder's target is suspiciously close to RA0/Dec0" came every 2 s while PiFinder LX200 had no push-to target (its TARGET_EOD_COORD sits at 0/0) and filled the INDI log; it is now said once, and again only after the target was elsewhere in between. Test: `test_tools/bridge_origin_target_warning_test.py`
+- Mount Bridge: with no fresh PiFinder solve the tick handed an unset mount position to the reposition check; depending on what the memory held, Goto-Forward did not run at all or did. The positions now start as "unknown" and the RA0/Dec0 guard of the reposition check only judges positions that were read
+- Test `gsc_sim_test.py`: the new `SetLanding` tests wait until the started child is the follower (right after start `/proc/<pid>/cmdline` can still show the parent; failed once in a regression run)
+- Test `solve_trust_model_alignment_test.py`: waits for the Mount Bridge's configuration write before checking that the solve-certainty limit is saved (failed on the slower UTM)
+
 ### Changed
 
 - Extra programs after a SMOS update: `tmux` joins `bin/package.list` (Pi: `smos-post-update.sh`). On x86 (UTM, Control host) `restore_after_smos_update.sh` now installs the whole `bin/package.list` instead of only github-cli and rclone, and in a virtual machine also `spice-vdagent` (clipboard between the Mac and the UTM window). Test: `bin/tests/test_extra_packages.bats`
@@ -12,14 +23,6 @@ All notable changes to this project are documented in this file. Format loosely 
 - Control Center: the reboot and shutdown questions, the power group label and the lost-connection notice name the device by its hostname instead of "the Pi" (the UTM asked "Reboot this Pi"). Test: `test_tools/power_device_name_test.js`
 - Control Center: "Optional external hardware" is a section of its own in the Simulation, Test and Power tile, no longer hidden inside "Hardware test and details" (visible when the hardware test is collapsed)
 - Regression runner: fetches the `bats-core` submodule itself when it is missing (a device installed through the Control Center has no submodules); a failed fetch counts as a failure instead of a silent skip
-
-### Fixed
-
-- Mount Bridge: "PiFinder's target is suspiciously close to RA0/Dec0" came every 2 s while PiFinder LX200 had no push-to target (its TARGET_EOD_COORD sits at 0/0) and filled the INDI log; it is now said once, and again only after the target was elsewhere in between. Test: `test_tools/bridge_origin_target_warning_test.py`
-- Mount Bridge: with no fresh PiFinder solve the tick handed an unset mount position to the reposition check; depending on what the memory held, Goto-Forward did not run at all or did. The positions now start as "unknown" and the RA0/Dec0 guard of the reposition check only judges positions that were read
-- Test `solve_trust_model_alignment_test.py`: waits for the Mount Bridge's configuration write before checking that the solve-certainty limit is saved (failed on the slower UTM)
-
-- PiFinder LX200 driver: RA and DEC were reported swapped, for as long as the connection lived, after PiFinder had answered one request late. The driver asks again after 2 s; the late answer stayed in the socket (`tcflush()` does nothing on a TCP socket) and was read as the answer to the next request, so every later request got the answer to the one before. The driver now throws away what is waiting before each request and checks that a reply is of the kind that was asked for (RA `HH:MM:SS`, DEC `+DD*MM'SS`). Test: `test_tools/lx200_stale_reply_test.py` (fails with the old binary, passes with the new one)
 
 ## [3.2.1] - 2026-11-28
 **Not stable yet** - read [Status of 3.2.1](https://github.com/apos/PiFinder_Stellarmate/blob/v3.2.1/README.md#status-of-321-not-stable-yet) before installing.

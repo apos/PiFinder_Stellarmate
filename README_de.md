@@ -4,22 +4,26 @@
 
 ![PiFinder am Teleskop unter Sternenhimmel](docs/images/readme/PiFinder.jpg)
 
-> ### 🚀 **Release-Hinweis — v3.2.1**
+> ### 🚀 **Release-Hinweis — v3.3.0**
 >
-> Weniger falsche Bewegungen aus falschen Daten. **Noch nicht stabil** und nicht unter echtem Himmel getestet - bitte zuerst
-> [Stand von 3.2.1](#stand-von-321-noch-nicht-stabil) lesen.
+> RA und DEC bleiben getrennt, und der simulierte Himmel lässt sich im laufenden Betrieb einstellen. **Noch nicht stabil** und
+> nicht unter echtem Himmel getestet - bitte zuerst [Stand von 3.3.0](#stand-von-330-noch-nicht-stabil) lesen.
 >
-> * **Unsichere Plate-Solves werden nicht benutzt**: Die Mount Bridge bewegt und synct darauf nichts (einstellbar, "Solve
->   certainty").
-> * **Multi-Point-Alignment** zählt auch einen Punkt, den eine Montierung mit eigenem Modell übernommen hat.
-> * Control Center: Die Versionen stehen im Kopf; der Mount-Bridge-Bereich ist zentriert.
-> * 3.2.1: Nach Installation oder Update verbindet sich Ekos wieder von selbst mit INDI.
-> * Aufgeräumt: Eine ungenutzte Datei, die alle Sicherheitsmeldungen auslöste, ist weg; Discord-Links aktualisiert.
+> * **PiFinder-LX200-Treiber**: Nachdem PiFinder eine Anfrage zu spät beantwortet hatte, kamen RA und DEC vertauscht, solange die
+>   Verbindung bestand. Behoben.
+> * **GSC-Simulation**: "Landing error of a GoTo" (none / typical / large) lässt sich bei laufender Simulation ändern; der Wert
+>   gilt ab dem nächsten GoTo.
+> * Mount Bridge: Die Warnung "Ziel nahe RA0/Dec0" kommt einmal statt alle 2 s; die GoTo-Weitergabe hängt nicht mehr vom Zufall
+>   ab, wenn PiFinder keine frische Lösung hat.
+> * Control Center: Neustart und Herunterfahren nennen das Gerät beim Hostnamen; "Optional external hardware" ist ein eigener
+>   Abschnitt.
+> * Nach einem SMOS-Update: `tmux` gehört zu den Zusatzprogrammen; auf x86 kommt die ganze Paketliste wieder (in einer VM auch
+>   der Zwischenablage-Agent `spice-vdagent`).
 >
-> Neu in 3.1.0: Park ist Park, OnStep über USB, Montierungen mit eigenem Alignment, Zeit- und Standortprüfung. Neu in 3.0.0:
-> GoTo von überall endet auf dem Objekt, OnStep-Multi-Point-Alignment, der simulierte Himmel. Control-Center-Port **8777**
-> (siehe [Ports](#ports)). Alle Änderungen: [CHANGELOG.md](CHANGELOG.md). Mitmachen und Fehler melden:
-> [CONTRIBUTING.md](CONTRIBUTING.md).
+> Neu in 3.2: unsichere Plate-Solves werden nicht benutzt, Ekos verbindet sich nach einem Update wieder. Neu in 3.1.0: Park ist
+> Park, OnStep über USB, Montierungen mit eigenem Alignment. Neu in 3.0.0: GoTo von überall endet auf dem Objekt,
+> OnStep-Multi-Point-Alignment, der simulierte Himmel. Control-Center-Port **8777** (siehe [Ports](#ports)). Alle Änderungen:
+> [CHANGELOG.md](CHANGELOG.md). Mitmachen und Fehler melden: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Zusammenfassung
 
@@ -66,7 +70,7 @@ lebt in [Readme_design_decisions_de.md](Readme_design_decisions_de.md).)
 >
 > * Gepinnt auf **PiFinder 2.6.4** auf **StellarMate OS 2.4.0** (Arch Linux) über `version.txt` /
 >   `pifinder_stellarmate_setup.sh` — ein fester Release-Tag, nicht der bewegliche HEAD des upstream
->   `release`-Branches. Mit PFSM 3.2.1 bisher auf einem Pi 5 getestet; Pi 4 und x86 stehen aus —
+>   `release`-Branches. PFSM 3.2.1 auf einem Pi 5 getestet, 3.3.0 auf der x86-UTM; Pi 4 steht aus —
 >   [Versionskompatibilität](#versionskompatibilität) hat die Details.
 > * **Pi 5 Tastatur ⚠️** — ein Geekworm-X1203-UPS-Shield belegt GPIO 16 gemeinsam mit Tastatur-
 >   Spalte 0 (Tasten 7/4/1/LEFT), die Spalte fällt aus. Hardware-Konflikt zwischen den zwei
@@ -82,14 +86,15 @@ lebt in [Readme_design_decisions_de.md](Readme_design_decisions_de.md).)
 
 ---
 
-## Stand von 3.2.1: noch nicht stabil
+## Stand von 3.3.0: noch nicht stabil
 
-3.2.1 ist ein Release für alle, die beim Testen helfen möchten. Es wurde **noch nicht unter echtem Himmel getestet**.
+3.3.0 ist ein Release für alle, die beim Testen helfen möchten. Es wurde **noch nicht unter echtem Himmel getestet**.
 
 | Bereich | Stand |
 |---|---|
 | Bisher getestet | Raspberry Pi 5 mit simuliertem Himmel ("Real Hardware + GSC Simulation") und den INDI-Simulatoren; ein echter OnStep-Controller drinnen mit simuliertem PiFinder-Himmel; automatischer Regressionslauf (`test_tools/run_regression.sh`) |
-| Raspberry Pi 4, x86 (UTM) | Installation und Update mit 3.x noch nicht getestet. Auf x86 braucht der simulierte Himmel PiFinders eingebaute Sternerkennung; der Patch dafür ist neu und auf x86 ungetestet |
+| x86 (UTM) | Update über das Control Center und der volle Regressionslauf (Gruppen offline, driver und live) mit simuliertem Himmel und den INDI-Simulatoren; eine Neuinstallation auf x86 nicht getestet |
+| Raspberry Pi 4 | Installation und Update mit 3.x noch nicht getestet |
 | Standard-PiFinder (eigene SD-Karte) als **PiFinder Client** | nicht getestet |
 | Kombination **Control Host / Client** | grundsätzlich lauffähig, nicht ausführlich getestet |
 | Echtes Mount | GoTo-Verfolgung, Nachjustieren und OnStep-Alignment nur mit simuliertem Himmel gesehen; eine physische Handsteuerung nicht gesondert probiert (sie sendet dieselben Netzwerk-Befehle) |
@@ -109,7 +114,7 @@ Alles weitere Offene: [Issues](https://github.com/apos/PiFinder_Stellarmate/issu
 
 ## Inhaltsverzeichnis
 
-1. [Stand von 3.2.1](#stand-von-321-noch-nicht-stabil)
+1. [Stand von 3.3.0](#stand-von-330-noch-nicht-stabil)
 2. [Schnellstart](#schnellstart)
 3. [Hauptfunktionen & Änderungen](#hauptfunktionen--änderungen)
 4. [Anwendungsfälle und HowTo-Videos](#anwendungsfälle-und-howto-videos)
@@ -536,7 +541,7 @@ das zu wiederholen.
 
 | PiFinder | SMOS | Pi 4 | Pi 5 | UTM x86 (Dev / Simulator) |
 |---|---|---|---|---|
-| 2.6.4 | 2.4.0 | — (3.x noch nicht getestet) | ✅ PFSM 3.2.1 mit simuliertem Himmel und den INDI-Simulatoren, automatischer Regressionslauf, ein echter OnStep drinnen; kein Kamera- oder Himmelstest; Tastaturspalte mit UPS-Shield ausgefallen (siehe oben) | — (3.0.0 noch nicht getestet) |
+| 2.6.4 | 2.4.0 | — (3.x noch nicht getestet) | ✅ PFSM 3.2.1 mit simuliertem Himmel und den INDI-Simulatoren, automatischer Regressionslauf, ein echter OnStep drinnen; kein Kamera- oder Himmelstest; Tastaturspalte mit UPS-Shield ausgefallen (siehe oben) | ✅ PFSM 3.3.0: Update über das Control Center und der volle Regressionslauf (Gruppen offline, driver und live) mit simuliertem Himmel und den INDI-Simulatoren |
 | 2.6.3 | 2.4.0 | ✅ getestet — echtes Update 2.3.0 → 2.4.0, Restore, Reboot von NVMe (siehe NVMe-Hinweis unter "SMOS-Updates"); Kamera-Hardwaretest steht aus | ⚠️ unter 2.4.0 nicht verifiziert (seit dem Update nicht erreichbar) | ✅ getestet — echtes Update 2.3.0 → 2.4.0 und Restore, Control Center, Mount Bridge gegen den PiFinder Simulator |
 | 2.6.3 | 2.3.0 | ✅ vollständig getestet | ✅ vollständig getestet | ✅ getestet — Installation, Control Center, Mount Bridge gegen den PiFinder Simulator (kein echtes Plate-Solving; siehe [Readme_UTM_dev_X86_de.md](Readme_UTM_dev_X86_de.md)) |
 | 2.6.0 | 2.2.1 | ✅ vollständig getestet | ✅ GPS/Web-UI/OLED bestätigt, ⚠️ Tastatur mit angeschlossenem Geekworm-X1203-UPS teilweise unbrauchbar (GPIO-16-Konflikt, siehe Banner oben) — Kamera-Adapterkabel ausstehend | — |
