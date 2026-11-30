@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+## [3.3.1] - 2026-11-30
+**Not stable yet** - read [Status of 3.3.1](https://github.com/apos/PiFinder_Stellarmate/blob/v3.3.1/README.md#status-of-331-not-stable-yet) before installing.
+
+### Added
+
+- Control Center off and on: "Turn off" next to Restart (Service and power actions › Control Center) stops the Control Center and keeps it off after a reboot (the existing `POST /shutdown`, which disables `pifinder-control-center.service`). It asks first in the top banner, says that PiFinder, INDI and the mount keep running and how to turn it on again, and links the new Readme section [Turning the Control Center off and on](Readme_ControlCenter.md#turning-the-control-center-off-and-on); while an install or update runs it is refused. Afterwards the page says the Control Center is off instead of "connection lost". PiFinder's menu gets **Tools › Control Center › On / Off** (new module `pfsm_control_center.py` via `diffs/pfsm_control_center_py.diff`, entry in `diffs/menu_structure_py.diff`, regenerated against PiFinder 2.6.4); the check mark shows whether it runs, "Off" is refused during an install or update too. Tests: `test_tools/cc_turn_off_test.js`, `test_tools/pfsm_control_center_test.py`
+- Control Center, PiFinder tile: a number field next to the Quick keys stands in for PiFinder's number keys (layout A in the free cell bottom left, layout B as a row above ENTER). Enter sends the typed digits one by one to PiFinder's `/key_callback`, the same codes as its own Remote page's numpad, so `31` in the Messier list jumps to M31. No square key is sent afterwards; the user confirms on the OLED mirror. A refused digit stops the row, the field flashes red and keeps the number. `/api/pifinder_key` now passes the digits 0-9 (and still nothing else new). Tests: `test_tools/pf_number_entry_test.js`, `test_tools/pifinder_key_codes_test.py`
+
+### Changed
+
+- Control Center, Install or Update: after Install, Update or Reinstall has started, the page scrolls to the run by itself, the same as the "Show Install or Update" button of the running banner (opens the tile and its terminal if they are folded away). Before, it stayed where the confirmation banner had been. Test: `test_tools/install_terminal_test.js`
+
 ## [3.3.0] - 2026-11-30
 **Not stable yet** - read [Status of 3.3.0](https://github.com/apos/PiFinder_Stellarmate/blob/v3.3.0/README.md#status-of-330-not-stable-yet) before installing.
 

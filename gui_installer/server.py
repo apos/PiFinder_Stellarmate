@@ -4464,6 +4464,11 @@ _ALLOWED_PIFINDER_KEY_CODES = {
     # (this keypad's only +/- affordance, no Long combo) are fully supported.
     "LEFT", "UP", "DOWN", "RIGHT", "SQUARE", "PLUS", "MINUS",
     "LNG_LEFT", "LNG_UP", "LNG_DOWN", "LNG_RIGHT", "LNG_SQUARE",
+    # The digits 0-9 (2026-11-30, number field next to the Quick keys): PiFinder's /key_callback passes a
+    # button that is not in its button_dict on as int(button) to key_number(), the same as its own Remote
+    # page's numpad; in an object list "3" then "1" jumps to number 31 (M31 in the Messier list). Digits
+    # only, no LNG_ form (int("LNG_3") would fail on PiFinder's side).
+    *(str(digit) for digit in range(10)),
 }
 
 
