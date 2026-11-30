@@ -227,6 +227,42 @@ class NudgeTest(unittest.TestCase):
         self.assertIsNone(f.take_nudge("/nonexistent/nudge.json"))
 
 
+class GotoErrorFileTest(unittest.TestCase):
+    """The landing error changes while the follower runs: the Control Center rewrites the file (bm 00237)."""
+
+    def write(self, path, data):
+        import json
+        tmp = path + ".tmp"
+        with open(tmp, "w") as handle:
+            json.dump(data, handle)
+        os.replace(tmp, path)   # as gsc_sim.write_landing_file() does: a new inode, so even the same second is seen
+
+    def test_a_change_is_read_once_and_zero_means_a_perfect_mount(self):
+        import tempfile
+        path = os.path.join(tempfile.mkdtemp(), "landing.json")
+        reader = f.GotoErrorFile(path)
+        self.assertIs(reader.changed(), False, "no file yet: nothing changes")
+        self.write(path, {"landing": "typical", "east": 8.0, "north": -5.0})
+        self.assertEqual(reader.changed(), (8.0, -5.0))
+        self.assertIs(reader.changed(), False, "read once, not on every look")
+        self.write(path, {"landing": "large", "east": 16.0, "north": -10.0})
+        self.assertEqual(reader.changed(), (16.0, -10.0))
+        self.write(path, {"landing": "off", "east": 0.0, "north": 0.0})
+        self.assertIsNone(reader.changed())
+
+    def test_a_broken_file_keeps_what_was_there(self):
+        import tempfile
+        path = os.path.join(tempfile.mkdtemp(), "landing.json")
+        reader = f.GotoErrorFile(path)
+        with open(path, "w") as handle:
+            handle.write("{not json")
+        self.assertIs(reader.changed(), False)
+        self.assertTrue(os.path.exists(path), "the Control Center's file is never removed by the follower")
+
+    def test_without_a_file_option_nothing_ever_changes(self):
+        self.assertIs(f.GotoErrorFile(None).changed(), False)
+
+
 class WatcherTest(unittest.TestCase):
     """A slew too short for a poll to catch is still seen: the watcher gets every update."""
 

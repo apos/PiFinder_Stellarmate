@@ -45,6 +45,10 @@ LANDING_LABELS = {
 }
 FOLLOWER_MARK = "pifinder_sky_follow.py"
 NUDGE_PATH = Path(os.path.expanduser("~/.pfsm/gsc_sim_nudge.json"))   # the follower's NUDGE_FILE
+# The landing error the running follower uses, read by it on every look (--goto-error-file): changing it needs no restart. A restart
+# would put PiFinder's original test picture back for a moment, and PiFinder would solve that other sky (2026-11-30, bm 00237).
+LANDING_PATH = HOME / ".pfsm" / "gsc_sim_landing.json"
+LANDING_FILE_OPTION = "--goto-error-file"
 _switch_lock = threading.RLock()
 _switch_depth = 0
 
@@ -74,7 +78,26 @@ def build_command(landing="typical", device=DEFAULT_MOUNT, restore=None):
         cmd += ["--goto-error-east", str(error[0]), "--goto-error-north", str(error[1])]
     if restore:
         cmd += ["--restore", str(restore)]
+    cmd += [LANDING_FILE_OPTION, str(LANDING_PATH)]
     return cmd
+
+
+def write_landing_file(landing):
+    """The landing error for the running follower: {"east": arcmin, "north": arcmin}, both 0 for a perfect mount."""
+    error = LANDING[landing] or (0.0, 0.0)
+    LANDING_PATH.parent.mkdir(parents=True, exist_ok=True)
+    tmp = LANDING_PATH.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"landing": landing, "east": error[0], "north": error[1]}))
+    os.replace(tmp, LANDING_PATH)
+
+
+def _reads_landing_file(pid):
+    """Whether the running follower was started with --goto-error-file (one from before 2026-11-30 was not)."""
+    try:
+        with open("/proc/%d/cmdline" % pid, "rb") as handle:
+            return LANDING_FILE_OPTION.encode() in handle.read().split(b"\0")
+    except OSError:
+        return False
 
 
 def _alive(pid):
@@ -238,6 +261,7 @@ def _start(landing, device, indi, popen):
     test_mode_was_on = bool(pf.get("debug_solve")) if pf else False
     env = dict(os.environ, GSCDAT=GSC_DATA)
     LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    write_landing_file(landing)   # before the follower starts: it must not pick up the value of an earlier run
     log = open(LOG_PATH, "ab")
     try:
         proc = popen(build_command(landing, device, ORIGINAL_IMAGE_BACKUP), stdout=log, stderr=subprocess.STDOUT, env=env,
@@ -313,6 +337,44 @@ def _stop(indi, wait):
     except OSError:
         pass
     return dict(status(), ok=True, warnings=warnings)
+
+
+def set_landing(landing, popen=subprocess.Popen):
+    with switching():
+        return _set_landing(landing, popen)
+
+
+def _set_landing(landing, popen):
+    """Change the landing error of the running simulation (bm 00237). The follower reads it from LANDING_PATH, so it changes
+    without a restart: Test Mode, the solving source, the followed mount and the Bridge's coupling are not touched, and the sky in
+    the picture does not move - the new error applies to the next GoTo that finishes. The state file keeps it, so the watchdog
+    starts a dead follower with it. A follower from before this change does not read the file: it is restarted with the new
+    value (its picture is the original for a moment). Returns the status dict with "restarted"."""
+    if landing not in LANDING:
+        raise ValueError("unknown landing error '%s'" % landing)
+    state = read_state()
+    pid = state.get("pid")
+    if not _alive(pid):
+        return dict(status(), ok=False, error="The simulation is not running.")
+    if state.get("landing") == landing:
+        return dict(status(), ok=True, restarted=False, warnings=[])
+    write_landing_file(landing)
+    state["landing"] = landing
+    write_state(state)
+    if _reads_landing_file(pid):
+        return dict(status(), ok=True, restarted=False, warnings=[])
+    warnings = _stop_follower(pid)
+    try:
+        STATE_PATH.unlink()
+    except OSError:
+        pass
+    result = _start(landing, state.get("device", DEFAULT_MOUNT), None, popen)
+    fresh = read_state() if result.get("ok") else dict(state)
+    fresh["test_mode_was_on"] = state.get("test_mode_was_on", False)
+    fresh["old_simulator_disconnected"] = state.get("old_simulator_disconnected", False)
+    write_state(fresh)
+    return dict(status(), ok=bool(result.get("ok")), restarted=True, error=result.get("error"),
+                warnings=warnings + result.get("warnings", []))
 
 
 HEAL_COOLDOWN_SEC = 40.0   # PiFinder's camera takes up to ~30 s to act on the Test Mode command: do not toggle it twice

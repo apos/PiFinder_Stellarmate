@@ -667,6 +667,8 @@ Die Modus-Kacheln sagen, woher PiFinders Position kommt. Vorausgewählt ist, was
 | *Other test modes:* **Full Simulation (INDI/Mount Bridge)** | Mount Bridge, INDI | PiFinders Position kommt vom Telescope Simulator ([Synthetic Solve](#synthetic-solve-vs-manueller-einmal-seed)); der Solver wird übersprungen | die Kopplung allein testen |
 | *Other test modes:* **PiFinder-only Fake Mode (legacy)** | Weboberfläche und Menüs | ein eigener PiFinder ohne Hardware, alles simuliert | PiFinders eigene Oberfläche ohne Hardware |
 
+**Landing error of a GoTo** (unter den Modus-Kacheln, immer sichtbar) ist eine Laufzeit-Einstellung der GSC-Simulation: *none* (eine perfekte Montierung), *typical* (8′ O / 5′ S bei einem Schwenk von 45°, wie eine echte Montierung ohne perfekte Ausrichtung) oder *large* (16′ O / 10′ S, damit die Korrektur der Mount Bridge deutlich sichtbar ist, für Vorführungen und Tests). Kürzere Schwenks landen näher. Ändert man sie bei laufender Simulation, gilt sie für den nächsten GoTo, der fertig wird; Test Mode, Solving-Quelle, gefolgte Montierung und Kopplung bleiben, wie sie sind. Der Wert bleibt bei einem Neustart der Simulation erhalten.
+
 Bekannte Grenzen des simulierten Himmels stehen in der Projekt-README unter *Stand*.
 
 ### Synthetic Solve vs. manueller Einmal-Seed
