@@ -3124,12 +3124,14 @@
         <div id="gsc-sim-panel" class="gsc-sim-info" style="display:none;">
           <div id="gsc-sim-chips" class="gsc-sim-line"></div>
           <div id="gsc-sim-pending" class="gsc-sim-line gsc-sim-pending-text"></div>
-          <div id="gsc-sim-landing-running" class="gsc-sim-note"></div>
           <div class="gsc-sim-note">The camera picture is replaced by the simulated sky. The old PiFinder Simulator device is left out of this mode.</div>
         </div>
         <div id="gsc-sim-idle" class="gsc-sim-idle">
           <span>No simulated sky. Click &quot;Real Hardware + GSC Simulation&quot; to test without a night sky.</span>
-          <label class="gsc-sim-landing">Landing error of a GoTo: <select id="gsc-sim-landing"></select></label>
+        </div>
+        <!-- Always visible (also while the simulation runs): a change applies at once, from the next GoTo on (bm 00237). -->
+        <div id="gsc-sim-landing-row" class="gsc-sim-idle" style="display:none;">
+          <label class="gsc-sim-landing" title="How far a finished GoTo of 45 degrees lands off its target in the simulated sky. none: a perfect mount. typical: like a real mount without a perfect alignment. large: the Mount Bridge's correction is clearly visible (demonstrations, tests). Changeable while the simulation runs: it applies to the next GoTo.">Landing error of a GoTo: <select id="gsc-sim-landing" onchange="changeGscSimLanding(this.value)"></select></label>
         </div>
         <div class="mode-tiles-minor-label">Other test modes</div>
         <div class="mode-tiles mode-tiles-minor">
@@ -3386,7 +3388,7 @@ sudo systemctl start pifinder</pre>
           </div>
           <div class="vgroup-divider"></div>
           <div class="mode-power-group" title="Affects the whole device, not just PiFinder or this setup page.">
-            <div class="group-label">This Pi</div>
+            <div class="group-label" id="power-group-label">This Pi</div>
             <div class="mode-power-group-buttons">
               <button id="power-reboot-btn" class="power-btn" onclick="powerAction('reboot')">Reboot Pi</button>
               <button id="power-poweroff-btn" class="power-btn" onclick="powerAction('poweroff')">Shutdown Pi</button>
@@ -5265,12 +5267,14 @@ function applyGscSim(s) {
   m.chips.forEach((c) => {
     const e = document.createElement('span'); e.className = 'gsc-sim-check' + (c.ok ? '' : ' gsc-wait'); e.textContent = (c.ok ? '\u2713 ' : '\u2026 ') + c.text; chips.appendChild(e);
   });
-  document.getElementById('gsc-sim-landing-running').textContent = m.landing;
   const select = document.getElementById('gsc-sim-landing');
   if (s && s.landings && select.options.length === 0) {
     s.landings.forEach((l) => { const o = document.createElement('option'); o.value = l.id; o.textContent = l.label; select.appendChild(o); });
     select.value = 'typical';
   }
+  // The selection shows the running value; it is not overwritten while the user has it open or a change is on its way.
+  if (s && s.running && s.landing && !gscSimLandingBusy && document.activeElement !== select) select.value = s.landing;
+  document.getElementById('gsc-sim-landing-row').style.display = m.locked || !(s && s.landings) ? 'none' : '';
   updateRealHardwareTile();
 }
 async function refreshGscSim() {
@@ -5303,6 +5307,26 @@ async function toggleGscSim() {
     await ccNoticeBanner('The simulation did not start: ' + e);
   } finally {
     gscSimBusy = false;
+    refreshGscSim();
+  }
+}
+let gscSimLandingBusy = false;
+async function changeGscSimLanding(landing) {
+  // Before a start the selection is only remembered (toggleGscSim() sends it); while the simulation runs it is applied at once.
+  if (!(gscSimLast && gscSimLast.running) || gscSimBusy) return;
+  const label = ((gscSimLast.landings || []).find((l) => l.id === landing) || {}).label || landing;
+  gscSimLandingBusy = true;
+  try {
+    const resp = await fetch('/api/gsc_sim_set_landing?landing=' + encodeURIComponent(landing), { method: 'POST' });
+    const data = await resp.json();
+    if (!data.ok) await ccNoticeBanner('The landing error was not changed: ' + (data.error || 'unknown error'));
+    else await ccNoticeBanner('Landing error changed to ' + label + (data.restarted ? ' - sky simulation restarted.' : ' - it applies from the next GoTo on.')
+      + (data.warnings && data.warnings.length ? ' ' + data.warnings.join(' ') : ''));
+    applyGscSim(data);
+  } catch (e) {
+    await ccNoticeBanner('The landing error was not changed: ' + e);
+  } finally {
+    gscSimLandingBusy = false;
     refreshGscSim();
   }
 }
@@ -6572,8 +6596,8 @@ function showServerLostBanner() {
   if (serverConnectionLost) return;
   serverConnectionLost = true;
   const banner = document.getElementById('conn-lost-banner');
-  banner.textContent = '⚠ Connection to the setup webserver was lost (the Pi is rebooting, or the ' +
-    'server was stopped). This page now only shows the last known state - once the Pi is back up, ' +
+  banner.textContent = `⚠ Connection to the setup webserver was lost (${deviceName()} is rebooting, or the ` +
+    `server was stopped). This page now only shows the last known state - once ${deviceName()} is back up, ` +
     'reload the page or run launch_setup_gui.sh again.';
   banner.style.display = 'block';
 }
@@ -6665,7 +6689,7 @@ async function watchForNewRun() {
 
 async function reboot() {
   const btn = document.getElementById('reboot-button');
-  if (!(await ccConfirmBanner('Reboot the Pi now?', null, btn))) return;
+  if (!(await ccConfirmBanner(`Reboot ${deviceName()} now?`, null, btn))) return;
   btn.disabled = true;
   btn.textContent = 'Rebooting…';
   try {
@@ -6691,14 +6715,24 @@ async function reboot() {
 // sticky header (#268) - just also put it on the buttons themselves, the
 // place a click actually happens. Falls back to the generic label until
 // the hostname is known (right after page load).
+// ---- device name (begin) ----
 let cachedHostname = null;
+// The device by its hostname wherever the page asks about or reports on the whole machine - it is not always a Pi (the UTM is
+// an x86 VM; found 2026-11-30: the reboot question there said "Reboot this Pi"). Before the hostname is known: "this device".
+function deviceName() {
+  return cachedHostname || 'this device';
+}
+
 function updatePowerButtonLabels() {
   const suffix = cachedHostname ? ` ${cachedHostname}` : ' Pi';
+  const groupLabel = document.getElementById('power-group-label');
+  if (groupLabel && cachedHostname) groupLabel.textContent = cachedHostname;
   const rebootBtn = document.getElementById('power-reboot-btn');
   const poweroffBtn = document.getElementById('power-poweroff-btn');
   if (rebootBtn) rebootBtn.textContent = 'Reboot' + suffix;
   if (poweroffBtn) poweroffBtn.textContent = 'Shutdown' + suffix;
 }
+// ---- device name (end) ----
 
 // Direct request (2026-09-11, revised 2026-09-12): one button, not a set of
 // sub-toggles. Turning this on stops all three things that fight over a
@@ -7000,7 +7034,7 @@ async function powerAction(kind) {
   // after already committing to the action.
   const message = polling
     ? `⚠ A setup/update run is currently in progress! ${verb}ing now would interrupt it and could leave the installation in a broken state - there's no way to stop it once started, only to wait it out. Really ${verb.toLowerCase()} anyway?`
-    : `${verb} this Pi now? This affects the whole device, not just PiFinder or this setup page.`;
+    : `${verb} ${deviceName()} now? This affects the whole device, not just PiFinder or this setup page.`;
   const rebootBtn = document.getElementById('power-reboot-btn');
   const poweroffBtn = document.getElementById('power-poweroff-btn');
   const btn = isReboot ? rebootBtn : poweroffBtn;

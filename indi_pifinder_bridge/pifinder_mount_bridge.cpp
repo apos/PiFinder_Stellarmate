@@ -1821,7 +1821,8 @@ bool PiFinderMountBridge::handleRepositionDetection(bool havePositions, double p
     // A mount position of exactly RA 0 / Dec 0 is the INDI default of a property the mount driver has not published yet (just bound, e.g.
     // after a profile switch), never a real pointing. Taking it as "where the mount was" turned the first real position into a 5777'
     // "external move" and set the whole Goto machinery going (live, OnStep, 2026-11-26). Treated as unknown: no baseline, no decision.
-    if (std::fabs(mountRA) < 1e-9 && std::fabs(mountDec) < 1e-9)
+    // Only a position that was actually read counts: without one there is nothing to judge here.
+    if (havePositions && std::fabs(mountRA) < 1e-9 && std::fabs(mountDec) < 1e-9)
     {
         m_lastPolledMountRA = std::nan("");
         m_lastPolledMountDec = std::nan("");
@@ -2356,7 +2357,10 @@ void PiFinderMountBridge::TimerHit()
     // (getPiFinderRADE(), via "PiFinder LX200") - the two could silently disagree by double-digit
     // arcminutes whenever PiFinder's real position was actively changing, which this driver's own
     // top-level drift readout (the value everything else reacts to) was still exposed to.
-    double piRA, piDec, mountRA, mountDec;
+    // NaN, not left unset: with no fresh PiFinder solve the && below never asks the mount, and whatever the stack held went on to
+    // handleRepositionDetection() - a 0/0 there claimed every tick, so Goto-Forward never ran at all; anything else let it run
+    // (found 2026-11-30, test_tools/bridge_origin_target_warning_test.py: the same build gave 0 or 24 RA0/Dec0 warnings).
+    double piRA = std::nan(""), piDec = std::nan(""), mountRA = std::nan(""), mountDec = std::nan("");
     updateMountMotionTracker();
     if (!ownGotoRunning())
         m_ownGotoEpoch = 0.0; // arrived: a later movement is not this GoTo any more
@@ -3548,13 +3552,19 @@ void PiFinderMountBridge::handleGotoForward()
     // RA0/Dec0 sitting in that property from well before this run (e.g. an
     // old, never-pushed-to default) getting misread as a fresh push-to
     // event would otherwise forward it exactly like a real one.
+    // Said once when the target arrives there, not on every tick: PiFinder LX200's TARGET_EOD_COORD sits at 0/0 for as long as
+    // no push-to target was set, and the warning filled the INDI log (found 2026-11-29, HowTo video session on the UTM).
     if (hasTarget && std::abs(targetRA) < 0.05 && std::abs(targetDec) < 0.05)
     {
-        LOGF_WARN("PiFinder's target is suspiciously close to RA0/Dec0 (RA=%.4fh, DEC=%.4f deg) - "
-                  "treating as no genuine target rather than forwarding it.",
-                  targetRA, targetDec);
+        if (!m_targetAtOriginWarned)
+            LOGF_WARN("PiFinder's target is suspiciously close to RA0/Dec0 (RA=%.4fh, DEC=%.4f deg) - "
+                      "treating as no genuine target rather than forwarding it (said once until the target changes).",
+                      targetRA, targetDec);
+        m_targetAtOriginWarned = true;
         hasTarget = false;
     }
+    else
+        m_targetAtOriginWarned = false;
 
     switch (m_forwardState)
     {

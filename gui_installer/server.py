@@ -7759,6 +7759,21 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(result, status=200 if result.get("ok") else 409)
             return
 
+        if parsed.path == "/api/gsc_sim_set_landing":
+            # Change the landing error of the RUNNING GSC simulation (bm 00237): the follower takes it without a restart, Test Mode,
+            # solving source, followed mount and coupling stay as they are; the new error applies to the next GoTo that finishes.
+            qs = parse_qs(parsed.query)
+            landing = qs.get("landing", [""])[0]
+            if landing not in gsc_sim.LANDING:
+                self._send_json({"ok": False, "error": f"invalid landing '{landing}'"}, status=400)
+                return
+            _mb_log(f"GSC simulation: landing error -> '{landing}'...")
+            result = gsc_sim.set_landing(landing)
+            _mb_log("GSC simulation: " + ((f"landing error is now '{landing}'" + (" (follower restarted)" if result.get("restarted") else ""))
+                                          if result.get("ok") else f"landing error not changed - {result.get('error')}"))
+            self._send_json(result, status=200 if result.get("ok") else 409)
+            return
+
         if parsed.path == "/api/gsc_sim_stop":
             _mb_log("GSC simulation: stopping...")
             result = gsc_sim.stop(indi=indi_client)

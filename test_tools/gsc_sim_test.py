@@ -3,6 +3,7 @@
 
     python3 test_tools/gsc_sim_test.py
 """
+import json
 import os
 import subprocess
 import sys
@@ -37,9 +38,11 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.saved = {k: getattr(g, k) for k in ("STATE_PATH", "LOG_PATH", "ORIGINAL_IMAGE_BACKUP", "FOLLOW_SCRIPT", "PF_PYTHON",
-                                                 "PF_TEST_IMAGE", "PF_REPO", "GSC_DATA", "set_test_mode", "pifinder_status", "FOLLOWER_MARK")}
+                                                 "PF_TEST_IMAGE", "PF_REPO", "GSC_DATA", "set_test_mode", "pifinder_status", "FOLLOWER_MARK",
+                                                 "LANDING_PATH")}
         g.STATE_PATH, g.LOG_PATH = self.tmp / "state.json", self.tmp / "log"
         g.ORIGINAL_IMAGE_BACKUP = self.tmp / "orig.png"
+        g.LANDING_PATH = self.tmp / "landing.json"
         (self.tmp / "images").mkdir()
         g.PF_REPO = self.tmp / "repo"   # not a git checkout: the picture on disk is the fallback
         g.PF_TEST_IMAGE = self.tmp / "images" / "pifinder_debug_02.png"
@@ -82,6 +85,10 @@ class BuildCommand(Base):
     def test_unknown_landing_is_refused(self):
         with self.assertRaises(ValueError):
             g.build_command("huge")
+
+    def test_the_follower_reads_the_landing_error_from_a_file(self):
+        cmd = g.build_command("typical")
+        self.assertEqual(cmd[cmd.index("--goto-error-file") + 1], str(g.LANDING_PATH))
 
 
 class Availability(Base):
@@ -492,6 +499,91 @@ class SwitchingAndRecentreTest(unittest.TestCase):
         g._alive = lambda pid: True
         self.assertTrue(g.recentre())
         self.assertIn("recentre", g.NUDGE_PATH.read_text())
+
+
+class SetLanding(Base):
+    """The landing error is a runtime setting (bm 00237): typical -> large while the simulation runs."""
+
+    def setUp(self):
+        super().setUp()
+        if not self.have_gsc:
+            self.skipTest("gsc is not installed here")
+        self.commands = []
+
+    def popen(self, cmd, **kw):
+        """The harmless child, with the real arguments on its command line (the follower's own check reads them there)."""
+        self.commands.append(cmd)
+        return subprocess.Popen([sys.executable, str(g.FOLLOW_SCRIPT)] + cmd[2:], **kw)
+
+    def landing_file(self):
+        return json.loads(g.LANDING_PATH.read_text())
+
+    def start(self, landing, popen=None, **kw):
+        """g.start(), then wait until the child really is the follower: right after Popen /proc/<pid>/cmdline can still show the
+        parent for a moment, and set_landing() would then find "not running" (failed once in a regression run, 2026-11-30)."""
+        result = g.start(landing, popen=popen or self.popen, **kw)
+        end = time.time() + 5
+        while time.time() < end and not g._alive(g.read_state().get("pid")):
+            time.sleep(0.02)
+        return result
+
+    def test_typical_to_large_while_running(self):
+        indi = FakeIndi()
+        self.assertTrue(self.start("typical", device="Telescope Simulator", indi=indi)["ok"])
+        self.assertEqual(self.landing_file(), {"landing": "typical", "east": 8.0, "north": -5.0}, "the start writes the file")
+        before = g.read_state()
+        result = g.set_landing("large", popen=self.popen)
+        after = g.read_state()
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["state"], "on")
+        self.assertEqual(result["landing"], "large")
+        self.assertFalse(result["restarted"], "the follower reads the file: no restart")
+        self.assertEqual(after["pid"], before["pid"], "the same follower runs on")
+        self.assertEqual(len(self.commands), 1, "nothing was started a second time")
+        self.assertEqual(self.landing_file(), {"landing": "large", "east": 16.0, "north": -10.0})
+        self.assertTrue(self.test_mode["on"], "Test Mode stays on")
+        self.assertEqual(after["device"], "Telescope Simulator", "the followed mount is the same")
+        self.assertEqual(indi.calls, [("disconnect", "PiFinder Simulator")], "no INDI device was touched by the change")
+        for key in ("test_mode_was_on", "old_simulator_disconnected", "started"):
+            self.assertEqual(after[key], before[key], key)
+
+    def test_the_same_value_changes_nothing(self):
+        self.start("large")
+        mtime = g.LANDING_PATH.stat().st_mtime_ns
+        result = g.set_landing("large", popen=self.popen)
+        self.assertTrue(result["ok"])
+        self.assertEqual(g.LANDING_PATH.stat().st_mtime_ns, mtime)
+
+    def test_a_follower_from_before_the_change_is_restarted_with_the_new_value(self):
+        old = lambda cmd, **kw: subprocess.Popen([sys.executable, str(g.FOLLOW_SCRIPT)], **kw)  # noqa: E731  (no --goto-error-file)
+        self.test_mode["on"] = False
+        self.start("typical", popen=old)
+        before = g.read_state()
+        result = g.set_landing("large", popen=self.popen)
+        after = g.read_state()
+        self.assertTrue(result["ok"], result)
+        self.assertTrue(result["restarted"])
+        self.assertNotEqual(after["pid"], before["pid"])
+        self.assertEqual(after["landing"], "large")
+        self.assertIn("16.0", self.commands[-1], "the new follower starts with the large error")
+        self.assertFalse(after["test_mode_was_on"], "what the first start recorded about Test Mode is kept")
+        self.assertTrue(self.test_mode["on"])
+
+    def test_the_watchdog_restarts_with_the_changed_value(self):
+        self.start("typical")
+        g.set_landing("large", popen=self.popen)
+        pid = g.read_state()["pid"]
+        os.kill(pid, 9)
+        os.waitpid(pid, 0)
+        g._restore_times.clear()
+        self.assertEqual(g.restore(popen=self.popen, mount_answers=lambda d: True), "restarted")
+        self.assertEqual(g.read_state()["landing"], "large")
+        self.assertIn("16.0", self.commands[-1])
+
+    def test_not_running_is_refused_and_an_unknown_value_too(self):
+        self.assertFalse(g.set_landing("large", popen=self.popen)["ok"])
+        with self.assertRaises(ValueError):
+            g.set_landing("huge", popen=self.popen)
 
 
 if __name__ == "__main__":
