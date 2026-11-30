@@ -6582,6 +6582,11 @@ async function start(action, triggerEl) {
     setPolling(true, action);
     pollLog();
   }
+  // Take the user to the run (2026-11-30, direct feedback: after clicking
+  // Update the page stayed where the confirmation banner had been) - the
+  // same as the "Show Install or Update" button of the running banner:
+  // opens the tile and its terminal if folded away and scrolls there.
+  showInstallRun();
 }
 
 // Set once the setup-GUI webserver itself becomes unreachable (e.g. the Pi
