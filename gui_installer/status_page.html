@@ -3386,7 +3386,7 @@ sudo systemctl start pifinder</pre>
           </div>
           <div class="vgroup-divider"></div>
           <div class="mode-power-group" title="Affects the whole device, not just PiFinder or this setup page.">
-            <div class="group-label">This Pi</div>
+            <div class="group-label" id="power-group-label">This Pi</div>
             <div class="mode-power-group-buttons">
               <button id="power-reboot-btn" class="power-btn" onclick="powerAction('reboot')">Reboot Pi</button>
               <button id="power-poweroff-btn" class="power-btn" onclick="powerAction('poweroff')">Shutdown Pi</button>
@@ -6572,8 +6572,8 @@ function showServerLostBanner() {
   if (serverConnectionLost) return;
   serverConnectionLost = true;
   const banner = document.getElementById('conn-lost-banner');
-  banner.textContent = '⚠ Connection to the setup webserver was lost (the Pi is rebooting, or the ' +
-    'server was stopped). This page now only shows the last known state - once the Pi is back up, ' +
+  banner.textContent = `⚠ Connection to the setup webserver was lost (${deviceName()} is rebooting, or the ` +
+    `server was stopped). This page now only shows the last known state - once ${deviceName()} is back up, ` +
     'reload the page or run launch_setup_gui.sh again.';
   banner.style.display = 'block';
 }
@@ -6665,7 +6665,7 @@ async function watchForNewRun() {
 
 async function reboot() {
   const btn = document.getElementById('reboot-button');
-  if (!(await ccConfirmBanner('Reboot the Pi now?', null, btn))) return;
+  if (!(await ccConfirmBanner(`Reboot ${deviceName()} now?`, null, btn))) return;
   btn.disabled = true;
   btn.textContent = 'Rebooting…';
   try {
@@ -6691,14 +6691,24 @@ async function reboot() {
 // sticky header (#268) - just also put it on the buttons themselves, the
 // place a click actually happens. Falls back to the generic label until
 // the hostname is known (right after page load).
+// ---- device name (begin) ----
 let cachedHostname = null;
+// The device by its hostname wherever the page asks about or reports on the whole machine - it is not always a Pi (the UTM is
+// an x86 VM; found 2026-11-30: the reboot question there said "Reboot this Pi"). Before the hostname is known: "this device".
+function deviceName() {
+  return cachedHostname || 'this device';
+}
+
 function updatePowerButtonLabels() {
   const suffix = cachedHostname ? ` ${cachedHostname}` : ' Pi';
+  const groupLabel = document.getElementById('power-group-label');
+  if (groupLabel && cachedHostname) groupLabel.textContent = cachedHostname;
   const rebootBtn = document.getElementById('power-reboot-btn');
   const poweroffBtn = document.getElementById('power-poweroff-btn');
   if (rebootBtn) rebootBtn.textContent = 'Reboot' + suffix;
   if (poweroffBtn) poweroffBtn.textContent = 'Shutdown' + suffix;
 }
+// ---- device name (end) ----
 
 // Direct request (2026-09-11, revised 2026-09-12): one button, not a set of
 // sub-toggles. Turning this on stops all three things that fight over a
@@ -7000,7 +7010,7 @@ async function powerAction(kind) {
   // after already committing to the action.
   const message = polling
     ? `⚠ A setup/update run is currently in progress! ${verb}ing now would interrupt it and could leave the installation in a broken state - there's no way to stop it once started, only to wait it out. Really ${verb.toLowerCase()} anyway?`
-    : `${verb} this Pi now? This affects the whole device, not just PiFinder or this setup page.`;
+    : `${verb} ${deviceName()} now? This affects the whole device, not just PiFinder or this setup page.`;
   const rebootBtn = document.getElementById('power-reboot-btn');
   const poweroffBtn = document.getElementById('power-poweroff-btn');
   const btn = isReboot ? rebootBtn : poweroffBtn;
