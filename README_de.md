@@ -68,7 +68,7 @@ lebt in [Readme_design_decisions_de.md](Readme_design_decisions_de.md).)
 >
 > * Gepinnt auf **PiFinder 2.6.4** auf **StellarMate OS 2.4.0** (Arch Linux) über `version.txt` /
 >   `pifinder_stellarmate_setup.sh` — ein fester Release-Tag, nicht der bewegliche HEAD des upstream
->   `release`-Branches. PFSM 3.2.1 auf einem Pi 5 getestet, 3.3.3 auf der x86-UTM; Pi 4 steht aus —
+>   `release`-Branches. PFSM 3.2.1 auf einem Pi 5 getestet, 3.3.3 auf x86 (QEMU/KVM-VM); Pi 4 steht aus —
 >   [Versionskompatibilität](#versionskompatibilität) hat die Details.
 > * **Pi 5 Tastatur ⚠️** — ein Geekworm-X1203-UPS-Shield belegt GPIO 16 gemeinsam mit Tastatur-
 >   Spalte 0 (Tasten 7/4/1/LEFT), die Spalte fällt aus. Hardware-Konflikt zwischen den zwei
@@ -91,7 +91,7 @@ lebt in [Readme_design_decisions_de.md](Readme_design_decisions_de.md).)
 | Bereich | Stand |
 |---|---|
 | Bisher getestet | Raspberry Pi 5 mit simuliertem Himmel ("Real Hardware + GSC Simulation") und den INDI-Simulatoren; ein echter OnStep-Controller drinnen mit simuliertem PiFinder-Himmel; automatischer Regressionslauf (`test_tools/run_regression.sh`) |
-| x86 (UTM) | 3.3.2: der Regressionslauf (Gruppen offline, driver und live) mit simuliertem Himmel und den INDI-Simulatoren. Offline und driver: alles bestanden. Live: 1 bekannter Simulator-Fehlschlag ([#702](https://github.com/apos/PiFinder_Stellarmate/issues/702), [#744](https://github.com/apos/PiFinder_Stellarmate/issues/744)) - die simulierte Montierung verzieht sich nach vielen Syncs; mit frisch gestartetem Simulator bestanden dieselben Prüfungen 9 von 9; 3.3.0 zusätzlich über das Control Center aktualisiert; eine Neuinstallation auf x86 nicht getestet |
+| x86 (stellarmate-vm, QEMU/KVM) | 3.3.3: der Regressionslauf (Gruppen offline, driver und live) mit simuliertem Himmel und den INDI-Simulatoren, gelaufen mit einem Entwicklungs-Build der Mount Bridge: 59 bestanden, 2 fehlgeschlagen. Offline und driver: alles bestanden. Live: `live_goto_refine` Szenario `stop` (die Montierung hält richtig vor dem Ziel, aber 60 s später liegen Montierung und PiFinder 51,6' auseinander, Grenze 10') und `live_alignment` (verweigert den Start, weil das Gerät "PiFinder Simulator" wieder verbunden ist). Beides wird untersucht; der Lauf auf dem installierten 3.3.3 steht noch aus. 3.3.2 hatte einen Live-Fehlschlag am Simulator ([#702](https://github.com/apos/PiFinder_Stellarmate/issues/702), [#744](https://github.com/apos/PiFinder_Stellarmate/issues/744)); 3.3.0 zusätzlich über das Control Center aktualisiert; eine Neuinstallation auf x86 nicht getestet |
 | Raspberry Pi 4 | Installation und Update mit 3.x noch nicht getestet |
 | Standard-PiFinder (eigene SD-Karte) als **PiFinder Client** | nicht getestet |
 | Kombination **Control Host / Client** | grundsätzlich lauffähig, nicht ausführlich getestet |

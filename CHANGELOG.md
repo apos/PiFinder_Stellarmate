@@ -11,6 +11,7 @@ All notable changes to this project are documented in this file. Format loosely 
 ### Changed
 
 - Control Center: the manual one-shot seed (Set PiFinder position, RA/Dec, Stop injected solve) is now a row under *Other test modes* in the INDI Mount Bridge tile, below the test mode tiles; before it was a collapsed sub-section of *Simulation, Test and Power*. Its mount button is now called **Inject mount position**, so it is not mistaken for the Quick Action *Sync PiFinder from mount* (PiFinder's own Align). The *Synthetic Solve* row with its own Toggle is gone from *Simulation, Test and Power*: it did the same as the tile *Full Simulation (INDI/Mount Bridge)*, which is now the only control ([#754](https://github.com/apos/PiFinder_Stellarmate/pull/754)). Test: `test_tools/test_modes_layout_test.js`
+- Control Center: the manual one-shot seed is folded by default (opened with "show" on its head line, like Multi-Point Alignment; the status stays in the head and an opened seed stays open after a reload); its landing-error row appears only while the GSC simulation runs. The Mount Bridge diagram sits in the middle of the room left of the sky column, horizontally and vertically ([#755](https://github.com/apos/PiFinder_Stellarmate/pull/755))
 
 ### Fixed
 
@@ -21,6 +22,7 @@ All notable changes to this project are documented in this file. Format loosely 
 
 - In the simulator profile a target now usually takes two short correction slews instead of one: the simulated sky gives every slew, also a short one, a new landing error
 - The holding correction (after a Push-To) and Auto-correct still correct with a Sync; not measured yet ([#747](https://github.com/apos/PiFinder_Stellarmate/issues/747))
+- Regression run on x86 with a development build of the Bridge (59 passed, 2 failed): `live_goto_refine` scenario `stop` (mount and PiFinder 51.6' apart 60 s after a stop, limit 10') and `live_alignment` (refused to start because the "PiFinder Simulator" device was connected again); under investigation
 
 ## [3.3.2] - 2026-11-30
 **Not stable yet** - read [Status of 3.3.2](https://github.com/apos/PiFinder_Stellarmate/blob/v3.3.2/README.md#status-of-332-not-stable-yet) first.
