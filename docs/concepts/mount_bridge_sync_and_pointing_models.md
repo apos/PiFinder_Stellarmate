@@ -141,7 +141,11 @@ nothing to fix, and changing the correction path there would put a working, fiel
 only after §5 questions 1 and 2 show that their Sync adds points.
 
 **Built (§8 step 1, 2026-12-01):** the driver capability is read from `ALIGNMENT_POINTSET_SIZE` (the Bridge already watched it for the
-Multi-Point Alignment). Two places change, both only for such drivers:
+Multi-Point Alignment) **and** the driver must be the Telescope Simulator (`DRIVER_EXEC` `indi_simulator_telescope`). The second
+condition came with the release check the same evening: in INDI 2.2.5 three more installed drivers publish the point set -
+`indi_skywatcherAltAzMount` (real SkyWatcher Alt-Az mounts), `indi_astrotrac_telescope` (real AstroTrac) and `indi_dsc_telescope`
+(setting circles, no motors). On real mechanics the shifted GoTo leaves the reported position off by the mechanical error (§5
+question 6), so they keep the Sync until that is measured. Two places change, both only for the simulator:
 
 1. The arrival refinement after a GoTo (`handleGotoForward`, SETTLING) sends a GoTo to the target shifted by (target - PiFinder),
    measured from where the mount reports itself, instead of Sync + the same GoTo.

@@ -441,6 +441,12 @@ int PiFinderBridgeClient::getMountAlignmentPoints() const
     return m_mountAlignPoints;
 }
 
+std::string PiFinderBridgeClient::getMountDriverExec() const
+{
+    auto exec = m_mountDriverInfoTP != nullptr ? m_mountDriverInfoTP->findWidgetByName("DRIVER_EXEC") : nullptr;
+    return exec != nullptr && exec->getText() != nullptr ? exec->getText() : "";
+}
+
 bool PiFinderBridgeClient::hasOnStepAlignment() const
 {
     return m_mountAlignStarsSP != nullptr && m_mountAlignSP != nullptr && m_mountAlignWriteSP != nullptr;
