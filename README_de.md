@@ -4,18 +4,17 @@
 
 ![PiFinder am Teleskop unter Sternenhimmel](docs/images/readme/PiFinder.jpg)
 
-> ### 🚀 **Release-Hinweis — v3.3.1**
+> ### 🚀 **Release-Hinweis — v3.3.2**
 >
-> Drei Ergänzungen im Control Center. **Noch nicht stabil** und nicht unter echtem Himmel getestet - bitte zuerst
-> [Stand von 3.3.1](#stand-von-331-noch-nicht-stabil) lesen.
+> Zwei Änderungen im Control Center. **Noch nicht stabil** und nicht unter echtem Himmel getestet - bitte zuerst
+> [Stand von 3.3.2](#stand-von-332-noch-nicht-stabil) lesen.
 >
-> * **Zahlenfeld** neben den Quick Keys: Zahl eingeben und Enter drücken, die Ziffern gehen wie PiFinders eigene Zifferntasten
->   an PiFinder (31 in der Messier-Liste springt zu M31). Mit der Quadrat-Taste bestätigst du selbst.
-> * **Control Center aus und ein**: "Turn off" auf der Seite (mit Rückfrage, sagt, wie es wieder angeht), und in PiFinders
->   eigenem Menü **Tools › Control Center › On / Off**. Es bleibt nach einem Neustart aus; PiFinder, INDI und die Montierung
->   laufen weiter.
-> * Install or Update: Nach Install, Update oder Reinstall scrollt die Seite von selbst zum Lauf.
+> * **Sperre während eines Laufs:** Solange Install, Update oder Reinstall läuft, ist die Seite gesperrt, damit kein Klick
+>   den Lauf stört. "Unlock controls" hebt die Sperre für diesen Lauf auf.
+> * **Weniger Last:** Eine erfolgreiche Passwortprüfung wird 60 Sekunden gemerkt, statt bei jeder Anfrage wiederholt zu
+>   werden. Ein in dieser Zeit geändertes Passwort kann noch bis zu 60 Sekunden angenommen werden.
 >
+> Neu in 3.3.1: ein Zahlenfeld neben den Quick Keys, das Control Center lässt sich aus- und einschalten.
 > Neu in 3.3.0: RA und DEC bleiben nach einer verspäteten PiFinder-Antwort getrennt, der GoTo-Landefehler des simulierten
 > Himmels lässt sich im laufenden Betrieb ändern. Neu in 3.2: unsichere Plate-Solves werden nicht benutzt, Ekos verbindet sich
 > nach einem Update wieder. Neu in 3.1.0: Park ist Park, OnStep über USB, Montierungen mit eigenem Alignment. Neu in 3.0.0: GoTo
@@ -67,7 +66,7 @@ lebt in [Readme_design_decisions_de.md](Readme_design_decisions_de.md).)
 >
 > * Gepinnt auf **PiFinder 2.6.4** auf **StellarMate OS 2.4.0** (Arch Linux) über `version.txt` /
 >   `pifinder_stellarmate_setup.sh` — ein fester Release-Tag, nicht der bewegliche HEAD des upstream
->   `release`-Branches. PFSM 3.2.1 auf einem Pi 5 getestet, 3.3.1 auf der x86-UTM; Pi 4 steht aus —
+>   `release`-Branches. PFSM 3.2.1 auf einem Pi 5 getestet, 3.3.2 auf der x86-UTM; Pi 4 steht aus —
 >   [Versionskompatibilität](#versionskompatibilität) hat die Details.
 > * **Pi 5 Tastatur ⚠️** — ein Geekworm-X1203-UPS-Shield belegt GPIO 16 gemeinsam mit Tastatur-
 >   Spalte 0 (Tasten 7/4/1/LEFT), die Spalte fällt aus. Hardware-Konflikt zwischen den zwei
@@ -83,14 +82,14 @@ lebt in [Readme_design_decisions_de.md](Readme_design_decisions_de.md).)
 
 ---
 
-## Stand von 3.3.1: noch nicht stabil
+## Stand von 3.3.2: noch nicht stabil
 
-3.3.1 ist ein Release für alle, die beim Testen helfen möchten. Es wurde **noch nicht unter echtem Himmel getestet**.
+3.3.2 ist ein Release für alle, die beim Testen helfen möchten. Es wurde **noch nicht unter echtem Himmel getestet**.
 
 | Bereich | Stand |
 |---|---|
 | Bisher getestet | Raspberry Pi 5 mit simuliertem Himmel ("Real Hardware + GSC Simulation") und den INDI-Simulatoren; ein echter OnStep-Controller drinnen mit simuliertem PiFinder-Himmel; automatischer Regressionslauf (`test_tools/run_regression.sh`) |
-| x86 (UTM) | 3.3.1: der volle Regressionslauf (Gruppen offline, driver und live) mit simuliertem Himmel und den INDI-Simulatoren; 3.3.0 zusätzlich über das Control Center aktualisiert; eine Neuinstallation auf x86 nicht getestet |
+| x86 (UTM) | 3.3.2: der Regressionslauf (Gruppen offline, driver und live) mit simuliertem Himmel und den INDI-Simulatoren. Offline und driver: alles bestanden. Live: 1 bekannter Simulator-Fehlschlag ([#702](https://github.com/apos/PiFinder_Stellarmate/issues/702), [#744](https://github.com/apos/PiFinder_Stellarmate/issues/744)) - die simulierte Montierung verzieht sich nach vielen Syncs; mit frisch gestartetem Simulator bestanden dieselben Prüfungen 9 von 9; 3.3.0 zusätzlich über das Control Center aktualisiert; eine Neuinstallation auf x86 nicht getestet |
 | Raspberry Pi 4 | Installation und Update mit 3.x noch nicht getestet |
 | Standard-PiFinder (eigene SD-Karte) als **PiFinder Client** | nicht getestet |
 | Kombination **Control Host / Client** | grundsätzlich lauffähig, nicht ausführlich getestet |
@@ -111,7 +110,7 @@ Alles weitere Offene: [Issues](https://github.com/apos/PiFinder_Stellarmate/issu
 
 ## Inhaltsverzeichnis
 
-1. [Stand von 3.3.1](#stand-von-331-noch-nicht-stabil)
+1. [Stand von 3.3.2](#stand-von-332-noch-nicht-stabil)
 2. [Schnellstart](#schnellstart)
 3. [Hauptfunktionen & Änderungen](#hauptfunktionen--änderungen)
 4. [Anwendungsfälle und HowTo-Videos](#anwendungsfälle-und-howto-videos)

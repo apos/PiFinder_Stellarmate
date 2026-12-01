@@ -4,17 +4,17 @@
 
 ![PiFinder mounted on a telescope under the night sky](docs/images/readme/PiFinder.jpg)
 
-> ### 🚀 **Release note — v3.3.1**
+> ### 🚀 **Release note — v3.3.2**
 >
-> Three additions to the Control Center. **Still not stable** and not tested under the real sky - please read
-> [Status of 3.3.1](#status-of-331-not-stable-yet) first.
+> Two changes to the Control Center. **Still not stable** and not tested under the real sky - please read
+> [Status of 3.3.2](#status-of-332-not-stable-yet) first.
 >
-> * **Number field** next to the Quick keys: type a number and press Enter, the digits go to PiFinder like its own number keys
->   (31 in the Messier list jumps to M31). You confirm with the square key yourself.
-> * **Control Center off and on**: "Turn off" on the page (asks first, says how to get it back), and in PiFinder's own menu
->   **Tools › Control Center › On / Off**. It stays off after a reboot; PiFinder, INDI and the mount keep running.
-> * Install or Update: after Install, Update or Reinstall the page scrolls to the run by itself.
+> * **Locked during a run:** while Install, Update or Reinstall runs, the page is locked, so a click cannot disturb it.
+>   "Unlock controls" lifts the lock for this run.
+> * **Less load:** a successful password check is remembered for 60 seconds instead of being repeated for every request.
+>   A password changed in this time can still be accepted for up to 60 seconds.
 >
+> New in 3.3.1: a number field next to the Quick keys, the Control Center can be turned off and on.
 > New in 3.3.0: RA and DEC stay apart after a late PiFinder answer, the GoTo landing error of the simulated sky can be changed
 > while it runs. New in 3.2: uncertain plate solves are not used, Ekos reconnects after an update. New in 3.1.0: park is park,
 > OnStep over USB, mounts with their own alignment. New in 3.0.0: GoTo from anywhere ends on the object, OnStep Multi-Point
@@ -62,7 +62,7 @@ astrophotography, EAA, and full equipment control. The setup script automates th
 >
 > * Pinned to **PiFinder 2.6.4** on **StellarMate OS 2.4.0** (Arch Linux) via `version.txt` /
 >   `pifinder_stellarmate_setup.sh` — a fixed release tag, not the upstream `release` branch's moving
->   HEAD. PFSM 3.2.1 tested on a Pi 5, 3.3.1 on the x86 UTM; Pi 4 is pending —
+>   HEAD. PFSM 3.2.1 tested on a Pi 5, 3.3.2 on the x86 UTM; Pi 4 is pending —
 >   [Version Compatibility](#version-compatibility) has the details.
 > * **Pi 5 keyboard ⚠️** — a Geekworm X1203 UPS shield shares GPIO 16 with keypad column 0 (keys
 >   7/4/1/LEFT), disabling that column. Hardware conflict between the two add-on boards, only with
@@ -76,14 +76,14 @@ astrophotography, EAA, and full equipment control. The setup script automates th
 
 ---
 
-## Status of 3.3.1: not stable yet
+## Status of 3.3.2: not stable yet
 
-3.3.1 is a release for people who want to help testing. It has **not been tested under the real sky**.
+3.3.2 is a release for people who want to help testing. It has **not been tested under the real sky**.
 
 | Area | State |
 |---|---|
 | Tested so far | Raspberry Pi 5 with the simulated sky ("Real Hardware + GSC Simulation") and the INDI simulators; a real OnStep controller driven indoors with a simulated PiFinder sky; automated regression run (`test_tools/run_regression.sh`) |
-| x86 (UTM) | 3.3.1: the full regression run (offline, driver and live groups) with the simulated sky and the INDI simulators; 3.3.0 also updated through the Control Center; a fresh installation on x86 not tested |
+| x86 (UTM) | 3.3.2: the regression run (offline, driver and live groups) with the simulated sky and the INDI simulators. Offline and driver: all passed. Live: one known simulator failure ([#702](https://github.com/apos/PiFinder_Stellarmate/issues/702), [#744](https://github.com/apos/PiFinder_Stellarmate/issues/744)) - the simulated mount drifts after many syncs; with a freshly started simulator the same checks passed 9 of 9; 3.3.0 also updated through the Control Center; a fresh installation on x86 not tested |
 | Raspberry Pi 4 | installation and update with 3.x not tested yet |
 | Standard PiFinder (own SD card) as **PiFinder Client** | not tested |
 | **Control Host / Client** combination | works in basic form, not tested thoroughly |
@@ -104,7 +104,7 @@ Everything else that is open: [issues](https://github.com/apos/PiFinder_Stellarm
 
 ## Table of Contents
 
-1. [Status of 3.3.1](#status-of-331-not-stable-yet)
+1. [Status of 3.3.2](#status-of-332-not-stable-yet)
 2. [Quick Start](#quick-start)
 3. [Key Features & Changes](#key-features--changes)
 4. [Use Cases and HowTo Videos](#use-cases-and-howto-videos)
