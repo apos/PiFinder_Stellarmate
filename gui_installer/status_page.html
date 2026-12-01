@@ -2453,6 +2453,21 @@
     cursor: pointer;
   }
   #cc-update-running-banner button:hover { filter: brightness(1.15); }
+  #cc-update-running-banner #cc-run-lock-btn { margin-left: 0; }
+  /* Unlocked during a run (ccToggleRunLock): the strip turns amber and warns. */
+  #cc-update-running-banner.cc-run-unlocked { background: #2a2214; color: #ddd0b0; border-top-color: #e0a030; }
+  #cc-update-running-banner.cc-run-unlocked .cc-run-spinner { border-color: #6b5320; border-top-color: #ddd0b0; }
+  #cc-update-running-banner.cc-run-unlocked #cc-run-lock-btn { background: #e0a030; border-color: #e0a030; color: #221a00; }
+  /* Run lock (2026-11-30, direct feedback: during an update every button could still be clicked, e.g. "Reconnect Mount
+     Bridge" while the update rebuilt the INDI drivers). While an install, update or reinstall runs, EVERY control of the page
+     is dimmed and inert - same look as body.cc-read-only. Free stay only: the header strip (its banners, "Unlock controls",
+     Night mode), the install terminal (copy, expand) and what only changes the view (collapsing a section or tile, help
+     links). The same selectors drive the click/keyboard guard in ccRunLockBlocks(). */
+  body.cc-run-locked :is(button, input, select, [onclick]):not(:is(#cc-header-sticky, #install-terminal) *):not([onclick^="toggleCollapsibleSection"], [onclick^="toggleTileBody"], a.help-link) {
+    pointer-events: none;
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
   /* Full-page lock shown while the Control Center restarts itself after a
      successful setup run (see enterCcRestartingState() below) - covers and
      visually disables the whole page rather than individually disabling
@@ -2531,7 +2546,9 @@
 <div id="cc-update-running-banner" style="display:none;">
   <span class="cc-run-spinner"></span>
   <span id="cc-update-running-text"></span>
+  <span id="cc-run-lock-note"></span>
   <button type="button" id="cc-update-running-show" onclick="showInstallRun()" title="Scrolls to &quot;Install or Update&quot; and opens its terminal">Show Install or Update &darr;</button>
+  <button type="button" id="cc-run-lock-btn" onclick="ccToggleRunLock()" title="Every control of this page is locked while the run lasts. Unlock them for this run only, in this tab; the next run locks them again.">Unlock controls</button>
 </div>
 <div id="last-run-banner" style="display:none;">
   <div id="last-run-banner-header">
@@ -3760,9 +3777,59 @@ let polling = false;
 // on hand (a /start call's own argument, or a /state poll's `action`
 // field); a generic label is used when it isn't available.
 const RUN_ACTION_LABELS = { fresh: 'Fresh install', reinstall: 'Reinstall', update: 'Update', restore: 'Post-update restore' };
+// ---- run lock (begin) ----
+// See the body.cc-run-locked CSS rule. pointer-events alone still lets the keyboard reach a control (Tab + Enter, typing into
+// a field), so a capture-phase guard stops clicks and keys on locked controls before their own handlers run. Unlocking holds
+// for the current run in this tab only; a new run, and the end of the run, lock again.
+const CC_RUN_LOCK_TARGETS = 'button, input, select, [onclick]';
+const CC_RUN_LOCK_FREE_AREAS = '#cc-header-sticky, #install-terminal';
+const CC_RUN_LOCK_FREE_ITEMS = '[onclick^="toggleCollapsibleSection"], [onclick^="toggleTileBody"], a.help-link';
+let ccRunUnlocked = false;
+
+function ccRunLocked() {
+  return polling && !ccRunUnlocked;
+}
+
+function ccRunLockBlocks(target) {
+  if (!ccRunLocked() || !target || !target.closest) return false;
+  const control = target.closest(CC_RUN_LOCK_TARGETS);
+  if (!control) return false;
+  if (control.closest(CC_RUN_LOCK_FREE_AREAS)) return false;
+  return !control.matches(CC_RUN_LOCK_FREE_ITEMS);
+}
+
+function ccRunLockGuard(ev) {
+  if (ev.type === 'keydown' && (ev.key === 'Tab' || ev.key === 'Escape')) return;
+  if (!ccRunLockBlocks(ev.target)) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+}
+
+function ccApplyRunLock() {
+  const locked = ccRunLocked();
+  document.body.classList.toggle('cc-run-locked', locked);
+  const banner = document.getElementById('cc-update-running-banner');
+  if (!banner) return;
+  banner.classList.toggle('cc-run-unlocked', polling && ccRunUnlocked);
+  document.getElementById('cc-run-lock-note').textContent = !polling ? '' : locked
+    ? 'Controls are locked until it has finished.'
+    : 'Controls are unlocked - a click can disturb the run (e.g. restart the INDI profile it is rebuilding).';
+  document.getElementById('cc-run-lock-btn').textContent = locked ? 'Unlock controls' : 'Lock again';
+}
+
+function ccToggleRunLock() {
+  ccRunUnlocked = !ccRunUnlocked;
+  ccApplyRunLock();
+}
+// ---- run lock (end) ----
+document.addEventListener('click', ccRunLockGuard, true);
+document.addEventListener('keydown', ccRunLockGuard, true);
+
 function setPolling(running, action) {
   const wasRunning = polling;
   polling = running;
+  // A run that starts or ends locks the page again (an unlock holds for one run only).
+  if (wasRunning !== running) ccRunUnlocked = false;
   // Cards with run-dependent buttons (SMOS post-update restore) must follow
   // the run state immediately, not on the next unrelated poll.
   if (wasRunning !== running && typeof renderNoSolveBanner === 'function') {
@@ -3777,6 +3844,7 @@ function setPolling(running, action) {
   } else {
     banner.style.display = 'none';
   }
+  ccApplyRunLock();
 }
 let phaseLabels = [];
 let knownIps = [];
