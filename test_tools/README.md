@@ -39,6 +39,7 @@ mount (`align_sync_test`, `keypad_gpio_matrix_test`, `pifinder_pushto_stress_tes
 | `fake_onstep_indi_driver.py` | the stand-in OnStep INDI driver used by the OnStep tests |
 | `lx200_stale_reply_test.py` | the PiFinder LX200 driver keeps RA and DEC apart when PiFinder answers late or sends an unasked answer (2026-11-29); run it with the OLD binary to see it fail |
 | `bridge_origin_target_warning_test.py` | the Mount Bridge says "PiFinder's target is suspiciously close to RA0/Dec0" once, not on every tick, and once more after the target left 0/0 and came back (2026-11-30); own indiserver on port 7687; run it with the OLD binary to see it fail |
+| `pointing_correction_measure.py --all` | measurement, not a test (#747 §8 step 0, 2026-12-01): which landing correction keeps the telescope on target over a session - Sync (today) or a shifted GoTo without Sync - for position-dependent (MOUNT_MODEL) and slew-dependent (gsc_sim "typical") errors; truth = the simulator's EQUATORIAL_PE; nine isolated indiservers on ports 7741-7749, about 25 min; not in run_regression.sh |
 | `onstep_mount_type_check.py` | what a (patched) OnStep driver build reports as mount type |
 
 Writing a new test: it sets up its own preconditions, restores what it changed, keeps its raw output, and refuses to run where it
