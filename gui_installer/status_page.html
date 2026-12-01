@@ -1672,9 +1672,10 @@
   /* Centred (owner, 2026-11-28: left-aligned the area looked restless): the badges, the sky picture and the card share one axis
      when stacked, and the two columns stand together in the middle when side by side. */
   #mb-sky-layout { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 0.4rem 1.1rem; margin: 0.6rem 0 0.3rem 0; }
-  /* max-width: the diagram and the sky stay next to each other instead of the sky being pushed to the far right (its content,
-     three badges in a row, is about 21rem wide); below 600 px the diagram is stacked anyway. */
-  #mb-diagram { flex: 1 1 330px; min-width: 0; max-width: 22rem; container-type: inline-size; }
+  /* The diagram takes the whole room left of the sky column and sits in its middle, both ways: waagerecht mittig in that room,
+     senkrecht mittig to the sky picture and card together (Axel 2026-12-01: top-aligned it left an empty space beside the card
+     and looked unsettled). Below 600 px the diagram is stacked anyway. */
+  #mb-diagram { flex: 1 1 330px; min-width: 0; align-self: center; container-type: inline-size; }
   #mb-groups { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.3rem; }
   .mb-grp { display: flex; align-items: center; gap: 0.3rem; flex-wrap: nowrap; }
   /* Middle group: Drift | Bridge (with Ekos, WM) | Alt on equal side columns, so the Bridge badge is always

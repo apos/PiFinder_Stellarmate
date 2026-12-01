@@ -33,5 +33,6 @@ ok(!/its Toggle button/.test(html), 'no tooltip points at the removed Toggle but
 ok(/async function toggleTruthInjector\(\) \{\n  if \(truthInjectorToggleInFlight\) return;/.test(html), 'a second click on the tile during a toggle is ignored');
 ok(html.includes("getElementById('gsc-sim-landing-row').style.display = !m.locked && (m.on || m.pending) && s && s.landings ? '' : 'none';"), 'the landing error of a GoTo is shown only while the GSC simulation runs or starts');
 ok(html.includes("select.value = s.last_landing || 'typical';"), 'a new start takes the landing error chosen last');
+ok(/#mb-diagram \{ flex: 1 1 330px; min-width: 0; align-self: center;/.test(html) && !/#mb-diagram \{[^}]*max-width/.test(html), 'the Mount Bridge diagram fills the room left of the sky and sits in its middle, both ways');
 if (failed) { console.error(failed + ' failed'); process.exit(1); }
 console.log('all ok');
