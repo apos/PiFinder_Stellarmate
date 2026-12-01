@@ -3183,7 +3183,7 @@
         </div>
         <div class="mode-tiles-minor-label">Other test modes</div>
         <div class="mode-tiles mode-tiles-minor">
-          <div class="mode-tile mode-tile-minor" id="mode-tile-sim" onclick="toggleTruthInjector()" title="Synthetic Solve - continuously feeds PiFinder a simulated position from Telescope Simulator (see Simulation and testing below). Click to toggle; the exact same action as its Toggle button.">
+          <div class="mode-tile mode-tile-minor" id="mode-tile-sim" onclick="toggleTruthInjector()" title="Synthetic Solve - continuously feeds PiFinder a simulated position from Telescope Simulator. Click to turn it on or off.">
             <div class="mode-tile-name"><span class="status-dot dot-white" id="mode-tile-sim-dot"></span><span id="mode-tile-sim-name-text">Full Simulation (INDI/Mount Bridge)</span></div>
             <div class="mode-tile-sub" id="mode-tile-sim-sub">&hellip;</div>
           </div>
@@ -3191,6 +3191,20 @@
             <div class="mode-tile-name"><span class="status-dot dot-white" id="mode-tile-fake-dot"></span>PiFinder-only Fake Mode (legacy)</div>
             <div class="mode-tile-sub" id="mode-tile-fake-sub">&hellip;</div>
           </div>
+        </div>
+        <!-- Manual one-shot seed: moved here from "Simulation, Test and Power" (2026-12-01, Axel: it is a test tool and belongs with
+             the other test modes). There it sat below a Synthetic Solve toggle that only repeated the Full Simulation tile above; that
+             row is gone. An injected position pauses real plate-solving until "Stop injected solve". Its mount button is called "Inject
+             mount position" so it is not mistaken for the Quick Action "Sync PiFinder from mount" (PiFinder's own Align). One short
+             row, always visible. -->
+        <div id="fake-solve-head" class="mode-tiles-minor-label">Manual one-shot seed<a class="help-link" href="/help.html#simulation-and-testing" target="_blank" rel="noopener" title="Help">i</a> <span id="fake-solve-advanced-status" class="mb-row-label" style="margin-right:0;">unknown</span></div>
+        <div id="fake-solve-row" title="A synthetic RA/Dec injected via PiFinder's /api/fake_solve (see #106) - real IMU dead-reckoning takes over from there, exactly as it would from a real solve. Distinct from the Full Simulation tile above (which feeds a position continuously) and from a real solve - the reported position is not backed by an actual plate-solve while this is active. Whenever real IMU motion settles, the current dead-reckoned estimate is re-anchored as a fresh 'solve', same as a real solve landing right after you stop panning - trusting PiFinder's own estimate, with nothing independent to check it against.">
+          <button id="fake-solve-reseed-btn" class="ql-small-btn ql-small-btn-white" onclick="reseedFakeSolve()" disabled title="Re-read the mount's current position and re-inject it (#205). Turns Injected Solve on if it wasn't. Works regardless of Coupling mode - needs the mount linked and connected.">Inject mount position</button>
+          <button id="fake-solve-manual-btn" class="ql-small-btn ql-small-btn-white" onclick="setFakeSolveManual()" disabled title="Set Injected Solve directly to a specific RA/Dec (JNow, degrees) via PiFinder's own /api/fake_solve - independent of any coupled mount. Turns Injected Solve on if it wasn't (#205).">Set PiFinder position</button>
+          <input type="number" id="fake-solve-manual-ra" class="pf-num-input" step="0.01" min="0" max="360" placeholder="RA&deg;">
+          <input type="number" id="fake-solve-manual-dec" class="pf-num-input" step="0.01" min="-90" max="90" placeholder="Dec&deg;">
+          <button id="fake-solve-off-btn" class="ql-small-btn ql-small-btn-white" onclick="disableFakeSolve()" style="display:none;" title="Stop the injected position - PiFinder resumes real camera solving. Shown only while a seed is active.">Stop injected solve</button>
+          <span id="fake-solve-manual-status"></span>
         </div>
         <div id="sim-readiness-line">Checking setup readiness&hellip;</div>
         <!-- 2026-09-27, direct feedback: the old plain ql-small-btn was too
@@ -3300,64 +3314,6 @@
           <span class="tile-chevron" id="mode-tile-chevron">&#9650;</span>
         </div>
         <div id="mode-tile-body">
-        <div class="group-label">Synthetic Solve<a class="help-link" href="/help.html#simulation-and-testing" target="_blank" rel="noopener" title="Help">i</a></div>
-        <!-- Radically simplified 2026-08-10 (direct feedback: "Das ist
-             alles viel zu kompliziert!!! Was der Nutzer will: EINEN (!!!)
-             Toggle. Synthetic solve läuft oder läuft nicht. Und beides
-             zuverlässig."). ONE row, one dot, one button - the Truth
-             Injector's own start/stop (backed by the server-side
-             watchdog, so "zuverlässig" is a real property of this
-             control, not just a label) IS the toggle. The pre-existing
-             manual one-shot RA/Dec seed (#106/#205) still exists (real,
-             separately useful capability) but is demoted to its own
-             collapsed Advanced sub-section below, entirely out of the
-             primary flow - it is NOT reflected in this dot, on purpose,
-             to keep this one signal simple and trustworthy.
-             2026-08-28: no longer behind an extra "Simulation and testing"
-             collapse either - direct feedback that hiding the very control
-             the tiles above were just built to promote defeated the point
-             of promoting it. Only the legacy built-in tools below still
-             collapse by default. -->
-        <div class="hw-row" id="synth-solve-status-row" title="Whether PiFinder's currently-reported solve is synthetic - continuously fed from &quot;Telescope Simulator&quot;'s own position via test_tools/pifinder_truth_injector.py, kept alive by a background watchdog - rather than a real camera plate-solve. Simulator testing only, no real sky.">
-          <span class="status-dot dot-white" id="truth-injector-dot"></span>Synthetic Solve: <span id="truth-injector-text">off</span>
-          <button id="truth-injector-btn" class="ql-small-btn" onclick="toggleTruthInjector()">Toggle</button>
-        </div>
-        <!-- Manual one-shot seed (Set PiFinder position, RA/Dec, Stop injected
-             solve): lives here again (2026-11-24, direct feedback: "Turn off
-             ... aus meiner Sicht vollkommen unnötig") - it is a simulation/test
-             tool (an injected position pauses real plate-solving), not an
-             everyday Quick Action. The everyday "mount -> PiFinder" sync is the
-             Quick Action "Sync PiFinder from mount" (PiFinder's own Align). -->
-        <!-- #319: manual one-shot seed - relocated here from "Simulation, Test
-             and Power" (it's a one-shot mount-relative action, not a
-             Simulation-tile setting). Collapsed by default. No explicit
-             on/off toggle: Sync PiFinder from mount / Set position each turn it on
-             themselves, and always visible (not hidden until active). A small
-             "Turn off" appears only while it's active (otherwise nothing to
-             turn off). Sync PiFinder from mount needs the mount linked/connected -
-             NOT gated on Coupling mode (see docs/concepts/
-             session_start_position_reconciliation.md §8.2 - it reads the
-             mount's own position directly, no Coupling automation involved,
-             and gating it on Coupling != Off blocked exactly the
-             session-start case it's most needed for). Set position + the
-             RA/Dec inputs need neither a mount nor a solve - a manual RA/Dec
-             stands alone. The separate Synthetic Solve toggle in the other
-             tile is unchanged. -->
-        <div class="collapsible-toggle" onclick="toggleCollapsibleSection('mb-seed-advanced', 'mb-seed-advanced-chevron')">
-          <span>Manual one-shot seed<a class="help-link" href="/help.html#simulation-and-testing" target="_blank" rel="noopener" title="Help" onclick="event.stopPropagation()">i</a></span>
-          <span id="mb-seed-advanced-chevron">&#9660; show</span>
-        </div>
-        <div id="mb-seed-advanced" style="display:none;">
-          <div id="fake-solve-row" title="A synthetic RA/Dec injected via PiFinder's /api/fake_solve (see #106) - real IMU dead-reckoning takes over from there, exactly as it would from a real solve. Distinct from Synthetic Solve above (which continuously feeds a position) and from a real solve - the reported position is not backed by an actual plate-solve while this is active. Whenever real IMU motion settles, the current dead-reckoned estimate is re-anchored as a fresh 'solve', same as a real solve landing right after you stop panning - trusting PiFinder's own estimate, with nothing independent to check it against. Not reflected in the Synthetic Solve dot above, on purpose.">
-            <span id="fake-solve-advanced-status" class="mb-row-label" style="margin-right:0;">unknown</span>
-            <button id="fake-solve-reseed-btn" class="ql-small-btn ql-small-btn-white" onclick="reseedFakeSolve()" disabled title="Re-read the mount's current position and re-inject it (#205). Turns Injected Solve on if it wasn't. Works regardless of Coupling mode - needs the mount linked and connected.">Sync PiFinder from mount</button>
-            <button id="fake-solve-manual-btn" class="ql-small-btn ql-small-btn-white" onclick="setFakeSolveManual()" disabled title="Set Injected Solve directly to a specific RA/Dec (JNow, degrees) via PiFinder's own /api/fake_solve - independent of any coupled mount. Turns Injected Solve on if it wasn't (#205).">Set PiFinder position</button>
-            <input type="number" id="fake-solve-manual-ra" class="pf-num-input" step="0.01" min="0" max="360" placeholder="RA&deg;">
-            <input type="number" id="fake-solve-manual-dec" class="pf-num-input" step="0.01" min="-90" max="90" placeholder="Dec&deg;">
-            <button id="fake-solve-off-btn" class="ql-small-btn ql-small-btn-white" onclick="disableFakeSolve()" style="display:none;" title="Stop the injected position - PiFinder resumes real camera solving. Shown only while a seed is active.">Stop injected solve</button>
-            <span id="fake-solve-manual-status"></span>
-          </div>
-        </div>
         <div class="collapsible-toggle" onclick="toggleCollapsibleSection('legacy-builtin-details', 'legacy-builtin-chevron')">
           <span>PiFinder built-in test tools (legacy)</span>
           <span id="legacy-builtin-chevron">&#9656; show</span>
@@ -4088,12 +4044,8 @@ function updateSyntheticSolveGate() {
   if (simTile) {
     simTile.classList.toggle('mode-tile-locked', !ready);
     simTile.title = ready
-      ? "Synthetic Solve - continuously feeds PiFinder a simulated position from Telescope Simulator (see Simulation and testing below). Click to toggle; the exact same action as its Toggle button."
+      ? "Synthetic Solve - continuously feeds PiFinder a simulated position from Telescope Simulator. Click to turn it on or off."
       : "PiFinder isn't confirmed reachable yet - wait for it to come up before turning this on.";
-  }
-  const btn = document.getElementById('truth-injector-btn');
-  if (btn && !truthInjectorToggleInFlight) {
-    btn.disabled = !ready && lastTruthInjectorDesired !== true;
   }
 }
 
@@ -4433,6 +4385,11 @@ const HW_AMPEL_ICON_IDS = {
   'hw-imu-dot': 'mode-ampel-imu-icon',
   'hw-gps-dot': 'mode-ampel-gps-icon',
 };
+// The Synthetic Solve row (with #truth-injector-dot) was removed 2026-12-01 - the Full Simulation tile shows that state. The
+// header badge icon still follows it, through this stand-in with the old id.
+function setTruthInjectorBadge(className) {
+  setHwDot({ id: 'truth-injector-dot' }, className);
+}
 function setHwDot(dotEl, className) {
   dotEl.className = className;
   const ampelId = HW_AMPEL_ICON_IDS[dotEl.id];
@@ -4482,7 +4439,7 @@ function applySolveStatus(data) {
   // feedback, #128).
   if (data.fake_solve_active === true) {
     setHwDot(dotEl, 'status-dot dot-red');
-    textEl.textContent = 'not real - see Synthetic Solve / Manual one-shot seed below';
+    textEl.textContent = 'not real - see Other test modes in the INDI Mount Bridge tile';
     return;
   }
   // Found live (2026-09-11, direct feedback: "Dann ist die Logik im CC
@@ -5159,11 +5116,9 @@ let lastFakeSolveActive = null;
 // the operation had actually finished.
 let fakeSolveToggleInFlight = false;
 
-// Simplified 2026-08-10 (direct feedback): the primary #synth-solve-status-row
-// dot/text is now driven entirely by refreshTruthInjectorStatus() below (see
-// that function) - ONE reliable signal, nothing here reconciles two sources
-// anymore. This function only updates the demoted Advanced sub-section's own
-// small text status, not any dot.
+// Synthetic Solve's state is shown by the Full Simulation tile alone, driven by refreshTruthInjectorStatus() below (the separate
+// #synth-solve-status-row was removed 2026-12-01). This function only updates the manual one-shot seed's own small text status
+// (Other test modes), not any dot.
 // Direct feedback, 2026-08-10 ("die GUI-Regeln wurden nicht eingehalten...
 // LED button (existiert aktuell nicht)"): the three Advanced/manual-seed
 // buttons had no button-coloring state at all, unlike the primary
@@ -5529,12 +5484,8 @@ function updateModeSummaryLine() {
 // needed this shared renderer to stay in sync with the periodic poll).
 function applyTruthInjectorState(desired, alive, errorText) {
   refreshSyncIdleText(desired === true && !errorText);
-  const dotEl = document.getElementById('truth-injector-dot');
-  const textEl = document.getElementById('truth-injector-text');
-  const btn = document.getElementById('truth-injector-btn');
   if (errorText) {
-    setHwDot(dotEl, 'status-dot dot-red');
-    textEl.textContent = errorText;
+    setTruthInjectorBadge('status-dot dot-red');
     applySimTileState('dot-red', errorText);
     return;
   }
@@ -5550,40 +5501,33 @@ function applyTruthInjectorState(desired, alive, errorText) {
   // refreshDebugSolve() from the same /api/status this whole page already
   // polls for the Injected badge).
   const trulyActive = desired || lastFakeSolveActive === true;
-  btn.textContent = trulyActive ? 'Turn off' : 'Toggle';
   if (!trulyActive) {
-    setHwDot(dotEl, 'status-dot dot-white');
-    textEl.textContent = 'off';
+    setTruthInjectorBadge('status-dot dot-white');
     applySimTileState('dot-white', 'off');
   } else if (!desired) {
     // Injected via something other than Truth Injector itself (Manual
     // seed/Re-seed/Sync) - real and on, just not THIS feature's own doing.
-    setHwDot(dotEl, 'status-dot dot-green');
-    textEl.textContent = 'on (injected elsewhere - e.g. Manual seed)';
+    setTruthInjectorBadge('status-dot dot-green');
     applySimTileState('dot-green', 'on (injected elsewhere)');
   } else if (alive) {
-    setHwDot(dotEl, 'status-dot dot-green');
-    textEl.textContent = 'running';
+    setTruthInjectorBadge('status-dot dot-green');
     applySimTileState('dot-green', 'running — click to stop');
   } else {
     // Desired on, but the process isn't alive right now - the server's own
     // watchdog will restart it within a few seconds; shown as red (not
     // yellow) because this genuinely means "not actually feeding PiFinder
     // a fresh solve right now", not just an in-flight click.
-    setHwDot(dotEl, 'status-dot dot-red');
-    textEl.textContent = 'restarting… (died unexpectedly, watchdog is recovering it)';
+    setTruthInjectorBadge('status-dot dot-red');
     applySimTileState('dot-red', 'restarting… (watchdog recovering it)');
   }
 }
 
 async function refreshTruthInjectorStatus() {
   if (truthInjectorToggleInFlight) return;
-  const btn = document.getElementById('truth-injector-btn');
   try {
     const resp = await fetch('/api/truth_injector_status', { cache: 'no-store' });
     const data = await resp.json();
     lastTruthInjectorDesired = data.desired;
-    btn.disabled = false;
     applyTruthInjectorState(data.desired, data.alive, null);
   } catch (e) {
     // best-effort poll - leave the last-known state showing rather than
@@ -5675,6 +5619,7 @@ async function toggleRealHardware() {
 }
 
 async function toggleTruthInjector() {
+  if (truthInjectorToggleInFlight) return;   // the tile is the only control now; a second click must not start a second toggle
   const turningOff = lastTruthInjectorDesired === true;
   // Direct feedback (2026-09-13), found live: clicking "Turn on Synthetic
   // Solve" right as everything was still starting up failed silently (no
@@ -5690,12 +5635,9 @@ async function toggleTruthInjector() {
     await ccNoticeBanner('PiFinder isn\'t confirmed reachable yet - wait for it to come up, then try again.');
     return;
   }
-  const btn = document.getElementById('truth-injector-btn');
   truthInjectorToggleInFlight = true;
-  btn.disabled = true;
-  setHwDot(document.getElementById('truth-injector-dot'), 'status-dot dot-yellow dot-unconfirmed');
+  setTruthInjectorBadge('status-dot dot-yellow dot-unconfirmed');
   applySimTileState('dot-yellow dot-unconfirmed', turningOff ? 'stopping…' : 'starting…');
-  document.getElementById('truth-injector-text').textContent = turningOff ? 'stopping…' : 'starting…';
 
   let toggleError = null;
   try {
@@ -5727,7 +5669,6 @@ async function toggleTruthInjector() {
   if (toggleError) {
     applyTruthInjectorState(lastTruthInjectorDesired, false, `failed to ${turningOff ? 'stop' : 'start'}: ${toggleError}`);
     truthInjectorToggleInFlight = false;
-    btn.disabled = false;
     return;
   }
 
@@ -5760,7 +5701,6 @@ async function toggleTruthInjector() {
       `timed out waiting to ${turningOff ? 'stop' : 'start'} - check indiserver/Telescope Simulator connection`
     );
   }
-  btn.disabled = false;
   await refreshDebugSolve();
 }
 
@@ -8268,7 +8208,6 @@ function restoreCollapsibleSections() {
   const sections = [
     ['ql-links', 'ql-links-chevron', 'block'],
     ['legacy-builtin-details', 'legacy-builtin-chevron', 'block'],
-    ['mb-seed-advanced', 'mb-seed-advanced-chevron', 'block'],
     ['hw-details', 'hw-details-chevron', 'block'],
     ['ext-hw-status', 'ext-hw-chevron', 'block'],
     ['mode-power-groups', 'mode-power-chevron', 'flex'],
