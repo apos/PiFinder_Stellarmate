@@ -12,8 +12,13 @@ test_tools/pifinder_sky_follow.py landing_error()). Nothing real is touched.
 Four GoTos to targets spread over the sky. Expected with the Bridge of #747 §6: every GoTo ends on its target, the corrections are
 shifted GoTos, and the model has as many points at the end as at the start. The Bridge before it synced at every target and the
 model grew by one point per target (the cause of #744): checks 2 and 3 fail there.
+
+Then the same with the simulator copied under another executable name, standing in for a real mount driver that publishes the
+same point set (SkyWatcher Alt-Az, AstroTrac, Digital Setting Circle): the Bridge must keep the Sync there (check 4), because the
+shifted GoTo was measured only on the Telescope Simulator.
 """
 import json
+import shutil
 import math
 import os
 import socket
@@ -82,13 +87,9 @@ def goto(device, ra, dec):
     s.close()
 
 
-def main(argv):
-    binary = os.path.abspath(argv[0] if argv else os.path.join(HERE, "..", "indi_pifinder_bridge", "build",
-                                                               "indi_pifinder_mount_bridge"))
-    web = ThreadingHTTPServer(("127.0.0.1", WEB), PiFinder)
-    threading.Thread(target=web.serve_forever, daemon=True).start()
-    late.PORT = PORT
-    results, messages = [], []
+def session(binary, mount_exec, places, expect_shift, results):
+    """One indiserver with the Bridge, the mount `mount_exec` and the PiFinder stand-in; GoTos to `places`."""
+    messages = []
     with tempfile.TemporaryDirectory(prefix="bridge-landing-") as tmp:
         fifo = os.path.join(tmp, "fifo")
         os.mkfifo(fifo)
@@ -166,7 +167,7 @@ def main(argv):
         try:
             command('start %s -n "%s"' % (binary, BRIDGE))
             command('start indi_simulator_telescope -n "%s"' % PIFINDER)
-            command('start indi_simulator_telescope -n "%s"' % MOUNT)
+            command('start %s -n "%s"' % (mount_exec, MOUNT))
             if not until(lambda: read(MOUNT, "CONNECTION"), 20) or not until(lambda: read(BRIDGE, "BRIDGE_SETTINGS"), 20):
                 raise SystemExit("drivers did not appear")
             if read(BRIDGE, "BRIDGE_SETTINGS")["elements"]["INDISERVER_PORT"] != str(PORT):
@@ -194,7 +195,7 @@ def main(argv):
             threshold = float((read(BRIDGE, "DRIFT_THRESHOLD") or {}).get("elements", {}).get("THRESHOLD_ARCMIN", "5"))
             before, start = points(), len(messages)
             misses = []
-            for hours, dec in PLACES:
+            for hours, dec in places:
                 target = ((lst_hours(LON) + hours) % 24, dec)
                 goto(PIFINDER, *target)
                 time.sleep(5)
@@ -209,11 +210,17 @@ def main(argv):
                 print("      target RA %.3fh Dec %.0f: camera %.1f' beside it, model points %d" % (target[0], dec, misses[-1], points()),
                       flush=True)
             after = points()
-            check("1 every GoTo ends on its target", all(m <= threshold for m in misses),
-                  "(%s, threshold %.1f')" % (", ".join("%.1f'" % m for m in misses), threshold))
-            check("2 the corrections were shifted GoTos, no Sync", count(SHIFT, start) >= 1 and count(SYNCED, start) == 0,
-                  "(shifted %d, synced %d)" % (count(SHIFT, start), count(SYNCED, start)))
-            check("3 the model has as many points as before", before >= 0 and after == before, "(%d -> %d)" % (before, after))
+            if expect_shift:
+                check("1 every GoTo ends on its target", all(m <= threshold for m in misses),
+                      "(%s, threshold %.1f')" % (", ".join("%.1f'" % m for m in misses), threshold))
+                check("2 the corrections were shifted GoTos, no Sync", count(SHIFT, start) >= 1 and count(SYNCED, start) == 0,
+                      "(shifted %d, synced %d)" % (count(SHIFT, start), count(SYNCED, start)))
+                check("3 the model has as many points as before", before >= 0 and after == before, "(%d -> %d)" % (before, after))
+            else:
+                check("4 another driver with an alignment model (the simulator under another name) keeps the Sync",
+                      count(SYNCED, start) >= 1 and count(SHIFT, start) == 0 and all(m <= threshold for m in misses),
+                      "(shifted %d, synced %d, %s)" % (count(SHIFT, start), count(SYNCED, start),
+                                                       ", ".join("%.1f'" % m for m in misses)))
         finally:
             stop.set()
             if not results or not all(results):
@@ -224,7 +231,25 @@ def main(argv):
                 server.wait(10)
             except subprocess.TimeoutExpired:
                 server.kill()
-            web.shutdown()
+
+
+def main(argv):
+    binary = os.path.abspath(argv[0] if argv else os.path.join(HERE, "..", "indi_pifinder_bridge", "build",
+                                                               "indi_pifinder_mount_bridge"))
+    web = ThreadingHTTPServer(("127.0.0.1", WEB), PiFinder)
+    threading.Thread(target=web.serve_forever, daemon=True).start()
+    late.PORT = PORT
+    results = []
+    try:
+        session(binary, "indi_simulator_telescope", PLACES, True, results)
+        # A real mount driver with an alignment model (SkyWatcher Alt-Az, AstroTrac, ...) cannot run here: the simulator under
+        # another executable name stands in for it - same point set, other DRIVER_EXEC.
+        with tempfile.TemporaryDirectory(prefix="bridge-landing-other-") as other:
+            exec_path = os.path.join(other, "indi_other_alignment_mount")
+            shutil.copy(shutil.which("indi_simulator_telescope"), exec_path)
+            session(binary, exec_path, PLACES[:2], False, results)
+    finally:
+        web.shutdown()
     return 0 if results and all(results) else 1
 
 

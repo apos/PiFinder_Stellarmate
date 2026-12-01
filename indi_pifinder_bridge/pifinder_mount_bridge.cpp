@@ -1622,7 +1622,11 @@ bool PiFinderMountBridge::mountArrivedWhereSent(double sentRA, double sentDec, d
 
 bool PiFinderMountBridge::landingCorrectionWithoutSync() const
 {
-    return m_client != nullptr && m_client->getMountAlignmentPoints() >= 0;
+    // Measured only on the Telescope Simulator (#747 §2 item 7). Other drivers publish the same point set (SkyWatcher Alt-Az,
+    // AstroTrac, Digital Setting Circle - checked 2026-12-01 against INDI 2.2.5) but drive real mechanics: there a shifted GoTo
+    // leaves the reported position off by the mechanical error (§5 question 6). They keep the Sync until that is measured.
+    return m_client != nullptr && m_client->getMountAlignmentPoints() >= 0 &&
+           m_client->getMountDriverExec() == "indi_simulator_telescope";
 }
 
 bool PiFinderMountBridge::sendShiftedGoto(double targetRA, double targetDec, double piRA, double piDec)

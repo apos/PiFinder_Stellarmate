@@ -102,6 +102,9 @@ class PiFinderBridgeClient : public INDI::BaseClient
 
         // The number of points in the mount's alignment model (INDI alignment subsystem); -1: the driver publishes none.
         int getMountAlignmentPoints() const;
+        // The mount's driver executable as the driver reports it (DRIVER_INFO / DRIVER_EXEC, e.g. "indi_simulator_telescope");
+        // empty: not known.
+        std::string getMountDriverExec() const;
 
         // The mount's network address, when it is an OnStep connected over TCP (the driver's own connection settings).
         bool getOnStepAddress(std::string &host, int &driverPort) const;
