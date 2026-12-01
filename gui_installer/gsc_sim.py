@@ -91,6 +91,16 @@ def write_landing_file(landing):
     os.replace(tmp, LANDING_PATH)
 
 
+def last_landing():
+    """The landing error chosen last (kept in LANDING_PATH after a stop), else "typical". The selection is only shown while the
+    simulation runs (2026-12-01), so a new start takes this value."""
+    try:
+        landing = json.loads(LANDING_PATH.read_text()).get("landing")
+    except (OSError, ValueError, AttributeError):
+        return "typical"
+    return landing if landing in LANDING else "typical"
+
+
 def _reads_landing_file(pid):
     """Whether the running follower was started with --goto-error-file (one from before 2026-11-30 was not)."""
     try:
@@ -422,7 +432,7 @@ def status(include_pifinder=True, heal=False):
     out = {"available": available, "reason": reason, "running": running, "landing": state.get("landing") if running else None,
            "device": state.get("device") if running else None, "started": state.get("started") if running else None,
            "test_mode": None, "solve_source": None, "healed": False,
-           "landings": [{"id": k, "label": v} for k, v in LANDING_LABELS.items()]}
+           "landings": [{"id": k, "label": v} for k, v in LANDING_LABELS.items()], "last_landing": last_landing()}
     if include_pifinder and running:
         pf = pifinder_status()
         if pf:

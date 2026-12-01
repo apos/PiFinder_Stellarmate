@@ -104,6 +104,22 @@ class Availability(Base):
         self.assertIn("test picture folder", g.availability()[1])
 
 
+class LastLanding(Base):
+    def test_without_a_file_it_is_typical(self):
+        self.assertEqual(g.last_landing(), "typical")
+
+    def test_the_value_chosen_last_is_kept_after_a_stop(self):
+        g.write_landing_file("large")
+        self.assertEqual(g.last_landing(), "large")
+        self.assertEqual(g.status(include_pifinder=False)["last_landing"], "large")
+
+    def test_a_broken_or_unknown_value_falls_back_to_typical(self):
+        g.LANDING_PATH.write_text("not json")
+        self.assertEqual(g.last_landing(), "typical")
+        g.LANDING_PATH.write_text('{"landing": "huge"}')
+        self.assertEqual(g.last_landing(), "typical")
+
+
 class StartStop(Base):
     def setUp(self):
         super().setUp()
