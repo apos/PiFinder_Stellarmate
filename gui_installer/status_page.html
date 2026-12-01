@@ -3177,7 +3177,9 @@
         <div id="gsc-sim-idle" class="gsc-sim-idle">
           <span>No simulated sky. Click &quot;Real Hardware + GSC Simulation&quot; to test without a night sky.</span>
         </div>
-        <!-- Always visible (also while the simulation runs): a change applies at once, from the next GoTo on (bm 00237). -->
+        <!-- Shown only while the GSC simulation runs or starts (2026-12-01, Axel: under Real Hardware it has no effect - the landing
+             error only moves the simulated sky). A change applies at once, from the next GoTo on (bm 00237). A new start takes the
+             value chosen last (gsc_sim.last_landing()), else typical. -->
         <div id="gsc-sim-landing-row" class="gsc-sim-idle" style="display:none;">
           <label class="gsc-sim-landing" title="How far a finished GoTo of 45 degrees lands off its target in the simulated sky. none: a perfect mount. typical: like a real mount without a perfect alignment. large: the Mount Bridge's correction is clearly visible (demonstrations, tests). Changeable while the simulation runs: it applies to the next GoTo.">Landing error of a GoTo: <select id="gsc-sim-landing" onchange="changeGscSimLanding(this.value)"></select></label>
         </div>
@@ -3195,9 +3197,11 @@
         <!-- Manual one-shot seed: moved here from "Simulation, Test and Power" (2026-12-01, Axel: it is a test tool and belongs with
              the other test modes). There it sat below a Synthetic Solve toggle that only repeated the Full Simulation tile above; that
              row is gone. An injected position pauses real plate-solving until "Stop injected solve". Its mount button is called "Inject
-             mount position" so it is not mistaken for the Quick Action "Sync PiFinder from mount" (PiFinder's own Align). One short
-             row, always visible. -->
-        <div id="fake-solve-head" class="mode-tiles-minor-label">Manual one-shot seed<a class="help-link" href="/help.html#simulation-and-testing" target="_blank" rel="noopener" title="Help">i</a> <span id="fake-solve-advanced-status" class="mb-row-label" style="margin-right:0;">unknown</span></div>
+             mount position" so it is not mistaken for the Quick Action "Sync PiFinder from mount" (PiFinder's own Align).
+             Collapsed by default, folded from its head line on the right like Multi-Point Alignment (Axel 2026-12-01: "das will ich im
+             normalen Modus nicht sehen"); the head keeps the status visible while folded. -->
+        <div id="fake-solve-head" class="mode-tiles-minor-label mb-mpa-head" onclick="toggleCollapsibleSection('fake-solve-details', 'fake-solve-chevron')"><span>Manual one-shot seed<a class="help-link" href="/help.html#simulation-and-testing" target="_blank" rel="noopener" title="Help" onclick="event.stopPropagation()">i</a> <span id="fake-solve-advanced-status" class="mb-row-label" style="margin-right:0;">unknown</span></span><span id="fake-solve-chevron" class="mb-mpa-chevron">&#9660; show</span></div>
+        <div id="fake-solve-details" style="display:none;">
         <div id="fake-solve-row" title="A synthetic RA/Dec injected via PiFinder's /api/fake_solve (see #106) - real IMU dead-reckoning takes over from there, exactly as it would from a real solve. Distinct from the Full Simulation tile above (which feeds a position continuously) and from a real solve - the reported position is not backed by an actual plate-solve while this is active. Whenever real IMU motion settles, the current dead-reckoned estimate is re-anchored as a fresh 'solve', same as a real solve landing right after you stop panning - trusting PiFinder's own estimate, with nothing independent to check it against.">
           <button id="fake-solve-reseed-btn" class="ql-small-btn ql-small-btn-white" onclick="reseedFakeSolve()" disabled title="Re-read the mount's current position and re-inject it (#205). Turns Injected Solve on if it wasn't. Works regardless of Coupling mode - needs the mount linked and connected.">Inject mount position</button>
           <button id="fake-solve-manual-btn" class="ql-small-btn ql-small-btn-white" onclick="setFakeSolveManual()" disabled title="Set Injected Solve directly to a specific RA/Dec (JNow, degrees) via PiFinder's own /api/fake_solve - independent of any coupled mount. Turns Injected Solve on if it wasn't (#205).">Set PiFinder position</button>
@@ -3205,6 +3209,7 @@
           <input type="number" id="fake-solve-manual-dec" class="pf-num-input" step="0.01" min="-90" max="90" placeholder="Dec&deg;">
           <button id="fake-solve-off-btn" class="ql-small-btn ql-small-btn-white" onclick="disableFakeSolve()" style="display:none;" title="Stop the injected position - PiFinder resumes real camera solving. Shown only while a seed is active.">Stop injected solve</button>
           <span id="fake-solve-manual-status"></span>
+        </div>
         </div>
         <div id="sim-readiness-line">Checking setup readiness&hellip;</div>
         <!-- 2026-09-27, direct feedback: the old plain ql-small-btn was too
@@ -5325,11 +5330,13 @@ function applyGscSim(s) {
   const select = document.getElementById('gsc-sim-landing');
   if (s && s.landings && select.options.length === 0) {
     s.landings.forEach((l) => { const o = document.createElement('option'); o.value = l.id; o.textContent = l.label; select.appendChild(o); });
-    select.value = 'typical';
+    select.value = s.last_landing || 'typical';
   }
+  // Not running: the (hidden) selection holds the value chosen last, which the next start sends.
+  if (s && !s.running && s.last_landing && !gscSimLandingBusy && !gscSimBusy) select.value = s.last_landing;
   // The selection shows the running value; it is not overwritten while the user has it open or a change is on its way.
   if (s && s.running && s.landing && !gscSimLandingBusy && document.activeElement !== select) select.value = s.landing;
-  document.getElementById('gsc-sim-landing-row').style.display = m.locked || !(s && s.landings) ? 'none' : '';
+  document.getElementById('gsc-sim-landing-row').style.display = !m.locked && (m.on || m.pending) && s && s.landings ? '' : 'none';
   updateRealHardwareTile();
 }
 async function refreshGscSim() {
@@ -8212,6 +8219,7 @@ function restoreCollapsibleSections() {
     ['ext-hw-status', 'ext-hw-chevron', 'block'],
     ['mode-power-groups', 'mode-power-chevron', 'flex'],
     ['mb-multialign-details', 'mb-multialign-chevron', 'block'],
+    ['fake-solve-details', 'fake-solve-chevron', 'block'],
     ['mb-role-details', 'mb-role-chevron', 'block'],
     ['mb-mode-cards-block', 'mb-mode-summary-chevron', 'block'],
     ['mb-details', 'mb-details-chevron', 'block'],

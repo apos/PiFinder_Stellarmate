@@ -18,7 +18,11 @@ const powerTile = at('<div id="mode-tile">');
 ok(otherModes > 0 && fakeTile > otherModes, 'the test mode tiles are under "Other test modes"');
 ok(seedHead > fakeTile && seedRow > seedHead && readiness > seedRow, 'the seed row follows the test mode tiles, before the setup readiness line');
 ok(seedRow < powerTile, 'the seed is no longer in "Simulation, Test and Power"');
-ok(!html.includes('mb-seed-advanced'), 'the seed has no collapsed sub-section any more');
+ok(!html.includes('mb-seed-advanced'), 'the old seed sub-section of "Simulation, Test and Power" is gone');
+ok(/<div id="fake-solve-details" style="display:none;">\s*<div id="fake-solve-row"/.test(html), 'the seed controls are folded by default');
+ok(/id="fake-solve-head"[^>]*onclick="toggleCollapsibleSection\('fake-solve-details', 'fake-solve-chevron'\)"/.test(html) && html.includes('id="fake-solve-chevron" class="mb-mpa-chevron">&#9660; show'), 'the head line folds them, chevron on the right as at Multi-Point Alignment');
+ok(/id="fake-solve-head".*id="fake-solve-advanced-status"/.test(html), 'the status stays visible in the folded head');
+ok(html.includes("['fake-solve-details', 'fake-solve-chevron', 'block']"), 'an opened seed stays open after a reload');
 ok(/id="fake-solve-reseed-btn"[^>]*>Inject mount position<\/button>/.test(html), 'the seed\'s mount button is "Inject mount position"');
 ok(/id="mb-sync-pifinder-btn"[^>]*>.*Sync PiFinder from mount<\/button>/.test(html), 'the Quick Action keeps "Sync PiFinder from mount"');
 for (const id of ['synth-solve-status-row', 'truth-injector-btn', 'truth-injector-text']) {
@@ -27,5 +31,7 @@ for (const id of ['synth-solve-status-row', 'truth-injector-btn', 'truth-injecto
 ok(!html.includes("getElementById('truth-injector-dot')"), 'nothing looks up the removed row dot');
 ok(!/its Toggle button/.test(html), 'no tooltip points at the removed Toggle button');
 ok(/async function toggleTruthInjector\(\) \{\n  if \(truthInjectorToggleInFlight\) return;/.test(html), 'a second click on the tile during a toggle is ignored');
+ok(html.includes("getElementById('gsc-sim-landing-row').style.display = !m.locked && (m.on || m.pending) && s && s.landings ? '' : 'none';"), 'the landing error of a GoTo is shown only while the GSC simulation runs or starts');
+ok(html.includes("select.value = s.last_landing || 'typical';"), 'a new start takes the landing error chosen last');
 if (failed) { console.error(failed + ' failed'); process.exit(1); }
 console.log('all ok');
