@@ -16,6 +16,10 @@ All notable changes to this project are documented in this file. Format loosely 
 
 - Control Center: every request checked the password with PAM (one `unix_chkpwd` process per request, 14-19 new processes per second and 17-32 % CPU with a single open page, two to three cores with the pages of a screen recording), which could starve PiFinder's solver. A successful check is now remembered for 60 s, in memory only, as an HMAC under a random per-process key; a wrong password always goes to PAM and the lockout works as before. A password changed on the system is noticed within 60 s
 
+### Known
+
+- Regression run on x86: one live check (`live_goto_refine`) failed in the full run because the Telescope Simulator's alignment model drifts after many syncs ([#702](https://github.com/apos/PiFinder_Stellarmate/issues/702), [#744](https://github.com/apos/PiFinder_Stellarmate/issues/744)); with a freshly started simulator the same checks passed 9 of 9
+
 ## [3.3.1] - 2026-11-30
 **Not stable yet** - read [Status of 3.3.1](https://github.com/apos/PiFinder_Stellarmate/blob/v3.3.1/README.md#status-of-331-not-stable-yet) before installing.
 

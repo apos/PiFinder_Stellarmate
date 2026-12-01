@@ -89,7 +89,7 @@ lebt in [Readme_design_decisions_de.md](Readme_design_decisions_de.md).)
 | Bereich | Stand |
 |---|---|
 | Bisher getestet | Raspberry Pi 5 mit simuliertem Himmel ("Real Hardware + GSC Simulation") und den INDI-Simulatoren; ein echter OnStep-Controller drinnen mit simuliertem PiFinder-Himmel; automatischer Regressionslauf (`test_tools/run_regression.sh`) |
-| x86 (UTM) | 3.3.2: der volle Regressionslauf (Gruppen offline, driver und live) mit simuliertem Himmel und den INDI-Simulatoren; 3.3.0 zusätzlich über das Control Center aktualisiert; eine Neuinstallation auf x86 nicht getestet |
+| x86 (UTM) | 3.3.2: der Regressionslauf (Gruppen offline, driver und live) mit simuliertem Himmel und den INDI-Simulatoren. Offline und driver: alles bestanden. Live: 1 bekannter Simulator-Fehlschlag ([#702](https://github.com/apos/PiFinder_Stellarmate/issues/702), [#744](https://github.com/apos/PiFinder_Stellarmate/issues/744)) - die simulierte Montierung verzieht sich nach vielen Syncs; mit frisch gestartetem Simulator bestanden dieselben Prüfungen 9 von 9; 3.3.0 zusätzlich über das Control Center aktualisiert; eine Neuinstallation auf x86 nicht getestet |
 | Raspberry Pi 4 | Installation und Update mit 3.x noch nicht getestet |
 | Standard-PiFinder (eigene SD-Karte) als **PiFinder Client** | nicht getestet |
 | Kombination **Control Host / Client** | grundsätzlich lauffähig, nicht ausführlich getestet |

@@ -83,7 +83,7 @@ astrophotography, EAA, and full equipment control. The setup script automates th
 | Area | State |
 |---|---|
 | Tested so far | Raspberry Pi 5 with the simulated sky ("Real Hardware + GSC Simulation") and the INDI simulators; a real OnStep controller driven indoors with a simulated PiFinder sky; automated regression run (`test_tools/run_regression.sh`) |
-| x86 (UTM) | 3.3.2: the full regression run (offline, driver and live groups) with the simulated sky and the INDI simulators; 3.3.0 also updated through the Control Center; a fresh installation on x86 not tested |
+| x86 (UTM) | 3.3.2: the regression run (offline, driver and live groups) with the simulated sky and the INDI simulators. Offline and driver: all passed. Live: one known simulator failure ([#702](https://github.com/apos/PiFinder_Stellarmate/issues/702), [#744](https://github.com/apos/PiFinder_Stellarmate/issues/744)) - the simulated mount drifts after many syncs; with a freshly started simulator the same checks passed 9 of 9; 3.3.0 also updated through the Control Center; a fresh installation on x86 not tested |
 | Raspberry Pi 4 | installation and update with 3.x not tested yet |
 | Standard PiFinder (own SD card) as **PiFinder Client** | not tested |
 | **Control Host / Client** combination | works in basic form, not tested thoroughly |
