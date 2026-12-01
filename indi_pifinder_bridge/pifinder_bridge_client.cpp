@@ -660,6 +660,11 @@ void PiFinderBridgeClient::removeProperty(INDI::Property property)
         m_alignStatusKnown = false; // the mount driver disconnected: no statement about its controller any more
         return;
     }
+    if (m_mountName == property.getDeviceName() && property.isNameMatch("ALIGNMENT_POINTSET_SIZE"))
+    {
+        m_mountAlignPoints = -1; // no alignment model reported any more (decides the landing correction, #747 §6)
+        return;
+    }
     if (property.getNumber() == m_piFinderEqNP)
         m_piFinderEqNP = nullptr;
     else if (property.getNumber() == m_piFinderTargetNP)

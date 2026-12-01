@@ -595,6 +595,14 @@ class PiFinderMountBridge : public INDI::DefaultDevice
         // slew), say so and do not Sync: a Sync on top of a wrong model only adds to it. Returns true if the mount arrived.
         bool mountArrivedWhereSent(double sentRA, double sentDec, double mountRA, double mountDec);
         static constexpr double MOUNT_ARRIVAL_LIMIT_ARCMIN = 60.0;
+        // Landing correction without Sync (#747 §6, measured in §2 item 7). Only where a Sync demonstrably adds a model point:
+        // the driver publishes the INDI alignment subsystem point set (today the Telescope Simulator). Every other mount keeps
+        // the Sync. A correction there must not grow the model: each Sync at a different target with a different landing error
+        // became one more point and the SVD model contradicted itself (#744). Used by the arrival refinement in
+        // handleGotoForward() and by syncMountToPiFinderPosition() (no Sync before a GoTo while mount and PiFinder agree).
+        bool landingCorrectionWithoutSync() const;
+        // GoTo to the target shifted by (target - PiFinder), measured from where the mount reports itself; no Sync.
+        bool sendShiftedGoto(double targetRA, double targetDec, double piRA, double piDec);
         void publishPositioningStatus();
         INumberVectorProperty TargetStatusNP;
         INumber TargetStatusN[4];
