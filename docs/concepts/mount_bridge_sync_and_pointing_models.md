@@ -11,7 +11,7 @@ The Mount Bridge uses one INDI operation - `ON_COORD_SET=SYNC` - for two differe
 | Job | What it means | Should it change a pointing model? |
 |---|---|---|
 | **Alignment point** | "Here is a verified star position, learn it" - deliberate, spread over the sky (Multi-Point Alignment, a PiFinder Align, an Ekos plate solve) | yes |
-| **Landing correction** | "The GoTo landed a few arcminutes beside the target, put it on the target" - local, after every GoTo | no - at most replace what the model already knows *at this place* |
+| **Landing correction** | "The GoTo landed a few arcminutes beside the target, put it on the target" - local, after every GoTo | no |
 
 Today both are a Sync. Whether a Sync adds a model point, replaces one, or only shifts the reported position depends on who holds the
 model and how it was started. Where a Sync adds a point, a landing correction at each new target adds one more point there. Over a
@@ -42,7 +42,11 @@ the *same* target do not pile up in the Telescope Simulator: it replaces them it
    "replace nearby" rule does not touch the far points. #748 only helped in a constructed case: Syncs within 2 deg of one target,
    0.3 to 1.6 deg apart with contradicting errors (old: GoTo up to 28.4' beside, with #748: 0.0'). The landing corrections seen so
    far are below a quarter degree (U1 recording: about 13'), so no real session is known in which this case occurs.
-5. **Not known:** how other mount drivers and firmwares treat a Sync; whether KStars/Ekos keeps a pointing model of its own and how it
+6. **Other model plugins (bm 00247 §5, one run each):** `Nearest Math Plugin` landed 0.0' beside the target in every case, also with
+   accumulated points, but on 2026-11-27 a GoTo after a far Sync landed 180 deg off (comment at `SIMULATOR_MODEL_SWITCHES`,
+   `gui_installer/gsc_sim.py`; not re-checked). `INBUILT_MATH_PLUGIN`: the first GoTo partly far off (144' and 1228'). Model off: GoTo
+   exact, but a Sync has no effect (13 to 16' beside), so unusable.
+7. **Not known:** how other mount drivers and firmwares treat a Sync; whether KStars/Ekos keeps a pointing model of its own and how it
    combines with the mount's (already open in `mount_bridge_multistar_alignment.md` §4.5, "hopefully they don't get in each other's way").
 
 ## 3. Where an alignment can come from
@@ -107,6 +111,25 @@ The case distinction the owner asked for (2026-12-01). Each source may feed a di
 "Bis dahin: A umsetzen" - a landing correction after a GoTo sends no Sync. The Bridge sends a second GoTo to the target shifted by the
 measured offset between mount and PiFinder. Deliberate alignments (§5 question 5) keep their Sync.
 
+**Scope (proposal, 2026-12-01 review):** the rule applies only where a Sync demonstrably adds a model point: drivers that publish the
+INDI Alignment Subsystem point set (`ALIGNMENT_POINTSET_SIZE` and `ALIGNMENT_POINTSET_ACTION`), today the Telescope Simulator. Every
+other mount keeps today's Sync unchanged. Reason: on OnStep a Sync outside an alignment run adds no point (§2 item 3), so there is
+nothing to fix, and changing the correction path there would put a working, field-tested behaviour at risk. Further drivers are added
+only after §5 questions 1 and 2 show that their Sync adds points.
+
+## 6a. Rules for every change that follows from this concept
+
+Learned from #748 (built, tested and closed the same day because it did not touch the cause):
+
+1. **Measure before building.** Every proposed change is first checked against the #744 case in an isolated simulator (own
+   indiserver, own HOME, far points with different errors, landing corrections at one target, 22 and 70 deg altitude), with a
+   stand-in for the Bridge's action where possible. Only a change that measurably reduces the miss is built.
+2. **Limit by capability, not by guess.** A changed behaviour is switched on only for drivers that show the property it relies on
+   (see the scope in §6); all others run the existing code path.
+3. **Prove the rest is unchanged.** Before merge: `run_regression.sh driver` (the OnStep stand-ins guard the real-mount paths), the
+   new test run with the old binary as counter-check (it must fail there), and `run_regression.sh live --move`.
+4. **No device runs it before the merge** except the x86 test VM, and that one is put back to the released driver afterwards.
+
 ## 7. Relationship to other concepts
 
 - `mount_bridge_multistar_alignment.md` §4.5 and §5 (ADR): Sync vs. an "Align" primitive, the KStars-model question, the OnStep
@@ -117,7 +140,9 @@ measured offset between mount and PiFinder. Deliberate alignments (§5 question 
 
 ## 8. Effort / order
 
-1. Interim rule §6 (small to medium, Bridge only).
+0. Turn the #744 measurement (bm 00247 §9, `probe744.py`) into a repeatable test in `test_tools/` and measure the interim rule §6
+   with a stand-in for the second GoTo, before any Bridge change (§6a rule 1).
+1. Interim rule §6 within its scope (small to medium, Bridge only), only if step 0 shows that it helps.
 2. Research §5 questions 1 to 4 (desk research, no hardware).
 3. Decide §4 with the owner, then the per-driver table and the Bridge changes.
 4. Tests: §5 question 11.
