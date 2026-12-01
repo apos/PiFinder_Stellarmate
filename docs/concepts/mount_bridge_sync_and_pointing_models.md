@@ -140,6 +140,19 @@ other mount keeps today's Sync unchanged. Reason: on OnStep a Sync outside an al
 nothing to fix, and changing the correction path there would put a working, field-tested behaviour at risk. Further drivers are added
 only after §5 questions 1 and 2 show that their Sync adds points.
 
+**Built (§8 step 1, 2026-12-01):** the driver capability is read from `ALIGNMENT_POINTSET_SIZE` (the Bridge already watched it for the
+Multi-Point Alignment). Two places change, both only for such drivers:
+
+1. The arrival refinement after a GoTo (`handleGotoForward`, SETTLING) sends a GoTo to the target shifted by (target - PiFinder),
+   measured from where the mount reports itself, instead of Sync + the same GoTo.
+2. The Sync before a forwarded GoTo (`syncMountToPiFinderPosition`, the #227 fix) is left out while mount and PiFinder agree within
+   the threshold: it told the mount nothing and was itself one new point per target (seen in the first run of the new test: model
+   1 -> 4 with only change 1). A mount further off than the threshold - the #227 case - is still synced.
+
+Unchanged on purpose, because not measured: the holding correction (it fires on a mount/PiFinder difference that a shifted GoTo does
+not remove, so it could repeat without end), Auto-correct (its target is PiFinder's own position and it ends on mount/PiFinder
+agreement), the reposition paths and every deliberate alignment.
+
 ## 6a. Rules for every change that follows from this concept
 
 Learned from #748 (built, tested and closed the same day because it did not touch the cause):
@@ -166,7 +179,8 @@ Learned from #748 (built, tested and closed the same day because it did not touc
 0. ~~Turn the #744 measurement into a repeatable test and measure the interim rule §6 before any Bridge change.~~ Done 2026-12-01:
    `test_tools/pointing_correction_measure.py`, result §2 item 7. The shifted GoTo keeps the telescope on target in every case;
    within the scope of §6 (today the simulator, where only the slew-dependent error exists) it has no measured drawback.
-1. Interim rule §6 within its scope (small to medium, Bridge only), only if step 0 shows that it helps.
+1. ~~Interim rule §6 within its scope (small to medium, Bridge only), only if step 0 shows that it helps.~~ Built 2026-12-01 (§6
+   "Built"), test `test_tools/bridge_landing_correction_test.py` in `run_regression.sh driver`.
 2. Research §5 questions 1 to 4 (desk research, no hardware).
 3. Decide §4 with the owner, then the per-driver table and the Bridge changes.
 4. Tests: §5 question 11.
