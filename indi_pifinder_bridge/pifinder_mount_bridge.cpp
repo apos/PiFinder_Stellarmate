@@ -1620,6 +1620,33 @@ bool PiFinderMountBridge::mountArrivedWhereSent(double sentRA, double sentDec, d
     return false;
 }
 
+bool PiFinderMountBridge::landingCorrectionWithoutSync() const
+{
+    // Measured only on the Telescope Simulator (#747 §2 item 7). Other drivers publish the same point set (SkyWatcher Alt-Az,
+    // AstroTrac, Digital Setting Circle - checked 2026-12-01 against INDI 2.2.5) but drive real mechanics: there a shifted GoTo
+    // leaves the reported position off by the mechanical error (§5 question 6). They keep the Sync until that is measured.
+    return m_client != nullptr && m_client->getMountAlignmentPoints() >= 0 &&
+           m_client->getMountDriverExec() == "indi_simulator_telescope";
+}
+
+bool PiFinderMountBridge::sendShiftedGoto(double targetRA, double targetDec, double piRA, double piDec)
+{
+    double mountRA, mountDec;
+    if (!m_client->getMountRADE(mountRA, mountDec))
+        return false;
+    double raShift = std::fmod(targetRA - piRA, 24.0);
+    if (raShift > 12.0)
+        raShift -= 24.0;
+    else if (raShift < -12.0)
+        raShift += 24.0;
+    const double ra = std::fmod(mountRA + raShift + 24.0, 24.0);
+    const double dec = std::max(-90.0, std::min(90.0, mountDec + (targetDec - piDec)));
+    LOGF_INFO("Landing correction without Sync (the mount's driver keeps an alignment model): GoTo RA %.4fh, DEC %.4f deg, "
+              "shifted %.1f arcmin from where the mount reports itself.",
+              ra, dec, angularSeparationArcmin(ra, dec, mountRA, mountDec));
+    return sendMountCoordsSafe(ra, dec, "TRACK");
+}
+
 // Positioning status (#665): derived from the forward/correct state machines, changes none of them.
 std::string PiFinderMountBridge::distanceText(double arcmin)
 {
@@ -3079,6 +3106,22 @@ bool PiFinderMountBridge::syncMountToPiFinderPosition()
         return false;
     }
 
+    // #747 §6: where the driver keeps an alignment model, a Sync adds a model point. When the mount already reports where
+    // PiFinder sees the scope (within the threshold) this Sync tells the mount nothing (#227 is about a mount far off) and
+    // only grew the model by one point per target (#744). A mount further off is still synced.
+    double mountRA, mountDec;
+    if (landingCorrectionWithoutSync() && m_client->getMountRADE(mountRA, mountDec))
+    {
+        const double drift = angularSeparationArcmin(piRA, piDec, mountRA, mountDec);
+        if (drift <= DriftThresholdN[0].value)
+        {
+            LOGF_INFO("Mount and PiFinder agree within %.1f arcmin (threshold %.1f) - not synced before forwarding Goto (the "
+                      "mount's driver keeps an alignment model).",
+                      drift, DriftThresholdN[0].value);
+            return true;
+        }
+    }
+
     if (!sendMountCoordsSafe(piRA, piDec, "SYNC"))
     {
         LOG_ERROR("Failed to Sync mount to PiFinder's current position before forwarding Goto.");
@@ -3790,24 +3833,42 @@ void PiFinderMountBridge::handleGotoForward()
                 // retry budget (MAX_SETTLE_RETRIES) runs out - unbounded
                 // retries would chase solve noise forever if the residual
                 // never actually clears.
+                // #747 §6: where the driver keeps an alignment model (landingCorrectionWithoutSync()), a Sync here added one
+                // model point per target and the model contradicted itself (#744); there the GoTo is shifted instead (measured,
+                // §2 item 7). Only this arrival refinement: the holding correction and Auto-correct keep the Sync (not measured).
                 --m_settleRetriesRemaining;
-                if (!sendMountCoordsSafe(piRA, piDec, "SYNC"))
+                const bool withoutSync = landingCorrectionWithoutSync() && !std::isnan(m_lastForwardedRA) &&
+                                         !std::isnan(m_lastForwardedDec);
+                if (withoutSync)
                 {
-                    LOG_ERROR("Failed to send verification sync to mount.");
-                    m_forwardState = ForwardState::IDLE;
-                    break;
+                    applySlewRateForDrift(drift);
+                    if (!sendShiftedGoto(m_lastForwardedRA, m_lastForwardedDec, piRA, piDec))
+                    {
+                        LOG_ERROR("Failed to send the shifted Goto to the mount.");
+                        m_forwardState = ForwardState::IDLE;
+                        break;
+                    }
                 }
-                applySlewRateForDrift(drift);
-                if (!sendMountCoordsSafe(m_lastForwardedRA, m_lastForwardedDec, "TRACK"))
+                else
                 {
-                    LOG_ERROR("Failed to re-issue Goto to mount after sync.");
-                    m_forwardState = ForwardState::IDLE;
-                    break;
+                    if (!sendMountCoordsSafe(piRA, piDec, "SYNC"))
+                    {
+                        LOG_ERROR("Failed to send verification sync to mount.");
+                        m_forwardState = ForwardState::IDLE;
+                        break;
+                    }
+                    applySlewRateForDrift(drift);
+                    if (!sendMountCoordsSafe(m_lastForwardedRA, m_lastForwardedDec, "TRACK"))
+                    {
+                        LOG_ERROR("Failed to re-issue Goto to mount after sync.");
+                        m_forwardState = ForwardState::IDLE;
+                        break;
+                    }
                 }
                 LOGF_INFO("Arrival verified by PiFinder solve: mount/PiFinder %.1f arcmin, PiFinder/target %.1f arcmin (threshold "
-                          "%.1f) - synced and re-issued Goto (%d attempt(s) left).",
+                          "%.1f) - %s (%d attempt(s) left).",
                           drift, angularSeparationArcmin(piRA, piDec, m_lastForwardedRA, m_lastForwardedDec), threshold,
-                          m_settleRetriesRemaining);
+                          withoutSync ? "sent a shifted Goto, no Sync" : "synced and re-issued Goto", m_settleRetriesRemaining);
                 m_forwardState = ForwardState::SLEWING;
             }
             else

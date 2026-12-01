@@ -91,6 +91,16 @@ def write_landing_file(landing):
     os.replace(tmp, LANDING_PATH)
 
 
+def last_landing():
+    """The landing error chosen last (kept in LANDING_PATH after a stop), else "typical". The selection is only shown while the
+    simulation runs (2026-12-01), so a new start takes this value."""
+    try:
+        landing = json.loads(LANDING_PATH.read_text()).get("landing")
+    except (OSError, ValueError, AttributeError):
+        return "typical"
+    return landing if landing in LANDING else "typical"
+
+
 def _reads_landing_file(pid):
     """Whether the running follower was started with --goto-error-file (one from before 2026-11-30 was not)."""
     try:
@@ -110,6 +120,18 @@ def _alive(pid):
             return FOLLOWER_MARK.encode() in handle.read()
     except (OSError, ValueError):
         return False
+
+
+def _wait_until_alive(pid, timeout=1.0, pause=0.005):
+    """Wait until a just started follower is seen by _alive(). Popen returns as soon as exec() has closed the error pipe, but the
+    kernel fills /proc/<pid>/cmdline a little later (measured on stellarmate-vm 2026-12-01: up to 0.9 ms), and in that window
+    _alive() says False. Returns whether it was seen in time; a follower that dies at once is simply reported as not running."""
+    deadline = time.monotonic() + timeout
+    while not _alive(pid):
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(pause)
+    return True
 
 
 def read_state():
@@ -279,6 +301,7 @@ def _start(landing, device, indi, popen):
         except Exception as exc:  # the device may simply not be in this profile
             warnings.append("The old PiFinder Simulator device was left alone: %s" % exc)
     write_state(state)
+    _wait_until_alive(proc.pid)   # else status() may read an empty /proc/<pid>/cmdline and say "not running"
     return dict(status(), ok=True, warnings=warnings)
 
 
@@ -409,7 +432,7 @@ def status(include_pifinder=True, heal=False):
     out = {"available": available, "reason": reason, "running": running, "landing": state.get("landing") if running else None,
            "device": state.get("device") if running else None, "started": state.get("started") if running else None,
            "test_mode": None, "solve_source": None, "healed": False,
-           "landings": [{"id": k, "label": v} for k, v in LANDING_LABELS.items()]}
+           "landings": [{"id": k, "label": v} for k, v in LANDING_LABELS.items()], "last_landing": last_landing()}
     if include_pifinder and running:
         pf = pifinder_status()
         if pf:

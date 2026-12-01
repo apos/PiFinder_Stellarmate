@@ -4,16 +4,17 @@
 
 ![PiFinder mounted on a telescope under the night sky](docs/images/readme/PiFinder.jpg)
 
-> ### 🚀 **Release note — v3.3.2**
+> ### 🚀 **Release note — v3.3.3**
 >
-> Two changes to the Control Center. **Still not stable** and not tested under the real sky - please read
-> [Status of 3.3.2](#status-of-332-not-stable-yet) first.
+> One fix in the Mount Bridge. **Still not stable** and not tested under the real sky - please read
+> [Status of 3.3.3](#status-of-333-not-stable-yet) first.
 >
-> * **Locked during a run:** while Install, Update or Reinstall runs, the page is locked, so a click cannot disturb it.
->   "Unlock controls" lifts the lock for this run.
-> * **Less load:** a successful password check is remembered for 60 seconds instead of being repeated for every request.
->   A password changed in this time can still be accepted for up to 60 seconds.
+> * **GoTo stays on target with the simulator:** on the Telescope Simulator, whose driver keeps its own alignment model,
+>   the Bridge corrects a landing error with a second, shifted GoTo instead of a Sync. The model no longer fills
+>   up with contradicting points, which had made later GoTos land up to half a degree beside the target
+>   ([#744](https://github.com/apos/PiFinder_Stellarmate/issues/744)). Other mounts, OnStep included, are unchanged.
 >
+> New in 3.3.2: the Control Center is locked during Install/Update, fewer password checks.
 > New in 3.3.1: a number field next to the Quick keys, the Control Center can be turned off and on.
 > New in 3.3.0: RA and DEC stay apart after a late PiFinder answer, the GoTo landing error of the simulated sky can be changed
 > while it runs. New in 3.2: uncertain plate solves are not used, Ekos reconnects after an update. New in 3.1.0: park is park,
@@ -62,7 +63,7 @@ astrophotography, EAA, and full equipment control. The setup script automates th
 >
 > * Pinned to **PiFinder 2.6.4** on **StellarMate OS 2.4.0** (Arch Linux) via `version.txt` /
 >   `pifinder_stellarmate_setup.sh` — a fixed release tag, not the upstream `release` branch's moving
->   HEAD. PFSM 3.2.1 tested on a Pi 5, 3.3.2 on the x86 UTM; Pi 4 is pending —
+>   HEAD. PFSM 3.2.1 tested on a Pi 5, 3.3.3 on x86 (QEMU/KVM VM); Pi 4 is pending —
 >   [Version Compatibility](#version-compatibility) has the details.
 > * **Pi 5 keyboard ⚠️** — a Geekworm X1203 UPS shield shares GPIO 16 with keypad column 0 (keys
 >   7/4/1/LEFT), disabling that column. Hardware conflict between the two add-on boards, only with
@@ -76,14 +77,14 @@ astrophotography, EAA, and full equipment control. The setup script automates th
 
 ---
 
-## Status of 3.3.2: not stable yet
+## Status of 3.3.3: not stable yet
 
-3.3.2 is a release for people who want to help testing. It has **not been tested under the real sky**.
+3.3.3 is a release for people who want to help testing. It has **not been tested under the real sky**.
 
 | Area | State |
 |---|---|
 | Tested so far | Raspberry Pi 5 with the simulated sky ("Real Hardware + GSC Simulation") and the INDI simulators; a real OnStep controller driven indoors with a simulated PiFinder sky; automated regression run (`test_tools/run_regression.sh`) |
-| x86 (UTM) | 3.3.2: the regression run (offline, driver and live groups) with the simulated sky and the INDI simulators. Offline and driver: all passed. Live: one known simulator failure ([#702](https://github.com/apos/PiFinder_Stellarmate/issues/702), [#744](https://github.com/apos/PiFinder_Stellarmate/issues/744)) - the simulated mount drifts after many syncs; with a freshly started simulator the same checks passed 9 of 9; 3.3.0 also updated through the Control Center; a fresh installation on x86 not tested |
+| x86 (stellarmate-vm, QEMU/KVM) | 3.3.3: the regression run (offline, driver and live groups) with the simulated sky and the INDI simulators, run with a development build of the Mount Bridge: 59 passed, 2 failed. Offline and driver: all passed. Live: `live_goto_refine` scenario `stop` (the mount stops correctly short of the target, but 60 s later mount and PiFinder are 51.6' apart, limit 10') and `live_alignment` (refuses to start while the "PiFinder Simulator" device is connected again). Both are being investigated; the run on the installed 3.3.3 is still to be done. 3.3.2 had one live failure on the simulator ([#702](https://github.com/apos/PiFinder_Stellarmate/issues/702), [#744](https://github.com/apos/PiFinder_Stellarmate/issues/744)); 3.3.0 also updated through the Control Center; a fresh installation on x86 not tested |
 | Raspberry Pi 4 | installation and update with 3.x not tested yet |
 | Standard PiFinder (own SD card) as **PiFinder Client** | not tested |
 | **Control Host / Client** combination | works in basic form, not tested thoroughly |
@@ -104,7 +105,7 @@ Everything else that is open: [issues](https://github.com/apos/PiFinder_Stellarm
 
 ## Table of Contents
 
-1. [Status of 3.3.2](#status-of-332-not-stable-yet)
+1. [Status of 3.3.3](#status-of-333-not-stable-yet)
 2. [Quick Start](#quick-start)
 3. [Key Features & Changes](#key-features--changes)
 4. [Use Cases and HowTo Videos](#use-cases-and-howto-videos)
@@ -446,8 +447,10 @@ code and deployment strategy, see **[Readme_PiFinder_LX200.md](Readme_PiFinder_L
 
 With the Mount Bridge in the "GoTo" coupling the aim is the same wherever you start: **the scope ends up on the object**. After the
 slew the Bridge waits for a PiFinder plate solve and, while PiFinder sees the scope more than the threshold (default 5 arcmin,
-set in the Control Center) away from it, syncs the mount and sends the GoTo again (up to 3 times). PiFinder's title bar shows
-`MOUNT MOVING`, then `ON TARGET`.
+set in the Control Center) away from it, syncs the mount and sends the GoTo again (up to 3 times). On the Telescope Simulator, whose INDI driver
+keeps its own alignment model, it sends a GoTo shifted by the measured offset instead and does not
+sync, so that model does not fill up with contradicting points (3.3.3, [#744](https://github.com/apos/PiFinder_Stellarmate/issues/744)).
+PiFinder's title bar shows `MOUNT MOVING`, then `ON TARGET`.
 
 | You start it with | Brought onto the object by the Bridge? |
 |---|---|

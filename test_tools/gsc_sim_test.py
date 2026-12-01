@@ -104,6 +104,22 @@ class Availability(Base):
         self.assertIn("test picture folder", g.availability()[1])
 
 
+class LastLanding(Base):
+    def test_without_a_file_it_is_typical(self):
+        self.assertEqual(g.last_landing(), "typical")
+
+    def test_the_value_chosen_last_is_kept_after_a_stop(self):
+        g.write_landing_file("large")
+        self.assertEqual(g.last_landing(), "large")
+        self.assertEqual(g.status(include_pifinder=False)["last_landing"], "large")
+
+    def test_a_broken_or_unknown_value_falls_back_to_typical(self):
+        g.LANDING_PATH.write_text("not json")
+        self.assertEqual(g.last_landing(), "typical")
+        g.LANDING_PATH.write_text('{"landing": "huge"}')
+        self.assertEqual(g.last_landing(), "typical")
+
+
 class StartStop(Base):
     def setUp(self):
         super().setUp()
@@ -140,6 +156,22 @@ class StartStop(Base):
         self.assertEqual(g.read_state()["pid"], pid)
         self.assertTrue(second["warnings"])
         self.assertTrue(first["running"])
+
+    def test_start_waits_until_the_new_follower_is_seen(self):
+        # Right after Popen the kernel may not have filled /proc/<pid>/cmdline yet, so _alive() says False for a moment
+        # (seen in the v3.3.3 regression run on stellarmate-vm). start() must wait for it instead of reporting "not running".
+        real_alive, calls = g._alive, []
+
+        def not_seen_yet(pid):   # the first calls see no follower, as in the kernel window
+            calls.append(pid)
+            return False if len(calls) <= 4 else real_alive(pid)
+
+        g._alive = not_seen_yet
+        try:
+            started = g.start("off", popen=lambda cmd, **kw: subprocess.Popen([sys.executable, str(g.FOLLOW_SCRIPT)], **kw))
+        finally:
+            g._alive = real_alive
+        self.assertTrue(started["running"], started)
 
     def test_a_missing_old_device_is_only_a_warning(self):
         started = g.start("off", indi=FakeIndi(fail=True), popen=lambda cmd, **kw: subprocess.Popen(

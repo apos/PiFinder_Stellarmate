@@ -441,6 +441,12 @@ int PiFinderBridgeClient::getMountAlignmentPoints() const
     return m_mountAlignPoints;
 }
 
+std::string PiFinderBridgeClient::getMountDriverExec() const
+{
+    auto exec = m_mountDriverInfoTP != nullptr ? m_mountDriverInfoTP->findWidgetByName("DRIVER_EXEC") : nullptr;
+    return exec != nullptr && exec->getText() != nullptr ? exec->getText() : "";
+}
+
 bool PiFinderBridgeClient::hasOnStepAlignment() const
 {
     return m_mountAlignStarsSP != nullptr && m_mountAlignSP != nullptr && m_mountAlignWriteSP != nullptr;
@@ -658,6 +664,11 @@ void PiFinderBridgeClient::removeProperty(INDI::Property property)
     {
         std::lock_guard<std::mutex> lock(m_alignStatusMutex);
         m_alignStatusKnown = false; // the mount driver disconnected: no statement about its controller any more
+        return;
+    }
+    if (m_mountName == property.getDeviceName() && property.isNameMatch("ALIGNMENT_POINTSET_SIZE"))
+    {
+        m_mountAlignPoints = -1; // no alignment model reported any more (decides the landing correction, #747 §6)
         return;
     }
     if (property.getNumber() == m_piFinderEqNP)
