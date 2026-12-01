@@ -46,7 +46,27 @@ the *same* target do not pile up in the Telescope Simulator: it replaces them it
    accumulated points, but on 2026-11-27 a GoTo after a far Sync landed 180 deg off (comment at `SIMULATOR_MODEL_SWITCHES`,
    `gui_installer/gsc_sim.py`; not re-checked). `INBUILT_MATH_PLUGIN`: the first GoTo partly far off (144' and 1228'). Model off: GoTo
    exact, but a Sync has no effect (13 to 16' beside), so unusable.
-7. **Not known:** how other mount drivers and firmwares treat a Sync; whether KStars/Ekos keeps a pointing model of its own and how it
+7. **Measured 2026-12-01 evening, §8 step 0 (`test_tools/pointing_correction_measure.py --all`, bm 00247 §9):** isolated Telescope
+   Simulator (SVD), truth = where the telescope really points (`EQUATORIAL_PE`, the axes through the simulator's mechanical error
+   model), PiFinder = a perfect solve of it. 10 targets spread over the sky, visited twice; up to 3 corrections while more than 1' off.
+   Telescope beside the target after the corrections, mean / max (round 1; round 2):
+
+   | Error kind | No correction | Sync (today) | Shifted GoTo, no Sync (§6) |
+   |---|---|---|---|
+   | slew-dependent, as the simulator profile (`gsc_sim` "typical") | 11.2 / 14.2' | 3.4 / 7.4'; 1.6 / 6.9' | **0.0 / 0.0'; 0.0 / 0.1'** |
+   | position-dependent, like a real mount (MOUNT_MODEL: MA 10', ME -8', IH 6', ID -4', CH 3', NP 2') | 17.0 / 20.2' | 1.6 / 4.8'; 1.7 / 4.6' | **0.1 / 0.2'** both rounds |
+   | both | 17.1 / 23.2' | 2.0 / 5.0'; 2.1 / 7.1' | **0.0 / 0.1'** both rounds |
+
+   - With Sync the model collected 23 points (slew-dependent errors) and the first GoTo of round 1 went up to 33.6' beside the
+     target; after 3 corrections 11 of 20 visits were still more than 1' off (mechanical errors: 7 of 20, both: 12 of 20).
+     This is #744.
+   - Sync does teach a position-dependent error: the first GoTo of round 2 landed 1.5' (mean) instead of 17' beside the target. The
+     shifted GoTo learns nothing: every first GoTo lands as far off as before, and needs one correction.
+   - Shifted GoTo leaves the mount's **reported** position beside the real one by the mechanical error (mean 14.8', max 20.2'; with the
+     slew-dependent error only 0.4'). This is §5 question 6, now with numbers.
+   - The simulator profile sets no MOUNT_MODEL error, so there only the slew-dependent row applies.
+   - Limits: one run per combination, SVD only, a perfect PiFinder, simulated errors; no real mount.
+8. **Not known:** how other mount drivers and firmwares treat a Sync; whether KStars/Ekos keeps a pointing model of its own and how it
    combines with the mount's (already open in `mount_bridge_multistar_alignment.md` §4.5, "hopefully they don't get in each other's way").
 
 ## 3. Where an alignment can come from
@@ -88,6 +108,9 @@ The case distinction the owner asked for (2026-12-01). Each source may feed a di
    open.
 6. Correction without Sync (§6): the mount's reported position stays off by the residual - KStars then shows the mount beside the real
    position, and mount and PiFinder stay apart by that residual. Acceptable, or must the reported position be corrected too?
+   Measured (§2 item 7): about 0.4' with slew-dependent errors (simulator profile), 15 to 20' with mechanical errors like a real mount.
+   The Bridge's own drift check (threshold 5') compares mount and PiFinder, so for such mounts this must be solved before the rule
+   is extended to them.
 7. ~~"Replace instead of add": which radius counts as "the same place"?~~ Answered by measurement (§2 item 5): replacing within 5 deg
    leaves #744 unchanged.
 8. Where a model can be edited (INDI Alignment Subsystem): ~~should the Bridge delete the neighbours of a new point~~ (measured, no
@@ -140,8 +163,9 @@ Learned from #748 (built, tested and closed the same day because it did not touc
 
 ## 8. Effort / order
 
-0. Turn the #744 measurement (bm 00247 §9, `probe744.py`) into a repeatable test in `test_tools/` and measure the interim rule §6
-   with a stand-in for the second GoTo, before any Bridge change (§6a rule 1).
+0. ~~Turn the #744 measurement into a repeatable test and measure the interim rule §6 before any Bridge change.~~ Done 2026-12-01:
+   `test_tools/pointing_correction_measure.py`, result §2 item 7. The shifted GoTo keeps the telescope on target in every case;
+   within the scope of §6 (today the simulator, where only the slew-dependent error exists) it has no measured drawback.
 1. Interim rule §6 within its scope (small to medium, Bridge only), only if step 0 shows that it helps.
 2. Research §5 questions 1 to 4 (desk research, no hardware).
 3. Decide §4 with the owner, then the per-driver table and the Bridge changes.
