@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+## [3.3.3] - 2026-12-01
+**Not stable yet** - read [Status of 3.3.3](https://github.com/apos/PiFinder_Stellarmate/blob/v3.3.3/README.md#status-of-333-not-stable-yet) first.
+
+### Fixed
+
+- Mount Bridge: on the Telescope Simulator (simulator profile; its INDI driver keeps an alignment model of its own), the Bridge's landing correction after a GoTo no longer adds a point to that model ([#744](https://github.com/apos/PiFinder_Stellarmate/issues/744), [#747](https://github.com/apos/PiFinder_Stellarmate/issues/747)). Before, the arrival refinement synced the mount at every target, each time with a different landing error; the points contradicted each other and later GoTos landed up to 34' beside the target. Now the refinement sends a GoTo shifted by the offset PiFinder measured (no Sync), and the Sync before a forwarded GoTo is left out while mount and PiFinder already agree within the threshold. Every other mount is corrected exactly as before - OnStep, and also the INDI drivers that keep an alignment model of their own on real mechanics (SkyWatcher Alt-Az, AstroTrac, Digital Setting Circle), where this was not measured. Measured beforehand with `test_tools/pointing_correction_measure.py` (shifted GoTo 0.0 to 0.2' beside the target, Sync 1.6 to 3.4', at most 7.4'); test: `test_tools/bridge_landing_correction_test.py` (the model keeps its point count; with 3.3.2 it grows by one point per target)
+
+### Known
+
+- In the simulator profile a target now usually takes two short correction slews instead of one: the simulated sky gives every slew, also a short one, a new landing error
+- The holding correction (after a Push-To) and Auto-correct still correct with a Sync; not measured yet ([#747](https://github.com/apos/PiFinder_Stellarmate/issues/747))
+
 ## [3.3.2] - 2026-11-30
 **Not stable yet** - read [Status of 3.3.2](https://github.com/apos/PiFinder_Stellarmate/blob/v3.3.2/README.md#status-of-332-not-stable-yet) first.
 

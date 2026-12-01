@@ -4,16 +4,18 @@
 
 ![PiFinder am Teleskop unter Sternenhimmel](docs/images/readme/PiFinder.jpg)
 
-> ### 🚀 **Release-Hinweis — v3.3.2**
+> ### 🚀 **Release-Hinweis — v3.3.3**
 >
-> Zwei Änderungen im Control Center. **Noch nicht stabil** und nicht unter echtem Himmel getestet - bitte zuerst
-> [Stand von 3.3.2](#stand-von-332-noch-nicht-stabil) lesen.
+> Eine Korrektur in der Mount Bridge. **Noch nicht stabil** und nicht unter echtem Himmel getestet - bitte zuerst
+> [Stand von 3.3.3](#stand-von-333-noch-nicht-stabil) lesen.
 >
-> * **Sperre während eines Laufs:** Solange Install, Update oder Reinstall läuft, ist die Seite gesperrt, damit kein Klick
->   den Lauf stört. "Unlock controls" hebt die Sperre für diesen Lauf auf.
-> * **Weniger Last:** Eine erfolgreiche Passwortprüfung wird 60 Sekunden gemerkt, statt bei jeder Anfrage wiederholt zu
->   werden. Ein in dieser Zeit geändertes Passwort kann noch bis zu 60 Sekunden angenommen werden.
+> * **GoTo bleibt beim Simulator auf dem Ziel:** Beim Telescope Simulator, dessen Treiber ein eigenes Alignment-Modell führt,
+>   korrigiert die Bridge einen Landefehler mit einem zweiten, verschobenen GoTo statt mit einem Sync.
+>   Das Modell füllt sich nicht mehr mit widersprüchlichen Punkten, durch die spätere GoTos bis zu einem halben Grad neben dem
+>   Ziel landeten ([#744](https://github.com/apos/PiFinder_Stellarmate/issues/744)). Andere Montierungen, auch OnStep, sind
+>   unverändert.
 >
+> Neu in 3.3.2: das Control Center ist während Install/Update gesperrt, weniger Passwortprüfungen.
 > Neu in 3.3.1: ein Zahlenfeld neben den Quick Keys, das Control Center lässt sich aus- und einschalten.
 > Neu in 3.3.0: RA und DEC bleiben nach einer verspäteten PiFinder-Antwort getrennt, der GoTo-Landefehler des simulierten
 > Himmels lässt sich im laufenden Betrieb ändern. Neu in 3.2: unsichere Plate-Solves werden nicht benutzt, Ekos verbindet sich
@@ -66,7 +68,7 @@ lebt in [Readme_design_decisions_de.md](Readme_design_decisions_de.md).)
 >
 > * Gepinnt auf **PiFinder 2.6.4** auf **StellarMate OS 2.4.0** (Arch Linux) über `version.txt` /
 >   `pifinder_stellarmate_setup.sh` — ein fester Release-Tag, nicht der bewegliche HEAD des upstream
->   `release`-Branches. PFSM 3.2.1 auf einem Pi 5 getestet, 3.3.2 auf der x86-UTM; Pi 4 steht aus —
+>   `release`-Branches. PFSM 3.2.1 auf einem Pi 5 getestet, 3.3.3 auf der x86-UTM; Pi 4 steht aus —
 >   [Versionskompatibilität](#versionskompatibilität) hat die Details.
 > * **Pi 5 Tastatur ⚠️** — ein Geekworm-X1203-UPS-Shield belegt GPIO 16 gemeinsam mit Tastatur-
 >   Spalte 0 (Tasten 7/4/1/LEFT), die Spalte fällt aus. Hardware-Konflikt zwischen den zwei
@@ -82,9 +84,9 @@ lebt in [Readme_design_decisions_de.md](Readme_design_decisions_de.md).)
 
 ---
 
-## Stand von 3.3.2: noch nicht stabil
+## Stand von 3.3.3: noch nicht stabil
 
-3.3.2 ist ein Release für alle, die beim Testen helfen möchten. Es wurde **noch nicht unter echtem Himmel getestet**.
+3.3.3 ist ein Release für alle, die beim Testen helfen möchten. Es wurde **noch nicht unter echtem Himmel getestet**.
 
 | Bereich | Stand |
 |---|---|
@@ -110,7 +112,7 @@ Alles weitere Offene: [Issues](https://github.com/apos/PiFinder_Stellarmate/issu
 
 ## Inhaltsverzeichnis
 
-1. [Stand von 3.3.2](#stand-von-332-noch-nicht-stabil)
+1. [Stand von 3.3.3](#stand-von-333-noch-nicht-stabil)
 2. [Schnellstart](#schnellstart)
 3. [Hauptfunktionen & Änderungen](#hauptfunktionen--änderungen)
 4. [Anwendungsfälle und HowTo-Videos](#anwendungsfälle-und-howto-videos)
@@ -456,7 +458,10 @@ Für die vollständige Einrichtungs-Anleitung (StellarMate-Web-Manager-Profil, I
 Mit der Mount Bridge in der Kopplung "GoTo" ist das Ziel überall dasselbe: **Das Teleskop steht am Ende auf dem Objekt.** Nach
 der Fahrt wartet die Bridge auf einen Plate-Solve von PiFinder. Sieht PiFinder das Teleskop weiter als die Schwelle (Standard
 5 Bogenminuten, im Control Center einstellbar) daneben, gleicht sie das Mount ab (Sync) und schickt das GoTo erneut (höchstens
-3-mal). PiFinders Titelzeile zeigt `MOUNT MOVING`, dann `ON TARGET`.
+3-mal). Beim Telescope Simulator, dessen INDI-Treiber ein eigenes Alignment-Modell führt, schickt sie
+stattdessen ein um den gemessenen Versatz verschobenes GoTo und synct nicht, damit sich dieses Modell nicht mit widersprüchlichen
+Punkten füllt (3.3.3, [#744](https://github.com/apos/PiFinder_Stellarmate/issues/744)). PiFinders Titelzeile zeigt
+`MOUNT MOVING`, dann `ON TARGET`.
 
 | Du startest mit | Bringt die Bridge das Teleskop aufs Objekt? |
 |---|---|
