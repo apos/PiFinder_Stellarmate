@@ -112,6 +112,18 @@ def _alive(pid):
         return False
 
 
+def _wait_until_alive(pid, timeout=1.0, pause=0.005):
+    """Wait until a just started follower is seen by _alive(). Popen returns as soon as exec() has closed the error pipe, but the
+    kernel fills /proc/<pid>/cmdline a little later (measured on stellarmate-vm 2026-12-01: up to 0.9 ms), and in that window
+    _alive() says False. Returns whether it was seen in time; a follower that dies at once is simply reported as not running."""
+    deadline = time.monotonic() + timeout
+    while not _alive(pid):
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(pause)
+    return True
+
+
 def read_state():
     try:
         return json.loads(STATE_PATH.read_text())
@@ -279,6 +291,7 @@ def _start(landing, device, indi, popen):
         except Exception as exc:  # the device may simply not be in this profile
             warnings.append("The old PiFinder Simulator device was left alone: %s" % exc)
     write_state(state)
+    _wait_until_alive(proc.pid)   # else status() may read an empty /proc/<pid>/cmdline and say "not running"
     return dict(status(), ok=True, warnings=warnings)
 
 

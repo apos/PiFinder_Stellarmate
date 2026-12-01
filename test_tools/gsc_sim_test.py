@@ -141,6 +141,22 @@ class StartStop(Base):
         self.assertTrue(second["warnings"])
         self.assertTrue(first["running"])
 
+    def test_start_waits_until_the_new_follower_is_seen(self):
+        # Right after Popen the kernel may not have filled /proc/<pid>/cmdline yet, so _alive() says False for a moment
+        # (seen in the v3.3.3 regression run on stellarmate-vm). start() must wait for it instead of reporting "not running".
+        real_alive, calls = g._alive, []
+
+        def not_seen_yet(pid):   # the first calls see no follower, as in the kernel window
+            calls.append(pid)
+            return False if len(calls) <= 4 else real_alive(pid)
+
+        g._alive = not_seen_yet
+        try:
+            started = g.start("off", popen=lambda cmd, **kw: subprocess.Popen([sys.executable, str(g.FOLLOW_SCRIPT)], **kw))
+        finally:
+            g._alive = real_alive
+        self.assertTrue(started["running"], started)
+
     def test_a_missing_old_device_is_only_a_warning(self):
         started = g.start("off", indi=FakeIndi(fail=True), popen=lambda cmd, **kw: subprocess.Popen(
             [sys.executable, str(g.FOLLOW_SCRIPT)], **kw))
