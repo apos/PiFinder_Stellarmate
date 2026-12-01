@@ -3035,7 +3035,7 @@ void PiFinderMountBridge::publishSkyPanelExtras(bool havePiFinderPosition, doubl
     publishTargetHorizon(HeldTargetHorizonStatusNP, HeldTargetHorizonStatusN, haveHeld, heldRA, heldDec);
 }
 
-bool PiFinderMountBridge::sendMountCoordsSafe(double ra, double dec, const char *coordSetName)
+bool PiFinderMountBridge::sendMountCoordsSafe(double ra, double dec, const char *coordSetName, bool replaceNearbyPoints)
 {
     // Every command to the mount passes here. A coordinate that cannot exist (seen live on the OnStep: Dec 113.5, RA 31.5 h) is a bug
     // somewhere upstream: it is refused loudly, never "corrected", never sent.
@@ -3054,10 +3054,43 @@ bool PiFinderMountBridge::sendMountCoordsSafe(double ra, double dec, const char 
                    ra, dec, coordSetName, altitude, HORIZON_SAFETY_MARGIN_DEG);
         return false;
     }
+    if (replaceNearbyPoints && strcmp(coordSetName, "SYNC") == 0)
+        replaceNearbyModelPoints(ra, dec);
     const bool sent = m_client->sendMountCoords(ra, dec, coordSetName);
     if (sent && strcmp(coordSetName, "SYNC") != 0)
         m_ownGotoEpoch = nowEpochSeconds();
     return sent;
+}
+
+void PiFinderMountBridge::replaceNearbyModelPoints(double ra, double dec)
+{
+    // Concept docs/concepts/mount_bridge_sync_and_pointing_models.md (#747), owner decision 2026-12-01: a Sync replaces an
+    // alignment in its surroundings instead of adding one more. The Telescope Simulator (INDI 2.2.5) itself replaces a point
+    // only when RA differs by less than 0.024 h and Dec by less than 0.18 deg (or the mount direction by about 3.4'); every
+    // Sync further away was appended, and after a dozen corrections GoTos landed 2 to 10' beside the target (#744; with
+    // Syncs within 2 deg of one target up to 28', test_tools/bridge_sync_replaces_points_test.py). The deletes and the Sync
+    // go out on one connection, so the driver handles them in that order and rebuilds its model on the Sync.
+    if (!m_client->hasAlignmentPointSet() || m_client->getMountAlignmentPoints() <= 0)
+        return;
+    std::vector<std::pair<double, double>> points;
+    if (!m_client->readAlignmentPoints(points, MODEL_POINT_READ_TIMEOUT_SEC))
+    {
+        LOG_WARN("Pointing model: could not read the mount driver's alignment points - this Sync adds a point as before.");
+        return;
+    }
+    std::vector<int> nearby;
+    for (size_t i = 0; i < points.size(); ++i)
+        if (angularSeparationArcmin(points[i].first, points[i].second, ra, dec) <= MODEL_REPLACE_RADIUS_DEG * 60.0)
+            nearby.push_back(static_cast<int>(i));
+    if (nearby.empty())
+        return;
+    if (!m_client->deleteAlignmentPoints(nearby))
+    {
+        LOG_WARN("Pointing model: could not delete the nearby alignment points - this Sync adds a point as before.");
+        return;
+    }
+    LOGF_INFO("Pointing model: replaced %zu of %zu alignment point(s) within %.0f deg of RA %.4fh, DEC %.4f deg by this Sync.",
+              nearby.size(), points.size(), MODEL_REPLACE_RADIUS_DEG, ra, dec);
 }
 
 bool PiFinderMountBridge::ownGotoRunning() const
@@ -4572,7 +4605,7 @@ void PiFinderMountBridge::handleMultiPointAlignment()
                 m_alignReadingAtSync = reading;
             }
             m_alignModelPointsBefore = m_client->getMountAlignmentPoints();
-            if (sendMountCoordsSafe(piRA, piDec, "SYNC"))
+            if (sendMountCoordsSafe(piRA, piDec, "SYNC", false))
             {
                 m_alignSyncRA = piRA;
                 m_alignSyncDec = piDec;

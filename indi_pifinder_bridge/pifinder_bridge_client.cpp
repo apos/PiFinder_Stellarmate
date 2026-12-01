@@ -55,6 +55,8 @@ void PiFinderBridgeClient::forgetProperties()
     m_mountAddressTP = nullptr;
     m_mountDriverInfoTP = nullptr;
     m_mountAlignPoints = -1;
+    m_mountPointActionSP = m_mountPointCommitSP = nullptr;
+    m_mountPointPointerNP = m_mountPointEntryNP = nullptr;
     m_mountConnectionModeSP = nullptr;
     m_mountAlignStarsSP = m_mountAlignSP = m_mountAlignWriteSP = nullptr;
     {
@@ -219,6 +221,14 @@ void PiFinderBridgeClient::newProperty(INDI::Property property)
         noteOnStepAlignStatus(property);
     else if (fromMount && property.isNameMatch("ALIGNMENT_POINTSET_SIZE"))
         noteAlignmentPoints(property);
+    else if (fromMount && property.isNameMatch("ALIGNMENT_POINTSET_ACTION"))
+        m_mountPointActionSP = property.getSwitch();
+    else if (fromMount && property.isNameMatch("ALIGNMENT_POINTSET_COMMIT"))
+        m_mountPointCommitSP = property.getSwitch();
+    else if (fromMount && property.isNameMatch("ALIGNMENT_POINTSET_CURRENT_ENTRY"))
+        m_mountPointPointerNP = property.getNumber();
+    else if (fromMount && property.isNameMatch("ALIGNMENT_POINT_MANDATORY_NUMBERS"))
+        m_mountPointEntryNP = property.getNumber();
     else if (fromMount && (property.isNameMatch("OnStep Status") || property.isNameMatch("TELESCOPE_HOME")))
         noteMountRest(property);
     else if (fromMount && property.isNameMatch("DRIVER_INFO"))
@@ -441,6 +451,84 @@ int PiFinderBridgeClient::getMountAlignmentPoints() const
     return m_mountAlignPoints;
 }
 
+bool PiFinderBridgeClient::hasAlignmentPointSet() const
+{
+    return m_mountPointActionSP != nullptr && m_mountPointCommitSP != nullptr && m_mountPointPointerNP != nullptr &&
+           m_mountPointEntryNP != nullptr && m_mountAlignPoints >= 0;
+}
+
+void PiFinderBridgeClient::notePointEntry(INDI::Property property)
+{
+    auto number = property.getNumber();
+    if (number == nullptr)
+        return;
+    auto ra = number->findWidgetByName("ALIGNMENT_POINT_ENTRY_RA");
+    auto dec = number->findWidgetByName("ALIGNMENT_POINT_ENTRY_DEC");
+    if (ra == nullptr || dec == nullptr)
+        return;
+    {
+        std::lock_guard<std::mutex> lock(m_pointEntryMutex);
+        m_pointEntryRA = ra->getValue();
+        m_pointEntryDec = dec->getValue();
+        ++m_pointEntrySeq;
+    }
+    m_pointEntryCv.notify_all();
+}
+
+bool PiFinderBridgeClient::sendPointSetAction(int index, const char *action)
+{
+    // Pointer, action and commit go out on this one connection, so the driver handles them in this order
+    // (INDI MapPropertiesToInMemoryDatabase: the commit acts on the entry the pointer names).
+    auto actionSwitch = m_mountPointActionSP->findWidgetByName(action);
+    auto commitSwitch = m_mountPointCommitSP->count() > 0 ? m_mountPointCommitSP->at(0) : nullptr;
+    if (actionSwitch == nullptr || commitSwitch == nullptr || m_mountPointPointerNP->count() < 1)
+        return false;
+    m_mountPointPointerNP->at(0)->setValue(index);
+    sendNewNumber(m_mountPointPointerNP);
+    m_mountPointActionSP->reset();
+    actionSwitch->setState(ISS_ON);
+    sendNewSwitch(m_mountPointActionSP);
+    m_mountPointCommitSP->reset();
+    commitSwitch->setState(ISS_ON);
+    sendNewSwitch(m_mountPointCommitSP);
+    return true;
+}
+
+bool PiFinderBridgeClient::readAlignmentPoints(std::vector<std::pair<double, double>> &points, double timeoutSec)
+{
+    points.clear();
+    if (!hasAlignmentPointSet())
+        return false;
+    const int size = m_mountAlignPoints;
+    for (int i = 0; i < size; ++i)
+    {
+        unsigned long seqBefore;
+        {
+            std::lock_guard<std::mutex> lock(m_pointEntryMutex);
+            seqBefore = m_pointEntrySeq;
+        }
+        if (!sendPointSetAction(i, "READ"))
+            return false;
+        std::unique_lock<std::mutex> lock(m_pointEntryMutex);
+        if (!m_pointEntryCv.wait_for(lock, std::chrono::duration<double>(timeoutSec),
+                                     [&] { return m_pointEntrySeq != seqBefore; }))
+            return false;
+        points.emplace_back(m_pointEntryRA, m_pointEntryDec);
+    }
+    return true;
+}
+
+bool PiFinderBridgeClient::deleteAlignmentPoints(std::vector<int> indices)
+{
+    if (!hasAlignmentPointSet())
+        return false;
+    std::sort(indices.begin(), indices.end(), std::greater<int>());
+    for (int index : indices)
+        if (!sendPointSetAction(index, "DELETE"))
+            return false;
+    return true;
+}
+
 bool PiFinderBridgeClient::hasOnStepAlignment() const
 {
     return m_mountAlignStarsSP != nullptr && m_mountAlignSP != nullptr && m_mountAlignWriteSP != nullptr;
@@ -592,6 +680,10 @@ void PiFinderBridgeClient::updateProperty(INDI::Property property)
     else if (fromMount && property.isNameMatch("ALIGNMENT_POINTSET_SIZE"))
     {
         noteAlignmentPoints(property);
+    }
+    else if (fromMount && property.isNameMatch("ALIGNMENT_POINT_MANDATORY_NUMBERS"))
+    {
+        notePointEntry(property);
     }
     else if (fromMount && property.isNameMatch("Align Process"))
     {

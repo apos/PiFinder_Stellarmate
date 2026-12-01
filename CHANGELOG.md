@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Changed
+- Mount Bridge: a Sync now replaces the mount's alignment points within 5 deg of it instead of adding one more, on drivers
+  that store every Sync as a model point (INDI alignment subsystem, e.g. the Telescope Simulator). Landing corrections no
+  longer pile up points that pull later GoTos off target. The Multi-Point Alignment still adds its spread points. OnStep
+  is unchanged. (#747, #744)
+
 ## [3.3.2] - 2026-11-30
 **Not stable yet** - read [Status of 3.3.2](https://github.com/apos/PiFinder_Stellarmate/blob/v3.3.2/README.md#status-of-332-not-stable-yet) first.
 

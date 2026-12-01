@@ -504,7 +504,15 @@ class PiFinderMountBridge : public INDI::DefaultDevice
         // own (not just via sendMountCoordsSafe()) in case a future caller
         // needs to check without necessarily sending anything.
         bool isAboveHorizon(double ra, double dec, double &outAltitude, double *outAzimuth = nullptr);
-        bool sendMountCoordsSafe(double ra, double dec, const char *coordSetName);
+        // A "SYNC" first removes the mount driver's alignment points near (ra, dec), so it replaces what the model knows
+        // at this place instead of adding one more point (#744, #747; see replaceNearbyModelPoints()). Only the
+        // Multi-Point Alignment passes false: it adds spread points on purpose and counts them.
+        bool sendMountCoordsSafe(double ra, double dec, const char *coordSetName, bool replaceNearbyPoints = true);
+        // INDI alignment subsystem only (Telescope Simulator and other drivers that store every Sync as a point); a no-op
+        // for firmware models such as OnStep, where a Sync outside an alignment run does not add a point anyway.
+        void replaceNearbyModelPoints(double ra, double dec);
+        static constexpr double MODEL_REPLACE_RADIUS_DEG = 5.0;     // "the same place" - an estimate, concept §5 question 7
+        static constexpr double MODEL_POINT_READ_TIMEOUT_SEC = 1.0; // per point; a local driver answers in milliseconds
 
         // Auto-correct only fires off a position PiFinder itself reports as
         // a real, recent camera solve (via /api/status - see #79/#107 in

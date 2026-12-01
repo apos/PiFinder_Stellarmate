@@ -20,6 +20,7 @@
 #include <mutex>
 #include <string>
 #include <atomic>
+#include <condition_variable>
 
 class PiFinderBridgeClient : public INDI::BaseClient
 {
@@ -102,6 +103,15 @@ class PiFinderBridgeClient : public INDI::BaseClient
 
         // The number of points in the mount's alignment model (INDI alignment subsystem); -1: the driver publishes none.
         int getMountAlignmentPoints() const;
+        // The driver publishes the INDI alignment subsystem's point set (ALIGNMENT_POINTSET_ACTION/_CURRENT_ENTRY/_COMMIT and
+        // ALIGNMENT_POINT_MANDATORY_NUMBERS), e.g. the Telescope Simulator. Firmware models (OnStep) do not.
+        bool hasAlignmentPointSet() const;
+        // Reads every point (sky RA in hours, Dec in degrees, as the driver stored them) one by one through READ. False when the
+        // set is not there or an answer does not come within timeoutSec per point; `points` is then incomplete and must not be
+        // used. Blocks the calling thread; the answers arrive on the client thread.
+        bool readAlignmentPoints(std::vector<std::pair<double, double>> &points, double timeoutSec);
+        // Deletes these entries (indices into the set as read just before), highest index first so the others stay valid.
+        bool deleteAlignmentPoints(std::vector<int> indices);
 
         // The mount's network address, when it is an OnStep connected over TCP (the driver's own connection settings).
         bool getOnStepAddress(std::string &host, int &driverPort) const;
@@ -310,6 +320,17 @@ class PiFinderBridgeClient : public INDI::BaseClient
 
         std::atomic<int> m_mountAlignPoints { -1 };
         void noteAlignmentPoints(INDI::Property property);
+        // INDI alignment subsystem point set of the mount driver (see hasAlignmentPointSet()).
+        INDI::PropertyViewSwitch *m_mountPointActionSP = nullptr;
+        INDI::PropertyViewSwitch *m_mountPointCommitSP = nullptr;
+        INDI::PropertyViewNumber *m_mountPointPointerNP = nullptr;
+        INDI::PropertyViewNumber *m_mountPointEntryNP = nullptr;
+        bool sendPointSetAction(int index, const char *action);
+        void notePointEntry(INDI::Property property);
+        std::mutex m_pointEntryMutex;
+        std::condition_variable m_pointEntryCv;
+        unsigned long m_pointEntrySeq = 0; // guarded by m_pointEntryMutex: one per ALIGNMENT_POINT_MANDATORY_NUMBERS update
+        double m_pointEntryRA = 0.0, m_pointEntryDec = 0.0;
         INDI::PropertyViewText *m_mountDriverInfoTP = nullptr;
         INDI::PropertyViewSwitch *m_mountConnectionModeSP = nullptr;
         // Guarded by m_mountEventMutex: every GoTo seen through INDI lately, and the newest one read from the controller.
