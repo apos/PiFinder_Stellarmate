@@ -88,6 +88,24 @@ def goto_usable(candidates, step):
     return ok, ra, dec
 
 
+SIMULATOR_DRIVERS = ("indi_simulator_telescope", "indi_pifinder_simulator")   # INDI drivers that move no real mount
+
+
+def real_mounts(drivers, pifinder_name):
+    """Devices that look like a mount and are not a simulator: the test moves the mount, so it refuses when one is there.
+    The old "PiFinder Simulator" device is a simulator (driver indi_pifinder_simulator) that something connects again after the sky simulation
+    disconnected it (seen in the regression run of 2026-12-02): it must not make the test refuse. The driver's name tells, not the device's."""
+    found = []
+    for device, props in drivers.items():
+        if not ("TELESCOPE_PARK" in props or ("ON_COORD_SET" in props and device != pifinder_name)):
+            continue
+        executable = (props.get("DRIVER_INFO", {}).get("elements", {}) or {}).get("DRIVER_EXEC", "")
+        if executable in SIMULATOR_DRIVERS:
+            continue
+        found.append(device)
+    return found
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--move", action="store_true")
@@ -95,9 +113,9 @@ def main(argv=None):
     if not args.move:
         ap.error("this moves the mount: --move")
     drivers = t.indi_client.get_properties(timeout=15)
-    mounts = [d for d, p in drivers.items() if "TELESCOPE_PARK" in p or "ON_COORD_SET" in p and d != t.PIFINDER]
-    if any(d != t.MOUNT for d in mounts):
-        sys.exit("refused: not only the Telescope Simulator (%s)" % ", ".join(mounts))
+    mounts = real_mounts(drivers, t.PIFINDER)
+    if mounts:
+        sys.exit("refused: not only simulators (%s)" % ", ".join(mounts))
     threshold = t.numbers(t.BRIDGE, "DRIFT_THRESHOLD")
     threshold = next(iter(threshold.values()))
     config = t.read(t.BRIDGE, "ALIGN_CONFIG")["elements"]
