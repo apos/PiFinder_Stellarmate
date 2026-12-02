@@ -70,6 +70,106 @@ class Base(unittest.TestCase):
             setattr(g, k, v)
 
 
+class MountStandIn:
+    """INDI as far as the wait needs it: the mount's position."""
+    def __init__(self, ra=3.0, dec=60.0):
+        self.position = (ra, dec)
+
+    def get_properties(self, device=None, timeout=5, stop_after=None):
+        return {device: {"EQUATORIAL_EOD_COORD": {"elements": {"RA": str(self.position[0]), "DEC": str(self.position[1])}}}}
+
+
+class WaitUntilPiFinderFollows(Base):
+    """The simulation start returns when PiFinder solves where the mount is (see _wait_until_pifinder_follows)."""
+
+    def setUp(self):
+        super().setUp()
+        self.clock = {"t": 1000.0}
+        self.sleeps = []
+
+    def now(self):
+        return self.clock["t"]
+
+    def sleep(self, seconds):
+        self.sleeps.append(seconds)
+        self.clock["t"] += seconds
+
+    def status_with(self, ra_h, dec, age=1.0):
+        return {"debug_solve": True, "solution": {"solve_source": "CAM", "RA": ra_h * 15.0, "Dec": dec,
+                                                   "last_solve_success": self.clock["t"] - age}}
+
+    def wait(self, **kw):
+        return g._wait_until_pifinder_follows("Telescope Simulator", kw.pop("indi", MountStandIn()), sleep=self.sleep, now=self.now, **kw)
+
+    def test_it_returns_at_once_when_the_solve_is_where_the_mount_is(self):
+        g.pifinder_status = lambda: self.status_with(3.0, 60.0)
+        self.assertIsNone(self.wait())
+        self.assertEqual(self.sleeps, [])
+
+    def test_it_waits_while_pifinder_still_solves_the_test_picture(self):
+        picture = (18.9632, 33.62)   # the fixed place of the unchanged test picture
+        answers = iter([picture, picture, picture, (3.0, 60.0)])
+        g.pifinder_status = lambda: self.status_with(*next(answers))
+        self.assertIsNone(self.wait())
+        self.assertEqual(len(self.sleeps), 3, "three looks at the picture's place, then the mount's")
+
+    def test_an_old_solve_is_no_proof_even_where_it_matches(self):
+        stale = {"t": True}
+
+        def status():
+            s = self.status_with(3.0, 60.0, age=60.0 if stale["t"] else 1.0)
+            if len(self.sleeps) >= 2:
+                stale["t"] = False
+            return s
+        g.pifinder_status = status
+        self.assertIsNone(self.wait())
+        self.assertEqual(len(self.sleeps), 3, "three looks at the old solve, then a fresh one")
+
+    def test_it_gives_up_with_a_warning_and_never_raises(self):
+        g.pifinder_status = lambda: self.status_with(18.9632, 33.62)
+        warning = self.wait(timeout=5.0)
+        self.assertIn("does not follow the mount", warning)
+        self.assertIn("alignment model", warning)
+        self.assertEqual(len(self.sleeps), 5)
+
+    def test_without_a_way_to_compare_it_does_not_wait(self):
+        g.pifinder_status = lambda: self.status_with(18.9632, 33.62)
+        self.assertIsNone(g._wait_until_pifinder_follows("Telescope Simulator", FakeIndi(), sleep=self.sleep, now=self.now))
+        self.assertEqual(self.sleeps, [])
+
+    def test_a_mount_that_does_not_answer_is_not_waited_for(self):
+        class Silent:
+            def get_properties(self, **kw):
+                raise OSError("no indiserver")
+        g.pifinder_status = lambda: self.status_with(18.9632, 33.62)
+        self.assertIsNone(self.wait(indi=Silent()))
+
+
+class StartWaitsForPiFinder(Base):
+    """start() returns only after PiFinder follows the mount, and says so when it does not."""
+
+    def run_start(self, answer):
+        real, asked = g._wait_until_pifinder_follows, []
+        g._wait_until_pifinder_follows = lambda device, indi: asked.append(device) or answer
+        try:
+            started = g.start("off", "Telescope Simulator", indi=FakeIndi(),
+                              popen=lambda cmd, **kw: subprocess.Popen([sys.executable, str(g.FOLLOW_SCRIPT)], **kw))
+        finally:
+            g._wait_until_pifinder_follows = real
+        return started, asked
+
+    def test_start_asks_for_the_mount_it_follows(self):
+        started, asked = self.run_start(None)
+        self.assertEqual(asked, ["Telescope Simulator"])
+        self.assertTrue(started["running"], started)
+        self.assertEqual(started["warnings"], [])
+
+    def test_start_reports_a_pifinder_that_does_not_follow(self):
+        started, _ = self.run_start("PiFinder does not follow the mount yet (x)")
+        self.assertTrue(started["ok"])
+        self.assertIn("PiFinder does not follow the mount yet (x)", started["warnings"])
+
+
 class BuildCommand(Base):
     def test_typical_landing_error(self):
         cmd = g.build_command("typical", "Telescope Simulator", "/x/orig.png")
