@@ -302,7 +302,64 @@ def _start(landing, device, indi, popen):
             warnings.append("The old PiFinder Simulator device was left alone: %s" % exc)
     write_state(state)
     _wait_until_alive(proc.pid)   # else status() may read an empty /proc/<pid>/cmdline and say "not running"
+    warning = _wait_until_pifinder_follows(device, indi)
+    if warning:
+        warnings.append(warning)
     return dict(status(), ok=True, warnings=warnings)
+
+
+FOLLOW_WAIT_SEC = 30.0       # how long start() waits for PiFinder to solve where the mount is
+FOLLOW_MATCH_DEG = 1.5       # PiFinder's J2000 solve against the mount's JNow position: under a degree apart even without the sky simulation
+FOLLOW_FRESH_SEC = 20.0      # a solve older than this says nothing about where PiFinder looks now
+
+
+def _angular_separation_deg(ra1_h, dec1, ra2_h, dec2):
+    import math
+    a1, d1, a2, d2 = math.radians(ra1_h * 15.0), math.radians(dec1), math.radians(ra2_h * 15.0), math.radians(dec2)
+    c = math.sin(d1) * math.sin(d2) + math.cos(d1) * math.cos(d2) * math.cos(a1 - a2)
+    return math.degrees(math.acos(max(-1.0, min(1.0, c))))
+
+
+def _mount_position(device, indi):
+    """The mount's (RA hours, Dec degrees) over INDI, or None when `indi` cannot tell (a stand-in) or the mount does not answer."""
+    get = getattr(indi, "get_properties", None)
+    if get is None:
+        return None
+    try:
+        elements = get(device=device, timeout=5, stop_after={"EQUATORIAL_EOD_COORD"}).get(device, {})["EQUATORIAL_EOD_COORD"]["elements"]
+        return float(elements["RA"]), float(elements["DEC"])
+    except Exception:
+        return None
+
+
+def _wait_until_pifinder_follows(device, indi, timeout=None, sleep=time.sleep, now=time.time):
+    """Wait until PiFinder solves where the simulated mount is. Returns a warning text, or None when it does (or when this cannot be judged).
+
+    Right after the simulation starts PiFinder still solves the unchanged test picture: a fixed place of the sky, not where the mount
+    points. The Mount Bridge in the GoTo coupling Syncs the mount to PiFinder's position as soon as it is on; with the picture's place
+    that is a wrong first point in the mount's alignment model, and every later Sync (also the one after a stop) then moves the mount's
+    report by more than the offset it was given (2026-12-02: `stop` of the regression run, 3 of 3 evening runs). With a solve that matches
+    the mount the first point is the true one."""
+    deadline = now() + (FOLLOW_WAIT_SEC if timeout is None else timeout)
+    seen = "PiFinder does not answer"
+    while True:
+        status = pifinder_status() or {}
+        solution = status.get("solution") or {}
+        mount = _mount_position(device, indi)
+        if mount is None or solution.get("RA") is None or solution.get("Dec") is None:
+            if mount is None:
+                return None          # no way to compare (a stand-in for INDI, or a mount that does not answer): nothing to wait for
+            seen = "PiFinder has no solve yet"
+        else:
+            age = now() - float(solution.get("last_solve_success") or 0)
+            apart = _angular_separation_deg(solution["RA"] / 15.0, solution["Dec"], *mount)
+            if age <= FOLLOW_FRESH_SEC and apart <= FOLLOW_MATCH_DEG:
+                return None
+            seen = "PiFinder's last solve is %.0f s old and %.1f deg from the mount" % (age, apart)
+        if now() >= deadline:
+            return ("PiFinder does not follow the mount yet (%s): the Mount Bridge's first Sync after this would put a wrong point into "
+                    "the mount's alignment model." % seen)
+        sleep(1.0)
 
 
 def _stop_follower(pid, wait=8.0):
