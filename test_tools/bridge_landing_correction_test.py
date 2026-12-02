@@ -11,7 +11,9 @@ test_tools/pifinder_sky_follow.py landing_error()). Nothing real is touched.
 
 Four GoTos to targets spread over the sky. Expected with the Bridge of #747 §6: every GoTo ends on its target, the corrections are
 shifted GoTos, and the model has as many points at the end as at the start. The Bridge before it synced at every target and the
-model grew by one point per target (the cause of #744): checks 2 and 3 fail there.
+model grew by one point per target (the cause of #744): checks 2 and 3 fail there. Check 5: the Target the Bridge shows
+(TARGET_STATUS) stays the one that was sent - the shifted GoTo it sends to the mount is not a Target (it showed the shifted point
+before, up to the landing error beside the target).
 
 Then the same with the simulator copied under another executable name, standing in for a real mount driver that publishes the
 same point set (SkyWatcher Alt-Az, AstroTrac, Digital Setting Circle): the Bridge must keep the Sync there (check 4), because the
@@ -46,6 +48,7 @@ TYPICAL = (8.0, -5.0)                  # gsc_sim "typical": arcmin east, north f
 PLACES = ((-1.0, 55.0), (1.2, 40.0), (0.3, 70.0), (-0.6, 30.0))   # hours from the meridian, Dec
 SEEN = {"ra": 0.0, "dec": 50.0}        # what the camera sees, JNow hours / degrees
 SHIFT, SYNCED = "sent a shifted Goto, no Sync", "synced and re-issued Goto"
+SAME_TARGET = 0.1                      # arcmin: the shown Target is the sent one (the last shifted GoTo of a target lies only 0.6' beside it)
 
 
 def sep_arcmin(a, b):
@@ -194,10 +197,12 @@ def session(binary, mount_exec, places, expect_shift, results):
             time.sleep(8)
             threshold = float((read(BRIDGE, "DRIFT_THRESHOLD") or {}).get("elements", {}).get("THRESHOLD_ARCMIN", "5"))
             before, start = points(), len(messages)
-            misses = []
-            for hours, dec in places:
+            misses, shown = [], []
+            for index, (hours, dec) in enumerate(places):
                 target = ((lst_hours(LON) + hours) % 24, dec)
-                goto(PIFINDER, *target)
+                # Every second target goes to the mount, as KStars sends it: the mount's own target is then the newest one the
+                # Bridge knows, and a shifted GoTo of its own would replace it (the others go to the PiFinder device).
+                goto(MOUNT if expect_shift and index % 2 else PIFINDER, *target)
                 time.sleep(5)
 
                 def settled():
@@ -207,6 +212,11 @@ def session(binary, mount_exec, places, expect_shift, results):
                 until(settled, 150)
                 time.sleep(4)
                 misses.append(sep_arcmin((SEEN["ra"], SEEN["dec"]), target))
+                status = (read(BRIDGE, "TARGET_STATUS") or {}).get("elements", {})
+                try:
+                    shown.append(sep_arcmin((float(status["RA"]), float(status["DEC"])), target))
+                except (KeyError, ValueError):
+                    shown.append(math.inf)   # no Target shown: never a pass
                 print("      target RA %.3fh Dec %.0f: camera %.1f' beside it, model points %d" % (target[0], dec, misses[-1], points()),
                       flush=True)
             after = points()
@@ -216,6 +226,8 @@ def session(binary, mount_exec, places, expect_shift, results):
                 check("2 the corrections were shifted GoTos, no Sync", count(SHIFT, start) >= 1 and count(SYNCED, start) == 0,
                       "(shifted %d, synced %d)" % (count(SHIFT, start), count(SYNCED, start)))
                 check("3 the model has as many points as before", before >= 0 and after == before, "(%d -> %d)" % (before, after))
+                check("5 the Target stays the one that was sent, not the shifted point", all(s <= SAME_TARGET for s in shown),
+                      "(TARGET_STATUS %s beside it, %d shifted GoTos)" % (", ".join("%.1f'" % s for s in shown), count(SHIFT, start)))
             else:
                 check("4 another driver with an alignment model (the simulator under another name) keeps the Sync",
                       count(SYNCED, start) >= 1 and count(SHIFT, start) == 0 and all(m <= threshold for m in misses),

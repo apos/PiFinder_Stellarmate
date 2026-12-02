@@ -357,6 +357,22 @@ def angular_sep_deg(ra1, dec1, ra2, dec2):
     return math.degrees(math.acos(max(-1.0, min(1.0, c))))
 
 
+def copy_atomically(src, dst):
+    """Put a copy of `src` at `dst` the way write_atomically() does: PiFinder's camera reads `dst` at every capture, and a plain
+    shutil.copyfile() truncates it first - a read in that moment sees a half picture, raises OSError and ends the camera process
+    for good (found 2026-12-02: no solves for 50 minutes after a restart of the sky simulation)."""
+    directory = os.path.dirname(os.path.abspath(dst))
+    fd, tmp = tempfile.mkstemp(suffix=".png", dir=directory)
+    os.close(fd)
+    try:
+        shutil.copyfile(src, tmp)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, dst)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
 def write_atomically(frame, path):
     """PiFinder may read the file at any moment: never leave a half-written picture behind."""
     from PIL import Image
@@ -533,7 +549,7 @@ def follow(args):
         pass
     finally:
         if args.restore and os.path.exists(args.restore):
-            shutil.copyfile(args.restore, args.image)
+            copy_atomically(args.restore, args.image)
             print(f"restored {args.image} from {args.restore}")
     print(f"done, {rendered} pictures written")
     return 3 if lost else 0

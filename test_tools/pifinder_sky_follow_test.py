@@ -446,5 +446,43 @@ class BelowHorizonTest(unittest.TestCase):
         self.assertEqual(blanks, [0])
 
 
+class CopyAtomicallyTest(unittest.TestCase):
+    """PiFinder's camera reads the test picture at every capture and its process ends on a half picture (2026-12-02)."""
+
+    def test_a_reader_never_sees_a_half_file(self):
+        import tempfile
+        import threading
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = b"A" * 600_000, b"B" * 600_000
+            src_a, src_b, dst = (os.path.join(tmp, n) for n in ("a.png", "b.png", "debug.png"))
+            for path, data in ((src_a, a), (src_b, b), (dst, a)):
+                with open(path, "wb") as fh:
+                    fh.write(data)
+            seen, stop = [], threading.Event()
+
+            def reader():
+                while not stop.is_set():
+                    try:
+                        with open(dst, "rb") as fh:
+                            data = fh.read()
+                    except FileNotFoundError:
+                        seen.append("missing")
+                        continue
+                    if data not in (a, b):
+                        seen.append("partial %d bytes" % len(data))
+
+            thread = threading.Thread(target=reader)
+            thread.start()
+            try:
+                for i in range(150):
+                    f.copy_atomically(src_b if i % 2 == 0 else src_a, dst)
+            finally:
+                stop.set()
+                thread.join()
+            self.assertEqual(seen, [], "a reader saw %s" % seen[:3])
+            self.assertEqual(os.listdir(tmp).count("debug.png"), 1)
+            self.assertEqual(len(os.listdir(tmp)), 3, "no temporary file is left behind")
+
+
 if __name__ == "__main__":
     unittest.main()

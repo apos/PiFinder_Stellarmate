@@ -113,10 +113,35 @@ class Run:
         return False
 
 
+MIN_TARGET_ALTITUDE_DEG = 20.0   # a live test never takes a place of the sky that stands lower (or below the horizon)
+
+
+def altitude_deg(lst, lat, ra_h, dec):
+    """Height above the horizon of RA (hours) / Dec (degrees) for a site of latitude `lat` at local sidereal time `lst` (hours)."""
+    ha, la, de = math.radians((lst - ra_h) * 15.0), math.radians(lat), math.radians(dec)
+    return math.degrees(math.asin(max(-1.0, min(1.0, math.sin(la) * math.sin(de) + math.cos(la) * math.cos(de) * math.cos(ha)))))
+
+
+def _dec_near_zenith(lat, offset):
+    return max(-85.0, min(85.0, lat + offset))
+
+
+def choose_targets(lst, lat):
+    """Four places near the meridian and the zenith of the site. The declinations are given relative to the latitude (at 49.5 deg north
+    they are +45, +30, +60 and +20 as before), so they stand high at any site and at any time: the simulation is no reason to take an
+    object that is below the horizon."""
+    return [((lst - 1.0) % 24, _dec_near_zenith(lat, -4.5)), ((lst + 1.0) % 24, _dec_near_zenith(lat, -19.5)),
+            ((lst - 2.0) % 24, _dec_near_zenith(lat, 10.5)), ((lst + 0.5) % 24, _dec_near_zenith(lat, -29.5))]
+
+
+def choose_far_places(lst, lat):
+    """Two places 4 hours of hour angle either side of the meridian (+15 deg at 49.5 deg north): far enough for a stop in mid-slew."""
+    return [((lst - 4.0) % 24, _dec_near_zenith(lat, -34.5)), ((lst + 4.0) % 24, _dec_near_zenith(lat, -34.5))]
+
+
 def targets():
     geo = numbers(MOUNT, "GEOGRAPHIC_COORD")
-    lst = lst_hours(geo.get("LONG", 0))
-    return [((lst - 1.0) % 24, 45.0), ((lst + 1.0) % 24, 30.0), ((lst - 2.0) % 24, 60.0), ((lst + 0.5) % 24, 20.0)]
+    return choose_targets(lst_hours(geo.get("LONG", 0)), geo.get("LAT", 49.5))
 
 
 def solution():
@@ -199,8 +224,8 @@ def scenario_hand(threshold):
 
 def scenario_stop(threshold):
     here = mount_position()
-    lst = lst_hours(numbers(MOUNT, "GEOGRAPHIC_COORD").get("LONG", 0))
-    far = [((lst - 4.0) % 24, 15.0), ((lst + 4.0) % 24, 15.0)]   # far enough that the stop comes while the mount still slews
+    geo = numbers(MOUNT, "GEOGRAPHIC_COORD")
+    far = choose_far_places(lst_hours(geo.get("LONG", 0)), geo.get("LAT", 49.5))   # far enough that the stop comes while the mount still slews
     ra, dec = max(targets() + far, key=lambda t: separation_deg(here[0], here[1], t[0], t[1]))
     run = Run()
     send_coords(MOUNT, "SLEW", ra, dec)
