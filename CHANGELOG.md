@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Fixed
+
+- Mount Bridge: after the arrival refinement on the Telescope Simulator the Target (TARGET_STATUS, the Control Center, PiFinder's distance to it) showed the point of the Bridge's own shifted GoTo instead of the Target that was sent, up to the landing error beside it. The shifted GoTo is now the Bridge's own correction and not a Target. Test: `test_tools/bridge_landing_correction_test.py` check 5 (fails with 3.3.3, 0.6' to 0.7' beside the target)
+
 ## [3.3.3] - 2026-12-01
 **Not stable yet** - read [Status of 3.3.3](https://github.com/apos/PiFinder_Stellarmate/blob/v3.3.3/README.md#status-of-333-not-stable-yet) first.
 
