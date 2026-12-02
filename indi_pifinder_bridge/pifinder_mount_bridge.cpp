@@ -1644,7 +1644,13 @@ bool PiFinderMountBridge::sendShiftedGoto(double targetRA, double targetDec, dou
     LOGF_INFO("Landing correction without Sync (the mount's driver keeps an alignment model): GoTo RA %.4fh, DEC %.4f deg, "
               "shifted %.1f arcmin from where the mount reports itself.",
               ra, dec, angularSeparationArcmin(ra, dec, mountRA, mountDec));
-    return sendMountCoordsSafe(ra, dec, "TRACK");
+    // The shifted point is the Bridge's own correction, not a Target anybody asked for: the Target (TARGET_STATUS, the Control
+    // Center, the distance to it) stays the user's. Without this the mount's newer target replaced it with the shifted point
+    // and PiFinder's offset was measured from there. The run keeps the target and ignores the shifted point's echo.
+    m_client->beginOwnRun();
+    const bool sent = sendMountCoordsSafe(ra, dec, "TRACK");
+    m_client->endOwnRun();
+    return sent;
 }
 
 // Positioning status (#665): derived from the forward/correct state machines, changes none of them.
