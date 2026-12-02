@@ -7,6 +7,7 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ### Fixed
 
+- Sky simulation: stopping or restarting it could end PiFinder's camera process for good (no solves afterwards, the page showed "PiFinder cannot solve this field"). Restoring the original test picture copied it over the file PiFinder's debug camera reads at every capture with a plain copy, which truncates the file first; a read in that moment got a half picture and raised `OSError`. The picture is now put back atomically (temporary file, then rename), like every frame the follower writes. Test: `test_tools/pifinder_sky_follow_test.py` (`CopyAtomicallyTest`, fails with the plain copy)
 - Mount Bridge: after the arrival refinement on the Telescope Simulator the Target (TARGET_STATUS, the Control Center, PiFinder's distance to it) showed the point of the Bridge's own shifted GoTo instead of the Target that was sent, up to the landing error beside it. The shifted GoTo is now the Bridge's own correction and not a Target. Test: `test_tools/bridge_landing_correction_test.py` check 5 (fails with 3.3.3, 0.6' to 0.7' beside the target)
 
 ## [3.3.3] - 2026-12-01
