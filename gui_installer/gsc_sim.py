@@ -387,10 +387,25 @@ def _stop_follower(pid, wait=8.0):
             warnings.append("The follower had to be killed; PiFinder's test picture may not be restored.")
             if ORIGINAL_IMAGE_BACKUP.exists():
                 try:
-                    shutil.copyfile(ORIGINAL_IMAGE_BACKUP, PF_TEST_IMAGE)
+                    _copy_atomically(ORIGINAL_IMAGE_BACKUP, PF_TEST_IMAGE)
                 except OSError:
                     pass
     return warnings
+
+
+def _copy_atomically(src, dst):
+    """Copy `src` to `dst` so that a reader never sees a half picture: PiFinder's camera reads `dst` at every capture and its process
+    ends for good on a truncated PNG (see test_tools/pifinder_sky_follow.py copy_atomically())."""
+    import tempfile
+    fd, tmp = tempfile.mkstemp(suffix=".png", dir=os.path.dirname(os.path.abspath(dst)))
+    os.close(fd)
+    try:
+        shutil.copyfile(src, tmp)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, dst)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
 
 
 def stop(indi=None, wait=8.0):
