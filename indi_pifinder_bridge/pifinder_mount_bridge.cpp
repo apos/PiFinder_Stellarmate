@@ -1114,6 +1114,10 @@ bool PiFinderMountBridge::initProperties()
     IUFillNumber(&OriginalTargetN[ORIGINAL_TARGET_RA], "RA", "RA (J2000, h)", "%.6f", 0, 24, 0, 0);
     IUFillNumber(&OriginalTargetN[ORIGINAL_TARGET_DE], "DEC", "DEC (J2000, deg)", "%.6f", -90, 90, 0, 0);
     IUFillNumberVector(&OriginalTargetNP, OriginalTargetN, 2, getDeviceName(), "ORIGINAL_TARGET",
+                       "Held position (J2000)", "Main Control", IP_RO, 60, IPS_IDLE);
+    IUFillNumber(&PushToTargetN[ORIGINAL_TARGET_RA], "RA", "RA (J2000, h)", "%.6f", 0, 24, 0, 0);
+    IUFillNumber(&PushToTargetN[ORIGINAL_TARGET_DE], "DEC", "DEC (J2000, deg)", "%.6f", -90, 90, 0, 0);
+    IUFillNumberVector(&PushToTargetNP, PushToTargetN, 2, getDeviceName(), "PUSH_TO_TARGET",
                        "Push-To (J2000)", "Main Control", IP_RO, 60, IPS_IDLE);
 
     IUFillNumber(&OriginalTargetDriftN[0], "DRIFT_ARCMIN", "Drift from original target (arcmin)", "%.2f", 0, 10000, 0, 0);
@@ -1187,6 +1191,7 @@ bool PiFinderMountBridge::updateProperties()
         defineProperty(&ObserverLocationNP);
         defineProperty(&LastKnownMountPosNP);
         defineProperty(&OriginalTargetNP);
+        defineProperty(&PushToTargetNP);
         defineProperty(&OriginalTargetDriftNP);
         defineProperty(&MountRejectTP);
         defineProperty(&PiFinderOrientationTP);
@@ -1289,6 +1294,7 @@ bool PiFinderMountBridge::updateProperties()
         deleteProperty(ObserverLocationNP.name);
         deleteProperty(LastKnownMountPosNP.name);
         deleteProperty(OriginalTargetNP.name);
+        deleteProperty(PushToTargetNP.name);
         deleteProperty(OriginalTargetDriftNP.name);
         deleteProperty(MountRejectTP.name);
         deleteProperty(PiFinderOrientationTP.name);
@@ -2006,14 +2012,17 @@ bool PiFinderMountBridge::handleRepositionDetection(bool havePositions, double p
         m_lastForwardedDec = piDec;
         m_correctTargetRA = piRA;
         m_correctTargetDec = piDec;
-        setOriginalTarget(piRA, piDec); // genuinely new target - a confirmed external reposition
+        // The Bridge holds the new position from now on, but it is no chosen target: the Push-To stays what was chosen before,
+        // so the three Push-To buttons still lead back to it (Axel 2026-12-03). A GoTo from a hand controller or an app the Bridge
+        // sees arrives through followMountGoto() and does set the Push-To.
+        setOriginalTarget(piRA, piDec, false);
         notifyPiFinderOfReposition(piRA, piDec);
         m_lastConfirmedGoodTime = time(nullptr);
         m_forwardState = ForwardState::HOLDING;
         m_correctState = CorrectState::IDLE;
         setTargetSource(TARGET_SOURCE_MOUNT);
-        LOGF_INFO("External reposition confirmed by a fresh PiFinder solve (RA %.4fh, DEC %.4f deg) - the new "
-                  "Push-To.",
+        LOGF_INFO("External reposition confirmed by a fresh PiFinder solve (RA %.4fh, DEC %.4f deg) - held from now on; the "
+                  "Push-To stays the target chosen before.",
                   piRA, piDec);
         // Nobody asked for coordinates here (hand move, direction buttons, a stop): what is off is the mount's own report. It
         // is set to where PiFinder sees the scope, at once. Without this the next tick read that very difference as a bumped
@@ -2772,7 +2781,7 @@ void PiFinderMountBridge::applySlewRateForDrift(double driftArcmin)
     m_client->setSlewRateIndex(index);
 }
 
-void PiFinderMountBridge::setOriginalTarget(double jnowRA, double jnowDec)
+void PiFinderMountBridge::setOriginalTarget(double jnowRA, double jnowDec, bool chosen)
 {
     INDI::IEquatorialCoordinates jnow { jnowRA, jnowDec };
     INDI::IEquatorialCoordinates j2000 { 0.0, 0.0 };
@@ -2787,6 +2796,29 @@ void PiFinderMountBridge::setOriginalTarget(double jnowRA, double jnowDec)
     OriginalTargetN[ORIGINAL_TARGET_DE].value = m_originalTargetDec_J2000;
     OriginalTargetNP.s = IPS_OK;
     IDSetNumber(&OriginalTargetNP, nullptr);
+
+    if (!chosen && m_havePushTo)
+        return; // held only (a move by hand): the Push-To stays the target chosen before
+    m_pushToRA_J2000 = j2000.rightascension;
+    m_pushToDec_J2000 = j2000.declination;
+    m_havePushTo = true;
+    PushToTargetN[ORIGINAL_TARGET_RA].value = m_pushToRA_J2000;
+    PushToTargetN[ORIGINAL_TARGET_DE].value = m_pushToDec_J2000;
+    PushToTargetNP.s = IPS_OK;
+    IDSetNumber(&PushToTargetNP, nullptr);
+}
+
+bool PiFinderMountBridge::getPushToJNow(double &ra, double &dec)
+{
+    if (!m_havePushTo)
+        return false;
+    INDI::IEquatorialCoordinates j2000 { m_pushToRA_J2000, m_pushToDec_J2000 };
+    INDI::IEquatorialCoordinates jnow { 0.0, 0.0 };
+    const double jd = static_cast<double>(time(nullptr)) / 86400.0 + 2440587.5;
+    INDI::J2000toObserved(&j2000, jd, &jnow);
+    ra = jnow.rightascension;
+    dec = jnow.declination;
+    return true;
 }
 
 bool PiFinderMountBridge::getOriginalTargetJNow(double &ra, double &dec)
@@ -3064,7 +3096,7 @@ void PiFinderMountBridge::publishSkyPanelExtras(bool havePiFinderPosition, doubl
     }
 
     double heldRA = 0.0, heldDec = 0.0;
-    const bool haveHeld = getOriginalTargetJNow(heldRA, heldDec);
+    const bool haveHeld = getPushToJNow(heldRA, heldDec); // the blue cross: the Push-To, not a position only held after a hand move
     publishTargetHorizon(HeldTargetHorizonStatusNP, HeldTargetHorizonStatusN, haveHeld, heldRA, heldDec);
 }
 
@@ -4942,7 +4974,7 @@ bool PiFinderMountBridge::ISNewSwitch(const char *dev, const char *name, ISState
                 // agree again, and duplicating that command risks a race
                 // against it (two independent Gotos to the same target).
                 double heldRA, heldDec;
-                if (!getOriginalTargetJNow(heldRA, heldDec))
+                if (!getPushToJNow(heldRA, heldDec))
                 {
                     LOG_ERROR("No Push-To yet - push-to or Goto an object first.");
                     ManualTriggerSP.s = IPS_ALERT;
@@ -4974,7 +5006,7 @@ bool PiFinderMountBridge::ISNewSwitch(const char *dev, const char *name, ISState
                 // correction tracks back to, so no fresh camera solve is
                 // required here.
                 double heldRA, heldDec;
-                if (!getOriginalTargetJNow(heldRA, heldDec))
+                if (!getPushToJNow(heldRA, heldDec))
                 {
                     LOG_ERROR("No Push-To yet - push-to or Goto an object first.");
                     ManualTriggerSP.s = IPS_ALERT;
@@ -4998,6 +5030,7 @@ bool PiFinderMountBridge::ISNewSwitch(const char *dev, const char *name, ISState
                     {
                         LOGF_INFO("Goto Push-To (RA %.4fh, DEC %.4f deg) sent to mount.",
                                   heldRA, heldDec);
+                        setOriginalTarget(heldRA, heldDec); // held again: after a hand move the hold was elsewhere
                         refineOwnGoto(heldRA, heldDec);
                         ManualTriggerSP.s = IPS_OK;
                     }
@@ -5146,7 +5179,10 @@ bool PiFinderMountBridge::ISNewSwitch(const char *dev, const char *name, ISState
         {
             IUUpdateSwitch(&RepositionConfirmSP, states, names, n);
 
-            if (!m_repositionConfirmPending)
+            // "Revert to Push-To" is also the Control Center button of that name, which works at any time (help page: "Works in
+            // every Coupling mode"), e.g. after a move by hand. Before 2026-12-03 it was refused unless a reposition question was
+            // pending, so after a hand move the button only logged this warning. "Yes, adopt" still answers a pending question.
+            if (!m_repositionConfirmPending && RepositionConfirmS[REPOSITION_CONFIRM_NO].s != ISS_ON)
             {
                 LOG_WARN("No reposition confirmation is currently pending.");
                 RepositionConfirmSP.s = IPS_ALERT;
@@ -5209,9 +5245,19 @@ bool PiFinderMountBridge::ISNewSwitch(const char *dev, const char *name, ISState
                     // route through the normal SLEWING state so the existing
                     // SETTLING logic verifies real convergence, instead of
                     // declaring success immediately.
-                    applySlewRateForDrift(angularSeparationArcmin(piRA, piDec, m_lastForwardedRA, m_lastForwardedDec));
+                    // To the Push-To, not to the held position: after a hand move that is where the scope already is (2026-12-03).
+                    double pushRA = m_lastForwardedRA, pushDec = m_lastForwardedDec;
+                    if (getPushToJNow(pushRA, pushDec))
+                    {
+                        setOriginalTarget(pushRA, pushDec);
+                        m_lastForwardedRA = pushRA;
+                        m_lastForwardedDec = pushDec;
+                        m_correctTargetRA = pushRA;
+                        m_correctTargetDec = pushDec;
+                    }
+                    applySlewRateForDrift(angularSeparationArcmin(piRA, piDec, pushRA, pushDec));
                     if (sendMountCoordsSafe(piRA, piDec, "SYNC") &&
-                        sendMountCoordsSafe(m_lastForwardedRA, m_lastForwardedDec, "TRACK"))
+                        sendMountCoordsSafe(pushRA, pushDec, "TRACK"))
                     {
                         if (BridgeModeS[MODE_GOTO_FORWARD].s == ISS_ON)
                         {
