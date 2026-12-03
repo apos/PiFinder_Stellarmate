@@ -1,0 +1,199 @@
+%% PiFinder_Stellarmate — Kurzvortrag Vereinsabend AVVP, 3. Dezember 2026 (4 Folien)
+%% AVVP-Beamer-Vorlage (github.com/apos/beamer_template_AVVP_eV), vendored: tex/, fonts/, pics/.
+%% Build:  lualatex PFSM_vereinsabend_2026-12-03 && lualatex PFSM_vereinsabend_2026-12-03
+\documentclass[12pt,ngerman,aspectratio=1609]{beamer}
+\usepackage{mathptmx}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{luainputenc}
+\usepackage{graphicx}
+
+\makeatletter
+\newcommand\makebeamertitle{\frame{\maketitle}}%
+\input{tex/avvp_beamer_preamble.tex}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\makeatother
+
+\usepackage{babel}
+
+\graphicspath{%
+  {img/}%
+  {../../images/readme/}%
+  {../../images/logo/}%
+}
+
+\beamerdefaultoverlayspecification{}   % alles auf einmal, keine Klick-Aufdeckung
+\hypersetup{colorlinks=true,urlcolor=AVVPBlue,linkcolor=.,citecolor=.,filecolor=.}
+\newcommand{\code}[1]{{\ttfamily #1}}
+% Video U1: der Link zeigt auf die Datei auf dem Mac des Vortragenden (basic-memory, pfsm-video-howto);
+% das Vorschaubild liegt in img/, damit das Deck überall baut. Andere Ablage: \PFSMvid anpassen.
+\def\PFSMvid{/Users/apos/Nextcloud/basic-memory/pfsm-video-howto/media/videos}
+
+\begin{document}
+
+\AVVPDarkMode
+\AVVPFootlineDark
+\AVVPBgFillWidth{pics/AVVPBg_dark.png}{0}{0}
+\AVVPAgendaBarOff
+
+\title[PiFinder trifft StellarMate]{PiFinder trifft StellarMate}
+\subtitle{Plate Solving für Dobson und GoTo-Montierung}
+\author[Axel Pospischil]{Axel Pospischil}
+\date[Vereinsabend 3.12.2026]{Vereinsabend der AVVP, 3. Dezember 2026}
+
+\makebeamertitle
+
+% ------------------------------------------------------------
+\begin{frame}[t]{Die Komponenten}
+\footnotesize\setlength{\itemsep}{0pt}
+\begin{columns}[T]
+\column{0.31\textwidth}
+\textbf{\color{AVVPSpark}PiFinder}
+\begin{itemize}
+\item offene Hard- und Software (Python)
+\item Kamera IMX296, Global Shutter: Solves auch während der Fahrt
+\item Plate Solving mit Cedar / tetra3, IMU zwischen den Solves
+\item gibt die Position im LX200-Protokoll aus
+\end{itemize}
+\column{0.31\textwidth}
+\textbf{\color{AVVPSpark}StellarMate OS}
+\begin{itemize}
+\item Arch Linux auf Raspberry Pi
+\item INDI-Server mit Treibern für Montierung, Kamera, Fokus, Guiding
+\item KStars/Ekos, StellarMate-App, Web Manager
+\end{itemize}
+\column{0.31\textwidth}
+\textbf{\color{AVVPSpark}PFSM}
+\begin{itemize}
+\item Setup bringt PiFinder aufs SMOS-Gerät, gepatcht statt Fork
+\item drei INDI-Treiber: PiFinder LX200, Mount Bridge, Simulator
+\item Control Center im Browser
+\item Tests mit simuliertem Himmel (GSC)
+\end{itemize}
+\end{columns}
+\vfill
+\begin{center}
+\includegraphics[width=0.6\textwidth]{mb_diagram.png}\\
+{\scriptsize\color{AVVPGrey}Im Control Center: PiFinder, Bridge, Abweichung (Drift), Höhe, Montierung}
+\end{center}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}[t]{Architektur: ein Pi, ein INDI-Server}
+\begin{center}
+\begin{tikzpicture}[
+  box/.style={draw=AVVPBlue, line width=0.9pt, rounded corners=2pt, fill=AVVPBg, text=white,
+              minimum width=2.9cm, minimum height=0.75cm, align=center, font=\scriptsize},
+  own/.style={box, draw=AVVPSpark},
+  grp/.style={draw=AVVPGrey!60!white, dashed, rounded corners=4pt, inner sep=6pt},
+  lbl/.style={font=\scriptsize\bfseries, text=AVVPGrey!80!white},
+  arr/.style={AVVPGrey!80!white, line width=0.8pt, -{Stealth[length=2mm]}},
+  barr/.style={AVVPGrey!80!white, line width=0.8pt, {Stealth[length=2mm]}-{Stealth[length=2mm]}}
+]
+% PiFinder
+\node[box] (cam) at (0,1.3) {IMX296, Global Shutter\\16\,mm, Feld 13,7°};
+\node[box, below=0.3cm of cam] (solve) {Solver Cedar / tetra3};
+\node[box, below=0.3cm of solve] (pos) {\code{pos\_server}\\(LX200-Protokoll)};
+\draw[arr] (cam) -- (solve);
+\draw[arr] (solve) -- (pos);
+\begin{scope}[on background layer]
+\node[grp, fit=(cam)(pos)] (gpf) {};
+\end{scope}
+\node[lbl, above=0pt of gpf] {PiFinder (gepatcht, kein Fork)};
+% INDI-Server
+\node[own] (lx) at (4.6,1.3) {PiFinder LX200\\PiFinder als INDI-Teleskop};
+\node[own, below=0.3cm of lx] (mb) {PFSM Mount Bridge\\vergleicht und koppelt};
+\node[box, below=0.3cm of mb] (mnt) {Montierungstreiber\\OnStep, EQMod, \dots};
+\draw[barr] (lx) -- (mb);
+\draw[barr] (mb) -- (mnt);
+\draw[arr] (pos) -- (lx.west);
+\begin{scope}[on background layer]
+\node[grp, fit=(lx)(mnt)] (gindi) {};
+\end{scope}
+\node[lbl, above=0pt of gindi] {INDI-Server :7624 (StellarMate OS)};
+% Clients
+\node[box] (ks) at (9.2,1.3) {KStars / Ekos};
+\node[box, below=0.3cm of ks] (app) {StellarMate-App};
+\node[box, below=0.3cm of app] (ss) {SkySafari};
+\begin{scope}[on background layer]
+\node[grp, fit=(ks)(ss)] (gcl) {};
+\end{scope}
+\node[lbl, above=0pt of gcl] {Clients};
+\draw[barr] (gindi.east) -- (gcl.west);
+% Control Center
+\node[own, minimum width=6cm, below=0.45cm of gindi] (cc) {Control Center im Browser (:8777): Installation, Status, Kopplung};
+\end{tikzpicture}
+\end{center}
+\vspace{-0.6em}
+\begin{itemize}
+\item {\color{AVVPSpark}Orange}: was PFSM beisteuert. Die Treiber linken gegen das \code{libindi} von StellarMate OS.
+\item Jede INDI-Montierung, kein herstellerspezifisches Protokoll.
+\end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}[t]{Mount Bridge: Montierung und Plate Solve koppeln}
+\begin{center}
+\begin{tikzpicture}[
+  stp/.style={draw=AVVPBlue, line width=1pt, rounded corners=3pt, fill=AVVPBg, text=white,
+              minimum width=2.75cm, minimum height=1.3cm, align=center, font=\scriptsize},
+  arr/.style={AVVPSpark, line width=1.2pt, -{Stealth[length=2.5mm]}}
+]
+\node[stp] (a) {GoTo aus App,\\KStars oder SkySafari};
+\node[stp, right=0.5cm of a] (b) {Montierung fährt\\(eigener Treiber)};
+\node[stp, right=0.5cm of b] (c) {PiFinder-Solve:\\Ist-Position};
+\node[stp, right=0.5cm of c] (d) {Abweichung\\> Schwelle (5$'$):\\GoTo verschoben};
+\draw[arr] (a) -- (b);
+\draw[arr] (b) -- (c);
+\draw[arr] (c) -- (d);
+\end{tikzpicture}
+\end{center}
+\vspace{0.2em}
+\begin{columns}[T]
+\column{0.58\textwidth}
+\footnotesize
+\textbf{\color{AVVPSpark}Kopplungsmodi}
+\begin{itemize}
+\item \textbf{Verify/Alert}: nur messen und warnen, z.\,B. beim Fotografieren
+\item \textbf{Auto-correct}: Sync der Montierung, ohne Fahrt
+\item \textbf{GoTo}: fährt nach und hält das Ziel
+\end{itemize}
+\textbf{\color{AVVPSpark}Sicherheit}
+\begin{itemize}
+\item unsichere Solves werden verworfen ($10^{-8}$)
+\item kein Ziel unter dem Horizont; Stop setzt die Kopplung auf Aus
+\end{itemize}
+\column{0.38\textwidth}
+\centering
+\AVVPBuildFileURI{\PFSMvid/U_use-cases/U1_goto-from-the-smos-app/PiFinder-StellarMate_U1_GoTo-from-the-SMOS-app_PFSM-v3.3.3_SMOS-2.4.0.mp4}%
+\href{\AVVPFileURI}{\includegraphics[width=\linewidth]{video_u1_thumbnail.jpg}}\\[0.4ex]
+{\scriptsize Video U1 (9:01, englisch, Himmel simuliert)\\
+Ausschnitt: 2:23 bis 5:26}
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}[t]{Stand und wie es weitergeht}
+\begin{columns}[T]
+\column{0.48\textwidth}
+\textbf{\color{AVVPSpark}Heute}
+\begin{itemize}
+\item Version 3.3.3 seit heute veröffentlicht
+\item für Raspberry Pi 4 und 5 mit StellarMate OS
+\item unter echtem Himmel im Einsatz, dazu Tests mit simuliertem Himmel am PC
+\end{itemize}
+\column{0.48\textwidth}
+\textbf{\color{AVVPSpark}Als Nächstes}
+\begin{itemize}
+\item HowTo-Videos auf YouTube:\\ \href{https://www.youtube.com/@HeyApos}{youtube.com/@HeyApos}
+\item weitere Videos: Ausrichten, Dobson ohne GoTo
+\item Dobson auf EQ-Plattform, Polausrichtung
+\end{itemize}
+\end{columns}
+\vfill
+\begin{center}
+\href{https://github.com/apos/PiFinder_Stellarmate}{github.com/apos/PiFinder\_Stellarmate}\\[1ex]
+{\Large Fragen?}
+\end{center}
+\end{frame}
+
+\end{document}
