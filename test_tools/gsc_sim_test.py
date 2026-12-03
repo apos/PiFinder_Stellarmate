@@ -718,5 +718,54 @@ class SetLanding(Base):
             g.set_landing("huge", popen=self.popen)
 
 
+
+class ChooseMount(unittest.TestCase):
+    """Which mount the sky simulation follows (found on a Pi 4 with an OnStep mount, 2026-12-03: the Bridge was not running, the
+    simulation took the Telescope Simulator blindly, which the profile did not have, and waited for it for ever)."""
+
+    def test_the_bridges_active_mount_comes_first(self):
+        self.assertEqual(g.choose_mount("LX200 OnStep", "Other", lambda: ["Third"], lambda d: True), ("LX200 OnStep", None))
+
+    def test_then_the_mount_remembered_for_the_bridge(self):
+        self.assertEqual(g.choose_mount(None, "LX200 OnStep", lambda: ["Third"], lambda d: True), ("LX200 OnStep", None))
+
+    def test_then_the_one_connected_mount_of_the_profile_not_the_simulator(self):
+        self.assertEqual(g.choose_mount(None, None, lambda: ["LX200 OnStep"], lambda d: False), ("LX200 OnStep", None))
+
+    def test_several_connected_mounts_are_refused_with_their_names(self):
+        mount, error = g.choose_mount(None, None, lambda: ["LX200 OnStep", "EQMod Mount"], lambda d: True)
+        self.assertIsNone(mount)
+        self.assertIn("LX200 OnStep, EQMod Mount", error)
+
+    def test_the_telescope_simulator_only_when_it_is_there(self):
+        self.assertEqual(g.choose_mount(None, None, lambda: [], lambda d: d == g.DEFAULT_MOUNT), (g.DEFAULT_MOUNT, None))
+        self.assertEqual(g.choose_mount(None, None, lambda: [], lambda d: False), (None, g.NO_MOUNT_ERROR))
+
+    def test_a_failing_profile_lookup_counts_as_no_mount(self):
+        def boom():
+            raise RuntimeError("web manager down")
+        self.assertEqual(g.choose_mount(None, None, boom, lambda d: False), (None, g.NO_MOUNT_ERROR))
+
+
+class DeadFollowerMovesToTheMountThatIsThere(Restore):
+    """A dead follower whose mount does not answer is started on the mount the simulation should follow now, instead of
+    'waiting-for-indi' for ever (with 3.3.3 it waited for the Telescope Simulator in a profile with only an OnStep mount)."""
+
+    def test_it_is_started_on_the_mount_that_answers(self):
+        g.write_state(self.dead)   # followed: Telescope Simulator, follower dead
+        what = g.restore(now=lambda: 1000.0, mount_answers=lambda d: d == "LX200 OnStep", active_mount=lambda: "LX200 OnStep")
+        self.assertEqual(what, "followed-mount-changed")
+        self.assertEqual(self.started, [("large", "LX200 OnStep")], "same landing, the mount that is there")
+        st = g.read_state()
+        self.assertFalse(st["test_mode_was_on"], "what the first start recorded is kept")
+        self.assertTrue(st["old_simulator_disconnected"])
+
+    def test_it_still_waits_when_no_other_mount_answers(self):
+        g.write_state(self.dead)
+        for active in (None, lambda: None, lambda: "Telescope Simulator", lambda: "LX200 OnStep"):
+            self.assertEqual(g.restore(now=lambda: 1000.0, mount_answers=lambda d: False, active_mount=active), "waiting-for-indi")
+        self.assertEqual(self.started, [])
+
+
 if __name__ == "__main__":
     unittest.main()

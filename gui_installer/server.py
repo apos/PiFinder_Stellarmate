@@ -3137,6 +3137,45 @@ def _adopt_external_off(status: dict) -> bool:
     return True
 
 
+def _profile_connected_mounts(active_profile=None, first_only=False) -> list:
+    """The mounts of the running profile that are connected right now: the profile's telescope-family drivers
+    (webmanager_client.other_profile_drivers(), PiFinder's own devices excluded) whose INDI CONNECTION is On, in profile order.
+    Used by the Mount Bridge's self-heal (Check 0) and by the sky simulation (_gsc_sim_mount)."""
+    if active_profile is None:
+        try:
+            active_profile = webmanager_client.server_status().get("active_profile")
+        except webmanager_client.WebManagerError:
+            return []
+    if not active_profile:
+        return []
+    try:
+        candidates = [d["label"] for d in webmanager_client.other_profile_drivers(active_profile) if d.get("is_telescope")]
+    except webmanager_client.WebManagerError:
+        return []
+    found = []
+    for label in candidates:
+        try:
+            vector = indi_client.get_properties(device=label, timeout=indi_client.TIMEOUT_QUICK_RETRY).get(label, {}).get("CONNECTION")
+        except Exception:
+            vector = None
+        if vector and vector.get("elements", {}).get("CONNECT") == "On":
+            found.append(label)
+            if first_only:
+                break
+    return found
+
+
+def _gsc_sim_mount():
+    """(mount, error): the mount the sky simulation follows - see gsc_sim.choose_mount(). The Bridge's active mount, else the mount
+    remembered for the Bridge, else the one connected mount of the profile, else the Telescope Simulator if it is there."""
+    try:
+        bridge_active = indi_client.bridge_active_mount()
+    except Exception:
+        bridge_active = None
+    return gsc_sim.choose_mount(bridge_active=bridge_active, remembered=_mb_desired_mount, profile_mounts=_profile_connected_mounts,
+                                answers=gsc_sim.indi_device_answers)
+
+
 def _mount_bridge_readiness_self_heal(status: dict) -> None:
     """One evaluation pass, called every _mount_bridge_readiness_watchdog()
     tick. Checks are ordered per the concept doc's table and this only ever
@@ -3190,30 +3229,15 @@ def _mount_bridge_readiness_self_heal(status: dict) -> None:
         except webmanager_client.WebManagerError:
             active_profile = None
         if active_profile:
-            try:
-                candidates = [
-                    d["label"] for d in webmanager_client.other_profile_drivers(active_profile)
-                    if d.get("is_telescope")
-                ]
-            except webmanager_client.WebManagerError:
-                candidates = []
-            for label in candidates:
-                try:
-                    vector = indi_client.get_properties(
-                        device=label, timeout=indi_client.TIMEOUT_QUICK_RETRY
-                    ).get(label, {}).get("CONNECTION")
-                except Exception:
-                    vector = None
-                if vector and vector.get("elements", {}).get("CONNECT") == "On":
-                    _mb_desired_mount = label
-                    _save_mount_bridge_desired_state()
-                    _mb_log(
-                        f"Mount Bridge self-heal: '{label}' is live-connected in profile "
-                        f"'{active_profile}' with no mount ever configured for Mount Bridge - "
-                        "set it as the desired mount so Mount Bridge gets added/started/linked "
-                        "automatically."
-                    )
-                    break
+            for label in _profile_connected_mounts(active_profile, first_only=True):
+                _mb_desired_mount = label
+                _save_mount_bridge_desired_state()
+                _mb_log(
+                    f"Mount Bridge self-heal: '{label}' is live-connected in profile "
+                    f"'{active_profile}' with no mount ever configured for Mount Bridge - "
+                    "set it as the desired mount so Mount Bridge gets added/started/linked "
+                    "automatically."
+                )
 
     # --- Check 1: responsive at all -------------------------------------
     # mount_bridge_status() itself can't distinguish "driver never started"
@@ -3796,7 +3820,7 @@ def _gsc_sim_restore_watchdog(interval=15):
     while True:
         time.sleep(interval)
         try:
-            what = gsc_sim.restore(indi=indi_client, active_mount=indi_client.bridge_active_mount)
+            what = gsc_sim.restore(indi=indi_client, active_mount=lambda: _gsc_sim_mount()[0])
         except Exception as e:  # never let this thread die
             what = "error: %s" % e
         if what != last and what not in ("none", "healthy"):
@@ -7791,17 +7815,18 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if parsed.path == "/api/gsc_sim_start":
-            # Start the GSC sky simulation (gsc_sim.py). landing: off | typical | large; the mount followed is the Bridge's active
-            # mount (the Telescope Simulator by default). The old PiFinder Simulator device is disconnected while it runs.
+            # Start the GSC sky simulation (gsc_sim.py). landing: off | typical | large; the mount followed: see _gsc_sim_mount()
+            # (refused with a reason when no mount is known). The old PiFinder Simulator device is disconnected while it runs.
             qs = parse_qs(parsed.query)
             landing = qs.get("landing", ["typical"])[0]
             if landing not in gsc_sim.LANDING:
                 self._send_json({"ok": False, "error": f"invalid landing '{landing}'"}, status=400)
                 return
-            try:
-                mount = indi_client.mount_bridge_status().get("active_mount") or gsc_sim.DEFAULT_MOUNT
-            except indi_client.INDIClientError:
-                mount = gsc_sim.DEFAULT_MOUNT
+            mount, error = _gsc_sim_mount()
+            if not mount:
+                _mb_log(f"GSC simulation: not started - {error}")
+                self._send_json({"ok": False, "error": error}, status=409)
+                return
             _mb_log(f"GSC simulation: starting (landing '{landing}', following '{mount}')...")
             result = gsc_sim.start(landing=landing, device=mount, indi=indi_client)
             _mb_log("GSC simulation: " + ("started." if result.get("ok") else f"not started - {result.get('error')}"))

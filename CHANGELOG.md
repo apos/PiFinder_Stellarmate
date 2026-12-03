@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Fixed
+
+- Sky simulation: with a real mount in the profile (found on a Pi 4 with OnStep) and the Mount Bridge not running, the start followed the "Telescope Simulator", which the profile did not have. It reported "The simulator's alignment model could not be reset: Telescope Simulator: property 'ALIGNMENT_SUBSYSTEM_MATH_PLUGINS' not currently defined", and the restore after the follower ended waited for that device for ever, so PiFinder never got a picture to solve. The simulation now follows the mount the Mount Bridge uses: its active mount, else the mount remembered for it, else the one connected mount of the profile (the same search the Bridge's self-heal uses), the Telescope Simulator only when it answers. With no mount, or several connected mounts and none linked, the start is refused with the reason. A restore whose mount no longer answers starts the follower on the mount that is there. Tests: `test_tools/gsc_sim_test.py` (`ChooseMount`, `DeadFollowerMovesToTheMountThatIsThere`), `test_tools/gsc_sim_mount_server_test.py`
+
 ## [3.3.3] - 2026-12-01
 **Not stable yet** - read [Status of 3.3.3](https://github.com/apos/PiFinder_Stellarmate/blob/v3.3.3/README.md#status-of-333-not-stable-yet) first.
 
