@@ -1699,7 +1699,7 @@ def trigger_goto_held(
     port: int = DEFAULT_PORT,
     timeout: float = DEFAULT_TIMEOUT,
 ) -> None:
-    """One-shot: sends the mount back to the held ORIGINAL_TARGET
+    """One-shot: sends the mount back to the Push-To (PUSH_TO_TARGET)
     (MANUAL_TRIGGER's TRIGGER_GOTO_HELD element) - unlike trigger_manual_sync
     above, this does NOT read PiFinder's current live position at all, so it
     still works when that position is itself the problem (mount bumped,
@@ -1713,7 +1713,7 @@ def trigger_align_held(
     port: int = DEFAULT_PORT,
     timeout: float = DEFAULT_TIMEOUT,
 ) -> None:
-    """One-shot: sends the held ORIGINAL_TARGET to PiFinder itself
+    """One-shot: sends the Push-To (PUSH_TO_TARGET) to PiFinder itself
     (MANUAL_TRIGGER's TRIGGER_ALIGN_HELD element, via
     PiFinderBridgeClient::sendPiFinderCoords()) - unlike trigger_goto_held
     above, this corrects PiFinder's own belief about "what am I pushed-to"

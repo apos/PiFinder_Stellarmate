@@ -7705,7 +7705,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if parsed.path == "/api/mount_bridge_goto_held":
             # Manual, immediate one-shot: sends the mount to the held
-            # ORIGINAL_TARGET, not PiFinder's current live position (see
+            # Push-To (PUSH_TO_TARGET), not PiFinder's current live position (see
             # trigger_goto_held()'s own docstring) - the recovery action for
             # when the mount was physically disturbed (bumped, a
             # friction-clutch slip, overbalance) and PiFinder's own live
@@ -7722,7 +7722,7 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if parsed.path == "/api/mount_bridge_align_held":
-            # Manual, immediate one-shot: sends the held ORIGINAL_TARGET to
+            # Manual, immediate one-shot: sends the Push-To (PUSH_TO_TARGET) to
             # PiFinder itself (see trigger_align_held()'s own docstring) -
             # unlike goto_held above, this corrects PiFinder's own belief
             # about "what am I pushed-to" rather than the mount, so a later

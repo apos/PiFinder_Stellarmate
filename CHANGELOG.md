@@ -11,6 +11,8 @@ All notable changes to this project are documented in this file. Format loosely 
 
 - Setup script: started from another folder than the repo (e.g. `bash ~/PiFinder_Stellarmate/pifinder_stellarmate_setup.sh --action=update` from `~`), it did not find its helpers (`$(pwd)/bin/functions.sh`) and went on with empty paths: on a Pi 4 it switched Atomic Updates off, updated packages with pacman and only stopped at "Error creating Python venv" (found 2026-12-03, nothing was overwritten). It now changes into its own folder before loading the helpers, and stops before it changes anything when a helper is missing or did not load. Test: `bin/tests/test_setup_loads_helpers.bats` (3 of 3 red with the old script)
 
+- Mount Bridge: after a move by hand (direction buttons, a push by hand) the Push-To became the new position, so *Send Push-To to PiFinder*, *Goto Push-To* and *Revert to Push-To* led to where the scope already was (found by Axel on a Pi 4 with OnStep, 2026-12-03). The Bridge still holds the new position and syncs the mount to it, but the Push-To now stays the target chosen before (a Goto, a push-to on PiFinder, *Adopt this position*); the three buttons and the blue cross use it. New read-only INDI property `PUSH_TO_TARGET` (J2000); `ORIGINAL_TARGET` is now labelled "Held position". *Revert to Push-To* also works again when no reposition question is pending (before, the Bridge refused it with "No reposition confirmation is currently pending", e.g. after a hand move). Test: `test_tools/bridge_push_to_hand_move_test.py` (checks 3 to 6 red with the Bridge before)
+
 ## [3.3.3] - 2026-12-01
 **Not stable yet** - read [Status of 3.3.3](https://github.com/apos/PiFinder_Stellarmate/blob/v3.3.3/README.md#status-of-333-not-stable-yet) first.
 

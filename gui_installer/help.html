@@ -273,8 +273,8 @@
 <table>
   <tr><th></th><th>Push-To (blue cross)</th><th>Last GoTo (ring)</th></tr>
   <tr><td><strong>What it is</strong></td><td>The object PiFinder points you to (PiFinder's own screen calls a received one <em>PUSH</em>). In the GoTo couplings the Mount Bridge keeps the scope there.</td><td>The last Goto anyone sent: to the mount, to PiFinder or on an OnStep controller.</td></tr>
-  <tr><td><strong>Set by</strong></td><td>A Goto or push-to the Bridge follows, a movement by hand it takes over, a position you confirm with <em>Adopt this position</em>. The Bridge sends every change to PiFinder.</td><td>A Goto from KStars, Ekos or the StellarMate app, from the OnStep hand controller or app, a push-to on PiFinder, and the Bridge's own Gotos.</td></tr>
-  <tr><td><strong>After you move the scope by hand</strong></td><td>Moves to the new position.</td><td>Stays.</td></tr>
+  <tr><td><strong>Set by</strong></td><td>A Goto or push-to the Bridge follows, a position you confirm with <em>Adopt this position</em>. Not a movement by hand (see the next row). The Bridge sends every change to PiFinder.</td><td>A Goto from KStars, Ekos or the StellarMate app, from the OnStep hand controller or app, a push-to on PiFinder, and the Bridge's own Gotos.</td></tr>
+  <tr><td><strong>After you move the scope by hand</strong></td><td>Stays. The Bridge holds the new position (and syncs the mount to it), and PiFinder shows it; the three buttons below lead back to the Push-To.</td><td>Stays.</td></tr>
   <tr><td><strong>After a Multi-Point Alignment</strong></td><td>Stays: the alignment stars do not count. The scope is still at the last star; the Bridge moves nothing until the next Goto (<em>Waiting for the next GoTo</em>).</td><td>Stays.</td></tr>
   <tr><td><strong>Used by</strong></td><td>The three buttons below and the Bridge's drift correction.</td><td>Information only (the sentence under the picture).</td></tr>
 </table>

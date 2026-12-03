@@ -103,16 +103,21 @@ def main(argv):
         def count(part):
             return sum(part in m for m in messages)
 
+        def taken_over():
+            """Positions the Bridge took over: a hand move ("External reposition confirmed", since 2026-12-03 no longer "the new
+            Push-To") or an adopted one ("... is the new Push-To")."""
+            return count("External reposition confirmed") + count("is the new Push-To")
+
         def check(name, ok, text=""):
             results.append(ok)
             print("%s %s %s" % ("ok  " if ok else "FAIL", name, text), flush=True)
 
         def left_alone(name, action, seconds=30):
             """`action` must lead to no Sync, no GoTo and no new Push-To."""
-            before = syncs(), target(), count("the new Push-To"), count("taken as a GoTo")
+            before = syncs(), target(), taken_over(), count("taken as a GoTo")
             action()
             time.sleep(seconds)
-            after = syncs(), target(), count("the new Push-To"), count("taken as a GoTo")
+            after = syncs(), target(), taken_over(), count("taken as a GoTo")
             check(name, before == after, "(Syncs, GoTo target Dec, adopted, followed: %s -> %s)" % (before, after))
 
         threading.Thread(target=late.collect_messages, args=(messages,), daemon=True).start()
@@ -141,10 +146,10 @@ def main(argv):
             usb.SEEN["dec"] = 66.0  # the refine arrived
             time.sleep(20)
 
-            adopted, gotos = count("the new Push-To"), count("taken as a GoTo")
+            adopted, gotos = taken_over(), count("taken as a GoTo")
             before = syncs()
             move(63.0)  # direction buttons: no Busy
-            ok = until(lambda: count("the new Push-To") > adopted and syncs() > before, 60)
+            ok = until(lambda: taken_over() > adopted and syncs() > before, 60)
             time.sleep(10)
             check("2 a movement with the direction buttons is taken over, not driven back",
                   ok and count("taken as a GoTo") == gotos and abs(target() - 66.0) < 0.01, "(target Dec %s)" % target())
@@ -156,12 +161,12 @@ def main(argv):
             left_alone("6 switching the coupling on while at home does not sync",
                        lambda: (coupling("MODE_OFF"), time.sleep(4), coupling("MODE_GOTO_FORWARD")), 20)
 
-            adopted, before = count("the new Push-To"), syncs()
+            adopted, before = taken_over(), syncs()
             control(FLAGS=FREE)
             time.sleep(6)
             move(70.0)  # away from home with the direction buttons
             check("7 leaving home with the direction buttons is taken over again",
-                  until(lambda: count("the new Push-To") > adopted and syncs() > before, 60))
+                  until(lambda: taken_over() > adopted and syncs() > before, 60))
             time.sleep(10)
 
             left_alone("8 a way home stopped half way", lambda: slew(70.0, 76.0, during=HOMING, after=FREE))

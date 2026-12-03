@@ -489,7 +489,12 @@ class PiFinderMountBridge : public INDI::DefaultDevice
         // from the actual "this is a new target, not an ordinary correction
         // re-anchor" sites - see OriginalTargetNP's own header comment for
         // which those are.
-        void setOriginalTarget(double jnowRA, double jnowDec);
+        // chosen=false: a position the Bridge only holds after a move by hand (direction buttons, a push by hand) - it becomes the
+        // hold, but not the Push-To the three Push-To buttons go back to (see PushToTargetNP).
+        void setOriginalTarget(double jnowRA, double jnowDec, bool chosen = true);
+
+        // The Push-To re-precessed to current JNow (see PushToTargetNP). Returns false if there is none yet.
+        bool getPushToJNow(double &ra, double &dec);
 
         // Re-precesses the fixed J2000 OriginalTargetNP to current JNow -
         // same computation ORIGINAL_TARGET_DRIFT's own readout already does
@@ -663,6 +668,16 @@ class PiFinderMountBridge : public INDI::DefaultDevice
         bool m_haveOriginalTarget = false;
         double m_originalTargetRA_J2000 = std::nan("");
         double m_originalTargetDec_J2000 = std::nan("");
+
+        // The Push-To: the last target somebody chose (a GoTo from any client or the hand controller, a push-to on PiFinder, Adopt
+        // this position), J2000. A move by hand does not change it, while OriginalTargetNP (what the Bridge holds) follows the hand
+        // move. "Send Push-To to PiFinder", "Goto Push-To", "Revert to Push-To" and the blue cross use this one (Axel, 2026-12-03:
+        // after a hand move the Push-To had become the new position, so the three buttons went to where the scope already was).
+        INumberVectorProperty PushToTargetNP;
+        INumber PushToTargetN[2];
+        bool m_havePushTo = false;
+        double m_pushToRA_J2000 = std::nan("");
+        double m_pushToDec_J2000 = std::nan("");
 
         // Read-only: current separation between PiFinder's live position and
         // OriginalTargetNP above (re-precessed to current JNow each tick for
