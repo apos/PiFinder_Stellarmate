@@ -1,7 +1,13 @@
-# Beamer version of the PFSM overview deck
+# PFSM Beamer decks
 
-`PFSM_overview.tex` — the PFSM overview deck, built on the
+Both decks are built on the
 **AVVP e.V. Beamer template** (<https://github.com/apos/beamer_template_AVVP_eV>).
+
+- `PFSM_overview.tex` — the PFSM overview deck for PiFinder and StellarMate developers.
+- `PFSM_vereinsabend_2026-12-03.tex` — 5-slide German talk for the AVVP club evening,
+  3 December 2026. The U1 video poster on the Mount Bridge slide links to the mp4 on the
+  presenter's Mac (`\PFSMvid` in the `.tex`); the poster image itself is in
+  `img/video_u1_thumbnail.jpg`, so the deck builds anywhere.
 
 ## Build
 
@@ -16,6 +22,9 @@ Light only: `lualatex -jobname=PFSM_overview_light "\def\PFSMlightbuild{}\input{
 
 Output: `PFSM_overview.pdf`.
 
+Club-evening deck: `lualatex PFSM_vereinsabend_2026-12-03.tex` (twice).
+Output: `PFSM_vereinsabend_2026-12-03.pdf` (committed, see `.gitignore`).
+
 ## What is vendored here
 
 Copied verbatim from the template repo so the deck builds standalone:
@@ -26,7 +35,8 @@ Copied verbatim from the template repo so the deck builds standalone:
 
 Screenshots are **not** copied — `\graphicspath` in the `.tex` points at
 `../../images/…` in this repo. `img/` holds the few pre-cropped regions the deck needs
-(`cc_map.png`, `sim_mount_c.png`, `sim_pf_c.png`, cropped from `docs/images/`).
+(`cc_map.png`, `sim_mount_c.png`, `sim_pf_c.png`, cropped from `docs/images/`), plus the
+U1 video poster `video_u1_thumbnail.jpg` for the club-evening deck.
 
 ## Keeping it in sync
 
