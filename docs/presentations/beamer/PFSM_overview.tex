@@ -269,14 +269,16 @@ PiFinder is patched in place, never forked. The mount side is generic INDI.
 \end{frame}
 
 \begin{frame}[t]{Versions \& platforms}
-\textbf{PiFinder 2.6.3 \quad$\cdot$\quad StellarMate OS 2.3.0}
+\textbf{PFSM 3.3.3 \quad$\cdot$\quad PiFinder 2.6.4 \quad$\cdot$\quad StellarMate OS 2.4.0}
 \begin{itemize}
-\item Pi 4 — fully tested.
-\item Pi 5 — fully tested.
-\item UTM x86 — install + Control Center + Mount Bridge vs.\ the Simulator (no real solving).
+\item \textbf{Pi 5} — automated regression run; GoTo and alignment on the simulated sky; a real OnStep indoors.
+\item \textbf{Pi 4} — OnStep over USB, GoTo with PiFinder solving during the slew (simulated sky, Dec 2026).
+\item \textbf{x86} (stellarmate-vm, QEMU/KVM) — full regression run: 62 passed, 1 flaky.
+\item \textbf{Real sky} — field use with 2.x; 3.x still to be confirmed under the real sky.
 \end{itemize}
 \medskip{}
-Pinned to a fixed release tag, not the upstream \emph{release} branch.
+PiFinder is pinned to a fixed release tag, not the upstream \emph{release} branch.\\
+3.x is ``not stable yet'' — a release for people who help testing.
 \end{frame}
 
 \begin{frame}[t]{Prerequisites}
@@ -310,14 +312,16 @@ Pinned to a fixed release tag, not the upstream \emph{release} branch.
 
 \begin{frame}[t]{Stdlib only — by necessity}
 \begin{columns}[T]
-\column{0.34\textwidth}
+\column{0.46\textwidth}
+\small
 \begin{itemize}
 \item It bootstraps the very venv that PiFinder needs, so it can't depend on one.
 \item \code{http.server} on \code{:8777}, polled every 1--2\,s.
 \item HTTP Basic auth against the system account (PAM).
+\item A good password is cached 60\,s (HMAC, memory only): one PAM check per request starved the solver.
 \end{itemize}
-\column{0.64\textwidth}
-\vspace*{-11mm}\hfill\includegraphics[height=0.92\textheight,keepaspectratio]{cc_full_page}
+\column{0.52\textwidth}
+\vspace*{-11mm}\hfill\includegraphics[height=0.86\textheight,keepaspectratio]{cc_full_page}
 \end{columns}
 \end{frame}
 
@@ -380,7 +384,7 @@ The rule: verify real state, never ``the process is alive''.
 Pick the \textbf{role} at setup:
 \smallskip{}
 \begin{center}
-\includegraphics[width=\linewidth,keepaspectratio]{cc_roles}
+\includegraphics[width=0.78\linewidth,keepaspectratio]{cc_roles}
 \end{center}
 \medskip{}
 \begin{itemize}
@@ -389,7 +393,7 @@ Pick the \textbf{role} at setup:
 \end{itemize}
 \vspace{0.2em}
 \begin{center}
-\includegraphics[width=0.9\linewidth,keepaspectratio]{cc_install}
+\includegraphics[width=0.6\linewidth,keepaspectratio]{cc_install}
 \end{center}
 \end{frame}
 
@@ -415,21 +419,30 @@ Pick the \textbf{role} at setup:
 \item \textbf{Auto-correct on drift}\\ Sync past the threshold
 \item \textbf{Goto-Forward}\\ real Goto, then settle \& refine
 \end{enumerate}
+\smallskip
+{\footnotesize Default: Verify / Alert. Hands off while guiding, during Ekos alignments and while parked; uncertain solves are not used ($10^{-8}$); Off stops the Bridge's own slew.}
 \column{0.54\textwidth}
 \includegraphics[width=\linewidth,height=0.66\textheight,keepaspectratio]{cc_map}
 \end{columns}
 \end{frame}
 
-\begin{frame}[t]{Generic INDI, nothing mount-specific}
-Only \code{EQUATORIAL\_EOD\_COORD} + \code{ON\_COORD\_SET} — never a mount command.
+\begin{frame}[t]{Generic INDI core, OnStep extras}
+The core uses only \code{EQUATORIAL\_EOD\_COORD} + \code{ON\_COORD\_SET} — any INDI mount.
 \begin{columns}[T]
-\column{0.33\textwidth}
-\begin{itemize}
-\item Multi-Point Alignment (\#191) — automated multi-star run.
-\item Reposition detection — adopt or revert a move.
-\item Shadow Sync — mirror onto a non-driving device.
+\column{0.40\textwidth}
+\footnotesize\setlength{\itemsep}{0pt}
+\begin{itemize}\setlength{\itemsep}{0pt}
+\item Any GoTo (KStars, Ekos, app, PiFinder) ends on the object.
+\item Hand move: adopt the new position, the Push-To stays.
+\item Own-alignment mounts: never synced unasked.
+\item Multi-Point Alignment (\#191), Shadow Sync.
 \end{itemize}
-\column{0.65\textwidth}
+\textbf{OnStep only}
+\begin{itemize}\setlength{\itemsep}{0pt}
+\item Hand-controller GoTos followed (network or USB).
+\item Real OnStep alignment, \emph{Save to OnStep}.
+\end{itemize}
+\column{0.58\textwidth}
 \hfill\includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{kstars_menu}
 \end{columns}
 \end{frame}
@@ -465,7 +478,37 @@ Stock INDI Telescope Simulator — Sync or GoTo like a real mount.
 \item \textbf{\code{FOLLOW\_MOUNT\_DEVICE}} (\#239) — optionally dead-reckon along a mount's slews.
 \end{itemize}
 \medskip{}
-Next (v3.x): render a GSC star field and run PiFinder's real solver on it — issue \#344.
+Fast and cheap, but no solver runs. That is what the GSC simulation adds.
+\end{frame}
+
+\begin{frame}[t]{Real Hardware + GSC Simulation (since 3.0, \#344)}
+\begin{itemize}
+\item Replaces the camera frame with a star field from the GSC catalogue.
+\item PiFinder's \textbf{real} Cedar / tetra3 solver solves it — same code path as under the sky.
+\item Follows the mount over INDI: alignment point, misalignment, Syncs absorbed, hand-controller moves.
+\item GoTo landing error grows with the slew; none / typical / large, changeable while it runs.
+\item Follows the mount the Mount Bridge uses — OnStep, any INDI mount, or the Telescope Simulator.
+\item Watchdog: restarts a dead follower, survives updates and reboots.
+\end{itemize}
+\medskip{}
+Runs the regression suite (\code{test\_tools/run\_regression.sh}) on a Pi or x86, no sky needed.
+\end{frame}
+
+% ============================================================
+\subsection{Findings}
+% ============================================================
+
+\begin{frame}[t]{Findings for driver and app developers}
+\footnotesize
+\begin{enumerate}\setlength{\itemsep}{1pt}
+\item \textbf{\code{tcflush()} does nothing on a TCP socket.} A late LX200 reply stayed queued, every later request got the previous answer: RA and Dec swapped. Fix: drain first, check the reply's format.
+\item \textbf{A Sync can poison a driver's own alignment model.} The Telescope Simulator adds a point per Sync; differing landing errors made later GoTos land 34$'$ off (\#744). Fix there: a shifted GoTo.
+\item \textbf{libindi \code{watchProperty()} drops every other property of the device} — after a retry the Bridge no longer saw PiFinder's target.
+\item \textbf{Anything printed to stdout lands in the INDI stream.} An HTML error page from port 80 silenced the Bridge for $\sim$51\,s (\#385).
+\item \textbf{Port 8765 is taken by Ekos's own MCP server (``Stella'')} — the Control Center moved to 8777 (\#481).
+\item \textbf{A hand move is not a new target.} The Bridge holds the new position; the Push-To stays (\code{PUSH\_TO\_TARGET}).
+\item \textbf{Open:} an OnStep reports \code{AltAZ} in its firmware while INDI shows \code{EQ\_GEM} — not yet understood.
+\end{enumerate}
 \end{frame}
 
 % ============================================================
@@ -475,16 +518,18 @@ Next (v3.x): render a GSC star field and run PiFinder's real solver on it — is
 \subsection{Upstream: PiFinder}
 
 \begin{frame}[t]{PiFinder — patches that aren't PFSM-specific}
-\code{docs/upstream\_patch\_inventory.md}
+\code{docs/upstream\_patch\_inventory.md} \quad {\footnotesize (\code{diffs/}: 36 patch files, PiFinder 2.6.4)}
 \begin{itemize}
-\item \textbf{Multi-client \code{pos\_server.py}} — a thread per connection. It served one client at a time; SkySafari, Stellarium, KStars and our LX200 driver all want it at once. \code{(docs/concepts/pos\_server\_multi\_client\_architecture.md)}
-\item Test Mode toggle + status readback — a reliable API trigger.
-\item Camera-process resilience — fall back to the debug camera instead of crashing.
-\item \code{all\_ips()} — show every network address, not just the default route.
+\footnotesize
+\item \textbf{Multi-client \code{pos\_server.py}} — a thread per connection. It served one client at a time; SkySafari, Stellarium, KStars and our LX200 driver all want it at once.
+\item \code{pos\_server.py}: declinations between 0 and $-1^\circ$ were sent with the wrong sign.
 \item LX200 ``no position yet'' — return \code{None}, not a parseable fake coordinate.
-\item Near-pole \code{/api/fake\_solve} RA — filed as \code{brickbots/PiFinder\#645}.
+\item \code{POST /api/align} from an external RA/Dec — aligns PiFinder to the mount.
+\item Test Mode toggle + status readback; camera-process resilience; \code{all\_ips()}.
+\item Near-pole \code{/api/fake\_solve} RA — \code{brickbots/PiFinder\#645}, still open.
 \end{itemize}
-Ready-to-file PR text: \code{docs/upstream\_pr\_templates.md}.
+Ready-to-file PR text: \code{docs/upstream\_pr\_templates.md}.\\
+Before a pin change: \code{test\_tools/patch\_drift\_check.py} dry-runs every patch against new PiFinder tags.
 \end{frame}
 
 \subsection{App: StellarMate}
@@ -496,6 +541,7 @@ What a thin integration needs:
 \item Add / remove just the PiFinder drivers.
 \item Pick ``the mount'' from the loaded drivers.
 \item Three Coupling presets, in PiFinder's words.
+\item Hands off while Ekos guides or aligns — PFSM already watches both (guiding: \code{EXTERNAL\_HOLD}).
 \end{itemize}
 The coupling logic is already framework-agnostic Python — a thin adapter ports it.\\
 Concept: \code{docs/concepts/mount\_bridge\_web\_integration.md}.
@@ -509,7 +555,7 @@ Concept: \code{docs/concepts/mount\_bridge\_web\_integration.md}.
 \item Coupling presets $\rightarrow$ a segmented control.
 \item Quick Actions $\rightarrow$ buttons on that card.
 \end{itemize}
-APIs already exist: \code{/api/mount\_bridge\_*}, or the INDI properties directly.
+{\small APIs already exist: \code{/api/mount\_bridge\_*} (send \code{X-CC-Client-Id}, else HTTP 428), or the INDI properties directly: \code{PUSH\_TO\_TARGET}, \code{TARGET\_STATUS}, \code{POSITIONING\_STATUS}, \code{SOLVE\_CERTAINTY}.}
 \column{0.56\textwidth}
 \includegraphics[width=\linewidth,height=0.62\textheight,keepaspectratio]{cc_map}
 \end{columns}
@@ -522,18 +568,20 @@ APIs already exist: \code{/api/mount\_bridge\_*}, or the INDI properties directl
 \begin{frame}[t]{Roadmap \& where to jump in}
 \begin{columns}[T]
 \column{6cm}
-\textbf{v2.x — consolidate}
+\textbf{Done in 2.x / 3.x}
 \begin{itemize}
-\item Harden \& test what exists.
-\item Send selected patches upstream.
-\item A guiding watcher.
+\item GoTo from anywhere ends on the object.
+\item Guiding and Ekos alignments pause the Bridge.
+\item OnStep hand controller \& alignment.
+\item GSC-solving simulator (\#344).
 \end{itemize}
 \column{6cm}
-\textbf{v3.x — integrate}
+\textbf{Next}
 \begin{itemize}
-\item Deeper SMOS integration (\#35, \#36).
-\item PFSM actions in the PiFinder app (\#43).
-\item A ``real'' GSC-solving simulator (\#344).
+\item 3.x stable under the real sky.
+\item Dobson on an EQ platform: ST4, polar alignment.
+\item HowTo videos (youtube.com/@HeyApos).
+\item Patches upstream; SMOS app integration (\#35, \#36).
 \end{itemize}
 \end{columns}
 \vskip1em
@@ -549,9 +597,10 @@ APIs already exist: \code{/api/mount\_bridge\_*}, or the INDI properties directl
 \begin{itemize}
 \item Outlook
 \begin{itemize}
-\item Real-sky solver simulation (\#344).
+\item 3.x confirmed under the real sky.
 \item Selected patches back to \code{brickbots/PiFinder}.
 \item App-side coupling controls.
+\item EQ platform with ST4 guiding and polar alignment.
 \end{itemize}
 \end{itemize}
 \end{frame}
