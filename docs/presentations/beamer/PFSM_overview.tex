@@ -53,6 +53,7 @@
 
 
 % Mount Bridge controls as the Control Center shows them in 3.3.3 (drawn from gui_installer/status_page.html; the screenshots in docs/images are from 2026-09)
+% Drawn fallback of the INDI Mount Bridge tile (3.3.3); slides now use real screenshots (img/cc_mount_bridge_*).
 \newcommand{\PFSMcouplingpanel}{%
 \begin{tikzpicture}[x=1cm,y=1cm,
   pnl/.style={draw=AVVPGrey!60!white, rounded corners=3pt, fill=black!85},
@@ -125,6 +126,449 @@ for PiFinder and StellarMate developers}
 % ============================================================
 
 \subsection{For newcomers}
+
+\begin{frame}[t]{Two problems, two projects}
+\begin{columns}[T]
+\column{6cm}
+\textbf{Where am I pointing?}
+\begin{itemize}
+\item A Dobson or push-to EQ has no encoders.
+\item \textbf{PiFinder}: camera + plate-solver, live sky position.
+\end{itemize}
+\column{6cm}
+\textbf{Drive the whole rig}
+\begin{itemize}
+\item Camera, mount, guiding, focus.
+\item \textbf{StellarMate}: INDI, KStars / Ekos, the app.
+\end{itemize}
+\end{columns}
+\vspace{1.0em}
+\begin{center}
+\begin{tikzpicture}[
+  chip/.style={draw=AVVPBlue, line width=0.8pt, rounded corners=2pt, fill=AVVPBg,
+               text=white, minimum width=1.75cm, minimum height=1.15cm, align=center,
+               font=\tiny, inner sep=3pt},
+  arr/.style={-{Stealth[length=1.8mm,width=1.3mm]}, AVVPBlue, line width=0.7pt},
+  icon/.style={line width=0.8pt, AVVPBlue}
+]
+% --- icon glyphs, drawn to a common ~0.7cm footprint ---
+\newcommand{\iconCamera}{\begin{tikzpicture}[baseline=-0.1cm]
+  \draw[icon,rounded corners=1pt] (-0.3,-0.18) rectangle (0.3,0.18);
+  \draw[icon] (-0.1,0.18) rectangle (0.1,0.26);
+  \draw[icon] (0,0) circle (0.11);
+\end{tikzpicture}}
+\newcommand{\iconSolve}{\begin{tikzpicture}[baseline=-0.1cm]
+  \draw[icon] (0,0) circle (0.27);
+  \draw[icon] (0,0) circle (0.12);
+  \draw[icon,line width=0.6pt] (-0.34,0) -- (0.34,0);
+  \draw[icon,line width=0.6pt] (0,-0.34) -- (0,0.34);
+\end{tikzpicture}}
+\newcommand{\iconStar}{\begin{tikzpicture}[baseline=-0.1cm]
+  \foreach \a in {0,45,90,135}{\draw[icon,line width=0.7pt]
+    ({0.28*cos(\a)},{0.28*sin(\a)}) -- ({-0.28*cos(\a)},{-0.28*sin(\a)});}
+  \filldraw[AVVPSpark] (0,0) circle (0.05);
+\end{tikzpicture}}
+\newcommand{\iconPlug}{\begin{tikzpicture}[baseline=-0.1cm]
+  \draw[icon,rounded corners=1pt] (-0.22,-0.16) rectangle (0.22,0.08);
+  \draw[icon,line width=1.0pt] (-0.1,0.08) -- (-0.1,0.27);
+  \draw[icon,line width=1.0pt] (0.1,0.08) -- (0.1,0.27);
+\end{tikzpicture}}
+\newcommand{\iconMonitor}{\begin{tikzpicture}[baseline=-0.1cm]
+  \draw[icon,rounded corners=1pt] (-0.3,0.0) rectangle (0.3,0.32);
+  \draw[icon] (0,0) -- (0,-0.14);
+  \draw[icon] (-0.14,-0.14) -- (0.14,-0.14);
+\end{tikzpicture}}
+\newcommand{\iconPhone}{\begin{tikzpicture}[baseline=-0.1cm]
+  \draw[icon,rounded corners=2pt] (-0.16,-0.3) rectangle (0.16,0.3);
+  \draw[icon,line width=0.6pt] (-0.08,-0.22) -- (0.08,-0.22);
+\end{tikzpicture}}
+% --- PiFinder: a straight pipeline ---
+\node[chip] (cam)   at (0,0)    {\iconCamera\\[1pt]Camera};
+\node[chip] (solve) at (2.15,0) {\iconSolve\\[1pt]Plate-solver};
+\node[chip] (pos)   at (4.3,0)  {\iconStar\\[1pt]Sky position};
+\draw[arr] (cam) -- (solve);
+\draw[arr] (solve) -- (pos);
+% --- StellarMate: two front ends, one INDI hub ---
+\node[chip] (indi)   at (7.3,0)      {\iconPlug\\[1pt]INDI};
+\node[chip] (kstars) at (10.0,0.68)  {\iconMonitor\\[1pt]KStars/Ekos};
+\node[chip] (app)    at (10.0,-0.68) {\iconPhone\\[1pt]App};
+\draw[arr] (kstars) -- (indi);
+\draw[arr] (app) -- (indi);
+\draw[-{Stealth[length=2mm,width=1.4mm]}, AVVPSpark, dashed, line width=0.9pt] (pos) -- (indi);
+\end{tikzpicture}
+\end{center}
+\end{frame}
+
+\begin{frame}[t]{PFSM is the wiring. INDI is the connector.}
+\begin{itemize}
+\item \textbf{PiFinder} exposes its solved position as an INDI telescope.
+\item \textbf{Mount Bridge} couples that to any INDI mount (optional).
+\item \textbf{Your rig} — KStars / Ekos, the mount, the app — stays unchanged.
+\end{itemize}
+\medskip{}
+PiFinder is patched in place, never forked. The mount side is generic INDI.
+\vspace{0.6em}
+\begin{center}
+\begin{tikzpicture}[
+  node distance=2.0cm and 2.3cm,
+  box/.style={draw=AVVPBlue, line width=0.9pt, rounded corners=3pt, fill=AVVPBg,
+              text=white, minimum width=3.5cm, minimum height=1.3cm, align=center,
+              font=\footnotesize, inner sep=7pt},
+  boxopt/.style={box, draw=AVVPSpark, dashed},
+  boxrig/.style={box, draw=AVVPGrey!70!white},
+  lbl/.style={font=\tiny, text=AVVPGrey},
+  arr/.style={-{Stealth[length=2.2mm,width=1.6mm]}, AVVPBlue, line width=0.9pt},
+  arropt/.style={arr, AVVPSpark, dashed},
+  arrrig/.style={arr, AVVPGrey!70!white}
+]
+\node[box]              (pf) {\textbf{PiFinder}\\[2pt]INDI telescope};
+\node[boxopt, right=of pf] (mb) {\textbf{Mount Bridge}\\[2pt]optional};
+\node[box, right=of mb] (mt) {\textbf{Your mount's}\\[2pt]driver — generic INDI};
+\node[boxrig, below=1.3cm of mb] (rig) {\textbf{Your rig}\\[2pt]KStars/Ekos, the app — unchanged};
+\draw[arr]    (pf) -- (mb) node[midway, yshift=7pt, lbl] {solved position};
+\draw[arropt] (mb) -- (mt) node[midway, yshift=7pt, lbl] {EQUATORIAL\_EOD\_COORD};
+\draw[arrrig] (rig) -- (mt.south);
+\end{tikzpicture}
+\end{center}
+\end{frame}
+
+% ============================================================
+\subsection{Project summary \& focus}
+% ============================================================
+
+\begin{frame}[t]{What PFSM is — and is not}
+\begin{columns}[T]
+\column{0.5\textwidth}
+\textbf{\color{AVVPSpark}Is}
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item A setup script — installs \& patches PiFinder onto StellarMate OS.
+\item \code{diffs/*.diff} patches on a stock checkout.
+\item Three INDI drivers — LX200, Mount Bridge, Simulator.
+\item A web Control Center (port 8777).
+\end{itemize}
+\column{0.48\textwidth}
+\textbf{\color{AVVPSpark}Is not}
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item A fork of PiFinder or StellarMate.
+\item A replacement for the INDI Control Panel.
+\item Tied to one PiFinder version — only the stable \code{/api/*}.
+\end{itemize}
+\end{columns}
+\medskip
+\textbf{Why INDI:} both sides already speak it — no per-mount code.\\[0.5ex]
+{\footnotesize PFSM 3.3.3 $\cdot$ PiFinder 2.6.4 $\cdot$ StellarMate OS 2.4.0\\ Runs on Raspberry Pi 5, Pi 4 and x86; base is a current StellarMate OS.}
+\end{frame}
+
+\begin{frame}[t]{How PFSM started — why StellarMate OS and INDI}
+\textbf{It began as one install script} (\code{pifinder\_stellarmate\_setup.sh}, March 2025):
+bring open-source projects from different platforms (Ubuntu, Debian, Arch, \ldots) together on \emph{one} system.\\[0.8ex]
+\begin{columns}[T]
+\column{0.32\textwidth}
+\footnotesize
+\textbf{\color{AVVPSpark}One Debian system}
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item Python and Linux projects install side by side.
+\item Clear early: it has to be Debian-based.
+\end{itemize}
+\column{0.33\textwidth}
+\footnotesize
+\textbf{\color{AVVPSpark}StellarMate OS}
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item Open source at its core: KStars, Ekos, INDI.
+\item Dual licensing: open source that can also earn money — and so offers professional service and support.
+\end{itemize}
+\column{0.33\textwidth}
+\footnotesize
+\textbf{\color{AVVPSpark}INDI}
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item Open driver stack, open to third-party vendor drivers.
+\item Mature architecture and a long history; still evolving, and adaptable alongside INDIGO and ASCOM Alpaca.
+\end{itemize}
+\end{columns}
+\vskip0pt plus.5fill
+\begin{center}
+{\large\textbf{PFSM would not exist without INDI.}}
+\end{center}
+\vskip0pt plus.3fill
+\end{frame}
+
+% ============================================================
+\section{Implementation}
+% ============================================================
+
+\subsection{Control Center}
+
+\begin{frame}[t]{Why a Control Center}
+\begin{columns}[T]
+\column{0.46\textwidth}
+\begin{itemize}
+\item \textbf{Use-case centred} — pick what you want to do; PFSM takes care of the details.
+\item Control install and update — from anywhere, phone or desktop.
+\item Switch between real hardware and the simulated sky with one tile.
+\item Traffic lights from real checks: \emph{Cam} turns green only after a real capture.
+\end{itemize}
+\column{0.52\textwidth}
+\vspace*{-11mm}\hfill\includegraphics[height=0.86\textheight,keepaspectratio]{cc_status_full}
+\end{columns}
+\end{frame}
+
+
+\begin{frame}[t]{Mount Bridge, without the INDI panel}
+\begin{columns}[T]
+\column{0.40\textwidth}
+\footnotesize
+\begin{itemize}\setlength{\itemsep}{2pt}
+\item \textbf{Sync positions (once)} — in either direction.
+\item \textbf{Push-To} — send the user's target to PiFinder, go there, go back, stop.
+\item \textbf{Mount has its own alignment} — one tick, the Bridge never syncs it.
+\item \textbf{Multi-Point Alignment} — folded until needed.
+\item \textbf{Coupling} — three presets, one click.
+\item \textbf{Settings} — role and hardware mode, with live status.
+\end{itemize}
+\column{0.60\textwidth}
+\vspace*{-4mm}\hfill\includegraphics[width=\linewidth,height=0.83\textheight,keepaspectratio]{cc_mount_bridge_goto_forward}
+\end{columns}
+\end{frame}
+
+% ============================================================
+\subsection{PF LX200 \& Mount Bridge}
+% ============================================================
+
+\begin{frame}[t]{Three building blocks}
+\begin{enumerate}
+\item \textbf{PiFinder LX200} — INDI telescope, talks to PiFinder's \code{pos\_server.py} (TCP 4030). Reports the solved position; a GoTo becomes a push-to; no Sync. Required.
+\item \textbf{PiFinder Mount Bridge} — optional. Snoops PiFinder + the mount and couples them. Generic INDI only.
+\item \textbf{Your mount's driver} — not ours. Only for a motorised mount.
+\end{enumerate}
+\medskip{}
+\begin{center}
+\includegraphics[width=0.82\linewidth,keepaspectratio]{mb_diagram}
+\end{center}
+\end{frame}
+
+\begin{frame}[t]{The Coupling Dial — three presets and Off}
+\begin{columns}[T]
+\column{0.47\textwidth}
+\footnotesize
+\textbf{\color{AVVPSpark}Visual} — never slews, any mount
+\begin{itemize}\setlength{\itemsep}{0pt}
+\item \textbf{Verify / Alert only} (default) — watch the drift, warn.
+\item \textbf{Auto-correct (Sync)} — Sync the mount past the threshold.
+\end{itemize}
+\textbf{\color{AVVPSpark}GoTo} — Goto-capable mount
+\begin{itemize}\setlength{\itemsep}{0pt}
+\item Follows the latest deliberate target: a PiFinder push-to \emph{or} a mount GoTo (KStars, Ekos, app, SkySafari, controller).
+\item Slews, verifies the landing, refines.
+\end{itemize}
+\textbf{\color{AVVPSpark}Off} — \emph{Decouple}; stops the Bridge's own slew.
+\column{0.51\textwidth}
+{\scriptsize\color{AVVPGrey} GoTo active, following the mount's target:}\\
+\includegraphics[width=\linewidth,keepaspectratio]{cc_coupling_goto}\\[0.8ex]
+{\scriptsize\color{AVVPGrey} Off: actions that move the mount are greyed out.}\\
+\includegraphics[width=\linewidth,keepaspectratio]{cc_coupling_off}\\[0.6ex]
+{\scriptsize\color{AVVPGrey} INDI: \code{BRIDGE\_MODE} = Off / Verify-Alert / Auto-correct / Goto-Forward. Hands off while guiding, aligning or parked.}
+\end{columns}
+\end{frame}
+
+\begin{frame}[t]{Generic INDI — the driver decides}
+The core uses only \code{EQUATORIAL\_EOD\_COORD} + \code{ON\_COORD\_SET} — any INDI mount.
+\begin{columns}[T]
+\column{0.52\textwidth}
+\footnotesize
+\begin{itemize}\setlength{\itemsep}{0pt}
+\item Any GoTo (KStars, Ekos, app, PiFinder) ends on the object.
+\item Hand move: adopt the new position, the Push-To stays.
+\item Multi-Point Alignment (\#191), Shadow Sync.
+\end{itemize}
+\textbf{\color{AVVPSpark}Sync and alignment: up to the driver}
+\begin{itemize}\setlength{\itemsep}{0pt}
+\item Whether a Sync or alignment point becomes a model in the mount controller depends on the driver — not on PFSM or INDI.
+\item PFSM adapts: \emph{Mount has its own alignment} = never synced unasked.
+\item Where a driver reports more (OnStep: controller GoTo, running alignment), the Bridge uses it.
+\end{itemize}
+\column{0.46\textwidth}
+\hspace*{-0.08\linewidth}\includegraphics[width=1.08\linewidth,height=0.66\textheight,keepaspectratio]{kstars_menu}
+\end{columns}
+\end{frame}
+
+% ============================================================
+\subsection{GSC sky simulation}
+% ============================================================
+
+\begin{frame}[t]{GSC sky simulation — the real solver}
+The default way to test PFSM since 3.0 (\#344), no sky needed: only the photons are synthetic.
+\vspace{0.2em}
+\begin{center}
+\begin{tikzpicture}[
+  stp/.style={draw=AVVPBlue, line width=0.9pt, rounded corners=3pt, fill=AVVPBg, text=white,
+              minimum width=2.45cm, minimum height=1.25cm, align=center, font=\scriptsize},
+  own/.style={stp, draw=AVVPSpark},
+  arr/.style={AVVPGrey!80!white, line width=0.9pt, -{Stealth[length=2.2mm]}},
+  lbl/.style={font=\tiny, text=AVVPGrey!90!white}
+]
+\node[stp] (mnt) at (0,0) {Mount reports\\RA/Dec over INDI};
+\node[own] (fol) at (3.15,0) {Sky follower\\renders GSC stars\\there (PNG)};
+\node[stp] (img) at (6.3,0) {PiFinder Test Mode\\camera reads\\the picture};
+\node[stp] (slv) at (9.45,0) {Cedar / tetra3\\real solve,\\real IMU};
+\node[stp] (lx)  at (9.45,-2.1) {PiFinder LX200\\(INDI)};
+\node[own] (mb)  at (6.3,-2.1) {Mount Bridge\\verifies, refines};
+\draw[arr] (mnt) -- (fol);
+\draw[arr] (fol) -- (img);
+\draw[arr] (img) -- (slv);
+\draw[arr] (slv) -- node[right, lbl] {\code{pos\_server}} (lx);
+\draw[arr] (lx) -- (mb);
+\draw[arr] (mb) -| node[pos=0.25, below, lbl] {GoTo / Sync} (mnt);
+\end{tikzpicture}
+\end{center}
+\vspace{0.1em}
+The test sky has real-world errors: misalignment, landing error, hand moves, horizon.\\[0.4ex]
+{\footnotesize Control Center: mode tile \emph{Real Hardware + GSC Simulation}. Follower: \code{test\_tools/pifinder\_sky\_follow.py}, writes \code{\textasciitilde/PiFinder/test\_images/pifinder\_debug\_02.png}.}
+\end{frame}
+
+% ============================================================
+\section{Contribute}
+% ============================================================
+
+\subsection{Upstream: PiFinder}
+
+\begin{frame}[t]{PiFinder — patches that aren't PFSM-specific}
+\code{docs/upstream\_patch\_inventory.md} \quad {\footnotesize (\code{diffs/}: 36 patch files, PiFinder 2.6.4)}
+\begin{itemize}
+\footnotesize
+\item \textbf{Multi-client \code{pos\_server.py}} — a thread per connection. It served one client at a time; SkySafari, Stellarium, KStars and our LX200 driver all want it at once.
+\item \code{pos\_server.py}: declinations between 0 and $-1^\circ$ were sent with the wrong sign.
+\item LX200 ``no position yet'' — return \code{None}, not a parseable fake coordinate.
+\item \code{POST /api/align} from an external RA/Dec — aligns PiFinder to the mount.
+\item Test Mode toggle + status readback; camera-process resilience; \code{all\_ips()}.
+\item Near-pole \code{/api/fake\_solve} RA — \code{brickbots/PiFinder\#645}, still open.
+\end{itemize}
+Ready-to-file PR text: \code{docs/upstream\_pr\_templates.md}.\\
+Before a pin change: \code{test\_tools/patch\_drift\_check.py} dry-runs every patch against new PiFinder tags.
+\end{frame}
+
+\subsection{App: StellarMate}
+
+\begin{frame}[t]{StellarMate app: three widgets, no new backend}
+\begin{columns}[T]
+\column{0.44\textwidth}
+\footnotesize
+\textbf{Everything the app needs already exists.}
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item Start / stop the profile, add the PiFinder drivers, pick the mount.
+\item Status badges $\rightarrow$ a status card.
+\item Coupling presets $\rightarrow$ a segmented control.
+\item Quick Actions $\rightarrow$ buttons on that card.
+\end{itemize}
+Data: the Bridge's INDI properties (\code{PUSH\_TO\_TARGET}, \code{TARGET\_STATUS}, \code{POSITIONING\_STATUS}) or \code{/api/mount\_bridge\_*}. Hands off while Ekos guides or aligns is already built in.
+\column{0.54\textwidth}
+\includegraphics[width=\linewidth,keepaspectratio]{cc_mount_bridge_status_sky_goto_forward}\\[0.4ex]
+{\scriptsize\color{AVVPGrey} Control Center today: status card with sky map and the Bridge's own verdict (``Holding Push-To'').}
+\end{columns}
+\end{frame}
+
+% ============================================================
+\section*{Summary}
+% ============================================================
+
+\begin{frame}[t]{Roadmap \& where to jump in}
+\begin{columns}[T]
+\column{6cm}
+\textbf{Done in 2.x / 3.x}
+\begin{itemize}
+\item GoTo from anywhere ends on the object.
+\item Guiding and Ekos alignments pause the Bridge.
+\item OnStep hand controller \& alignment.
+\item GSC-solving simulator (\#344).
+\end{itemize}
+\column{6cm}
+\textbf{Next}
+\begin{itemize}
+\item 3.x stable under the real sky.
+\item Dobson on an EQ platform: ST4, polar alignment.
+\item HowTo videos (youtube.com/@HeyApos).
+\item Patches upstream; SMOS app integration (\#35, \#36).
+\end{itemize}
+\end{columns}
+\vskip1em
+\code{github.com/apos/PiFinder\_Stellarmate} \quad$\cdot$\quad GitHub Project 15
+\end{frame}
+
+\begin{frame}[t]{Two takeaways}
+\begin{enumerate}
+\item \textbf{PiFinder devs} — a triaged inventory of patches that belong upstream, PR text already written.
+\item \textbf{StellarMate devs} — the SMOS app could drive basic PFSM use with a thin adapter over existing APIs.
+\end{enumerate}
+\vskip0pt plus.5fill
+\begin{itemize}
+\item Outlook
+\begin{itemize}
+\item 3.x confirmed under the real sky.
+\item Selected patches back to \code{brickbots/PiFinder}.
+\item App-side coupling controls.
+\item EQ platform with ST4 guiding and polar alignment.
+\end{itemize}
+\end{itemize}
+\end{frame}
+
+\begin{frame}[plain]{}
+\begin{center}
+\vfill
+{\AVVPTitleFont\color{AVVPBlue}\Large Thanks — and clear skies.}\\[1.6em]
+\includegraphics[width=0.5\paperwidth,keepaspectratio]{\ifPFSMlight PiFinder-Stellarmate_Wortmarke_Positiv_fuer-hellen-hg\else PiFinder-Stellarmate_Wortmarke_Negativ_fuer-dunklen-hg\fi}\\[1.2em]
+{\small \ifPFSMlight\color{AVVPBg}\else\color{white}\fi\textcopyright{} github.com/apos 2026}\\[0.4em]
+{\footnotesize \textcolor{AVVPGrey}{Unofficial community project — not affiliated with StellarMate or PiFinder.}}
+\vfill
+\end{center}
+\end{frame}
+
+\appendix
+
+\section*{Appendix}
+
+\subsection*{Links}
+\begin{frame}[t]{Links}
+\begin{itemize}
+\item \href{https://github.com/apos/PiFinder_Stellarmate}{\code{github.com/apos/PiFinder\_Stellarmate}} — repo, README, docs.
+\item \href{https://github.com/apos/PiFinder_Stellarmate/blob/dev/docs/upstream_patch_inventory.md}{\code{docs/upstream\_patch\_inventory.md}} \; / \;
+      \href{https://github.com/apos/PiFinder_Stellarmate/blob/dev/docs/upstream_pr_templates.md}{\code{docs/upstream\_pr\_templates.md}}
+\item \href{https://github.com/apos/PiFinder_Stellarmate/blob/dev/docs/concepts/mount_bridge_web_integration.md}{\code{docs/concepts/mount\_bridge\_web\_integration.md}}
+\item \href{https://github.com/brickbots/PiFinder}{\code{brickbots/PiFinder}} — upstream \quad$\cdot$\quad
+      \href{https://github.com/brickbots/PiFinder/issues/645}{issue \#645} (near-pole RA)
+\item \href{https://github.com/users/apos/projects/15}{GitHub Project 15} — tracked roadmap.
+\end{itemize}
+\end{frame}
+
+
+\section*{Backlog}
+\subsection*{Backlog}
+\begin{frame}[t]{Backlog}
+Slides kept for questions and for a longer talk:
+\begin{columns}[T]
+\column{0.5\textwidth}
+\footnotesize
+\begin{itemize}\setlength{\itemsep}{0pt}
+\item Two problems, one telescope
+\item Each project owns one half
+\item What PFSM is
+\item What PFSM is not
+\item Versions \& platforms
+\item Prerequisites
+\item Traffic-light badges
+\item The Web Manager — a ``Remote'' profile
+\end{itemize}
+\column{0.5\textwidth}
+\footnotesize
+\begin{itemize}\setlength{\itemsep}{0pt}
+\item Roles: where PiFinder and INDI run
+\item PiFinder LX200
+\item A test sky with real-world errors
+\item StellarMate — extending the SMOS app
+\item For the app: three widgets, no new backend
+\item Other test modes — no solver
+\item Findings for driver and app developers
+\end{itemize}
+\end{columns}
+\end{frame}
 
 \begin{frame}[t]{Two problems, one telescope}
 \begin{columns}[T]
@@ -247,43 +691,6 @@ for PiFinder and StellarMate developers}
 \end{center}
 \end{frame}
 
-\begin{frame}[t]{PFSM is the wiring. INDI is the connector.}
-\begin{itemize}
-\item \textbf{PiFinder} exposes its solved position as an INDI telescope.
-\item \textbf{Mount Bridge} couples that to any INDI mount (optional).
-\item \textbf{Your rig} — KStars / Ekos, the mount, the app — stays unchanged.
-\end{itemize}
-\medskip{}
-PiFinder is patched in place, never forked. The mount side is generic INDI.
-\vspace{0.6em}
-\begin{center}
-\begin{tikzpicture}[
-  node distance=2.0cm and 2.3cm,
-  box/.style={draw=AVVPBlue, line width=0.9pt, rounded corners=3pt, fill=AVVPBg,
-              text=white, minimum width=3.5cm, minimum height=1.3cm, align=center,
-              font=\footnotesize, inner sep=7pt},
-  boxopt/.style={box, draw=AVVPSpark, dashed},
-  boxrig/.style={box, draw=AVVPGrey!70!white},
-  lbl/.style={font=\tiny, text=AVVPGrey},
-  arr/.style={-{Stealth[length=2.2mm,width=1.6mm]}, AVVPBlue, line width=0.9pt},
-  arropt/.style={arr, AVVPSpark, dashed},
-  arrrig/.style={arr, AVVPGrey!70!white}
-]
-\node[box]              (pf) {\textbf{PiFinder}\\[2pt]INDI telescope};
-\node[boxopt, right=of pf] (mb) {\textbf{Mount Bridge}\\[2pt]optional};
-\node[box, right=of mb] (mt) {\textbf{Your mount's}\\[2pt]driver — generic INDI};
-\node[boxrig, below=1.3cm of mb] (rig) {\textbf{Your rig}\\[2pt]KStars/Ekos, the app — unchanged};
-\draw[arr]    (pf) -- (mb) node[midway, yshift=7pt, lbl] {solved position};
-\draw[arropt] (mb) -- (mt) node[midway, yshift=7pt, lbl] {EQUATORIAL\_EOD\_COORD};
-\draw[arrrig] (rig) -- (mt.south);
-\end{tikzpicture}
-\end{center}
-\end{frame}
-
-% ============================================================
-\subsection{Project summary \& focus}
-% ============================================================
-
 \begin{frame}[t]{What PFSM is}
 \begin{itemize}
 \item \textbf{A setup script} — installs \& patches PiFinder onto StellarMate OS.
@@ -303,7 +710,6 @@ PiFinder is patched in place, never forked. The mount side is generic INDI.
 \item \textbf{Not PiFinder-version-specific} — talks only to the stable \code{/api/*}.
 \end{itemize}
 \end{frame}
-
 
 \begin{frame}[t]{Versions \& platforms}
 \textbf{PFSM 3.3.3 \quad$\cdot$\quad PiFinder 2.6.4 \quad$\cdot$\quad StellarMate OS 2.4.0}
@@ -326,27 +732,6 @@ Test state per release: README and CHANGELOG.
 \end{itemize}
 \end{frame}
 
-% ============================================================
-\section{Implementation}
-% ============================================================
-
-\subsection{Control Center}
-
-\begin{frame}[t]{Why a Control Center}
-\begin{columns}[T]
-\column{0.46\textwidth}
-\begin{itemize}
-\item \textbf{Use-case centred} — pick what you want to do; PFSM takes care of the details.
-\item Control install and update — from anywhere, phone or desktop.
-\item Switch between real hardware and the simulated sky with one tile.
-\item See at a glance that camera, IMU and GPS really work.
-\end{itemize}
-\column{0.52\textwidth}
-\vspace*{-11mm}\hfill\includegraphics[height=0.86\textheight,keepaspectratio]{cc_full_page}
-\end{columns}
-\end{frame}
-
-
 \begin{frame}[t]{Traffic-light badges}
 \begin{center}
 \includegraphics[width=0.92\linewidth,keepaspectratio]{badge_row}
@@ -359,38 +744,6 @@ Test state per release: README and CHANGELOG.
 \end{itemize}
 Every colour comes from a real check, not from ``the service is running'':\\
 \emph{Cam} turns green only after a real capture; a crashed camera shows red even while PiFinder's service reports ``active''.
-\end{frame}
-
-\begin{frame}[t]{Mount Bridge, without the INDI panel}
-\begin{columns}[T]
-\column{0.40\textwidth}
-\small
-\begin{itemize}\setlength{\itemsep}{2pt}
-\item \textbf{Sync positions (once)} — PiFinder $\rightarrow$ mount, mount $\rightarrow$ PiFinder.
-\item \textbf{Push-To} — the target the user chose: send it to PiFinder, go there, go back.
-\item \textbf{Multi-Point Alignment} — folded until needed.
-\item \textbf{Coupling} — three presets, one click.
-\item \textbf{Settings} — set once, folded.
-\end{itemize}
-\column{0.58\textwidth}
-\resizebox{\linewidth}{!}{\PFSMcouplingpanel}
-\end{columns}
-\end{frame}
-
-% ============================================================
-\subsection{PF LX200 \& Mount Bridge}
-% ============================================================
-
-\begin{frame}[t]{Three building blocks}
-\begin{enumerate}
-\item \textbf{PiFinder LX200} — INDI telescope. Reports the solved position; a GoTo becomes a push-to. Required.
-\item \textbf{PiFinder Mount Bridge} — optional. Snoops PiFinder + the mount and couples them. Generic INDI only.
-\item \textbf{Your mount's driver} — not ours. Only for a motorised mount.
-\end{enumerate}
-\medskip{}
-\begin{center}
-\includegraphics[width=0.82\linewidth,keepaspectratio]{mb_diagram}
-\end{center}
 \end{frame}
 
 \begin{frame}[t]{The Web Manager — a ``Remote'' profile}
@@ -425,90 +778,16 @@ Pick the \textbf{role} at setup:
 
 \begin{frame}[t]{PiFinder LX200}
 \begin{columns}[T]
-\column{0.34\textwidth}
+\column{0.30\textwidth}
+\small
 \begin{itemize}
 \item Talks LX200 to PiFinder's \code{pos\_server.py} (TCP 4030).
 \item Reports the solved position each poll; a GoTo is only a push-to.
 \item No Sync — PiFinder measures the truth every frame.
 \end{itemize}
-\column{0.64\textwidth}
-\hfill\includegraphics[width=\linewidth,height=0.74\textheight,keepaspectratio]{lx200_cp}
+\column{0.68\textwidth}
+\hfill\includegraphics[width=\linewidth,height=0.74\textheight,keepaspectratio]{pifinder_lx200_view}
 \end{columns}
-\end{frame}
-
-\begin{frame}[t]{The Coupling Dial — three presets and Off}
-\begin{columns}[T]
-\column{0.47\textwidth}
-\footnotesize
-\textbf{\color{AVVPSpark}Visual} — never slews, any mount
-\begin{itemize}\setlength{\itemsep}{0pt}
-\item \textbf{Verify / Alert only} (default) — watch the drift, warn.
-\item \textbf{Auto-correct (Sync)} — Sync the mount past the threshold.
-\end{itemize}
-\textbf{\color{AVVPSpark}GoTo} — Goto-capable mount
-\begin{itemize}\setlength{\itemsep}{0pt}
-\item Follows the latest deliberate target: a PiFinder push-to \emph{or} a mount GoTo (KStars, Ekos, app, SkySafari, controller).
-\item Slews, verifies the landing, refines.
-\end{itemize}
-\textbf{\color{AVVPSpark}Off} — \emph{Decouple}; stops the Bridge's own slew.
-\column{0.51\textwidth}
-\resizebox{\linewidth}{!}{\PFSMcouplingpanel}\\[0.6ex]
-{\scriptsize\color{AVVPGrey} INDI: \code{BRIDGE\_MODE} = Off / Verify-Alert / Auto-correct / Goto-Forward. Hands off while guiding, aligning or parked.}
-\end{columns}
-\end{frame}
-
-\begin{frame}[t]{Generic INDI — the driver decides}
-The core uses only \code{EQUATORIAL\_EOD\_COORD} + \code{ON\_COORD\_SET} — any INDI mount.
-\begin{columns}[T]
-\column{0.52\textwidth}
-\footnotesize
-\begin{itemize}\setlength{\itemsep}{0pt}
-\item Any GoTo (KStars, Ekos, app, PiFinder) ends on the object.
-\item Hand move: adopt the new position, the Push-To stays.
-\item Multi-Point Alignment (\#191), Shadow Sync.
-\end{itemize}
-\textbf{\color{AVVPSpark}Sync and alignment: up to the driver}
-\begin{itemize}\setlength{\itemsep}{0pt}
-\item Whether a Sync or alignment point becomes a model in the mount controller depends on the driver — not on PFSM or INDI.
-\item PFSM adapts: \emph{Mount has its own alignment} = never synced unasked.
-\item Where a driver reports more (OnStep: controller GoTo, running alignment), the Bridge uses it.
-\end{itemize}
-\column{0.46\textwidth}
-\hspace*{-0.08\linewidth}\includegraphics[width=1.08\linewidth,height=0.66\textheight,keepaspectratio]{kstars_menu}
-\end{columns}
-\end{frame}
-
-% ============================================================
-\subsection{GSC sky simulation}
-% ============================================================
-
-\begin{frame}[t]{GSC sky simulation — the real solver}
-The default way to test PFSM since 3.0 (\#344), no sky needed: only the photons are synthetic.
-\vspace{0.6em}
-\begin{center}
-\begin{tikzpicture}[
-  stp/.style={draw=AVVPBlue, line width=0.9pt, rounded corners=3pt, fill=AVVPBg, text=white,
-              minimum width=2.45cm, minimum height=1.25cm, align=center, font=\scriptsize},
-  own/.style={stp, draw=AVVPSpark},
-  arr/.style={AVVPGrey!80!white, line width=0.9pt, -{Stealth[length=2.2mm]}},
-  lbl/.style={font=\tiny, text=AVVPGrey!90!white}
-]
-\node[stp] (mnt) at (0,0) {Mount reports\\RA/Dec over INDI};
-\node[own] (fol) at (3.15,0) {Sky follower\\renders GSC stars\\there (PNG)};
-\node[stp] (img) at (6.3,0) {PiFinder Test Mode\\camera reads\\the picture};
-\node[stp] (slv) at (9.45,0) {Cedar / tetra3\\real solve,\\real IMU};
-\node[stp] (lx)  at (9.45,-2.1) {PiFinder LX200\\(INDI)};
-\node[own] (mb)  at (6.3,-2.1) {Mount Bridge\\verifies, refines};
-\draw[arr] (mnt) -- (fol);
-\draw[arr] (fol) -- (img);
-\draw[arr] (img) -- (slv);
-\draw[arr] (slv) -- node[right, lbl] {\code{pos\_server}} (lx);
-\draw[arr] (lx) -- (mb);
-\draw[arr] (mb) -| node[pos=0.25, below, lbl] {GoTo / Sync} (mnt);
-\end{tikzpicture}
-\end{center}
-\vspace{0.4em}
-{\footnotesize Control Center: mode tile \emph{Real Hardware + GSC Simulation}. Follower: \code{test\_tools/pifinder\_sky\_follow.py}, writes \code{\textasciitilde/PiFinder/test\_images/pifinder\_debug\_02.png}.}
 \end{frame}
 
 \begin{frame}[t]{A test sky with real-world errors}
@@ -523,31 +802,6 @@ To test the Mount Bridge, the simulated sky has the errors it must correct under
 The tile is ``on'' only while PiFinder really solves where the mount points.\\
 It drives the regression suite (\code{test\_tools/run\_regression.sh}) on a Pi or x86.
 \end{frame}
-
-
-
-% ============================================================
-\section{Contribute}
-% ============================================================
-
-\subsection{Upstream: PiFinder}
-
-\begin{frame}[t]{PiFinder — patches that aren't PFSM-specific}
-\code{docs/upstream\_patch\_inventory.md} \quad {\footnotesize (\code{diffs/}: 36 patch files, PiFinder 2.6.4)}
-\begin{itemize}
-\footnotesize
-\item \textbf{Multi-client \code{pos\_server.py}} — a thread per connection. It served one client at a time; SkySafari, Stellarium, KStars and our LX200 driver all want it at once.
-\item \code{pos\_server.py}: declinations between 0 and $-1^\circ$ were sent with the wrong sign.
-\item LX200 ``no position yet'' — return \code{None}, not a parseable fake coordinate.
-\item \code{POST /api/align} from an external RA/Dec — aligns PiFinder to the mount.
-\item Test Mode toggle + status readback; camera-process resilience; \code{all\_ips()}.
-\item Near-pole \code{/api/fake\_solve} RA — \code{brickbots/PiFinder\#645}, still open.
-\end{itemize}
-Ready-to-file PR text: \code{docs/upstream\_pr\_templates.md}.\\
-Before a pin change: \code{test\_tools/patch\_drift\_check.py} dry-runs every patch against new PiFinder tags.
-\end{frame}
-
-\subsection{App: StellarMate}
 
 \begin{frame}[t]{StellarMate — extending the SMOS app for PFSM}
 What a thin integration needs:
@@ -573,91 +827,9 @@ Concept: \code{docs/concepts/mount\_bridge\_web\_integration.md}.
 \end{itemize}
 {\footnotesize Data: the Bridge's INDI properties (\code{PUSH\_TO\_TARGET}, \code{TARGET\_STATUS}, \code{POSITIONING\_STATUS}) or \code{/api/mount\_bridge\_*}.}
 \column{0.54\textwidth}
-\resizebox{\linewidth}{!}{\PFSMcouplingpanel}
+\includegraphics[width=\linewidth,keepaspectratio]{cc_mount_bridge_status_sky_goto_forward}\\[0.4ex]
+{\scriptsize\color{AVVPGrey} Control Center today: status card with sky map and the Bridge's own verdict (``Holding Push-To'').}
 \end{columns}
-\end{frame}
-
-% ============================================================
-\section*{Summary}
-% ============================================================
-
-\begin{frame}[t]{Roadmap \& where to jump in}
-\begin{columns}[T]
-\column{6cm}
-\textbf{Done in 2.x / 3.x}
-\begin{itemize}
-\item GoTo from anywhere ends on the object.
-\item Guiding and Ekos alignments pause the Bridge.
-\item OnStep hand controller \& alignment.
-\item GSC-solving simulator (\#344).
-\end{itemize}
-\column{6cm}
-\textbf{Next}
-\begin{itemize}
-\item 3.x stable under the real sky.
-\item Dobson on an EQ platform: ST4, polar alignment.
-\item HowTo videos (youtube.com/@HeyApos).
-\item Patches upstream; SMOS app integration (\#35, \#36).
-\end{itemize}
-\end{columns}
-\vskip1em
-\code{github.com/apos/PiFinder\_Stellarmate} \quad$\cdot$\quad GitHub Project 15
-\end{frame}
-
-\begin{frame}[t]{Two takeaways}
-\begin{enumerate}
-\item \textbf{PiFinder devs} — a triaged inventory of patches that belong upstream, PR text already written.
-\item \textbf{StellarMate devs} — the SMOS app could drive basic PFSM use with a thin adapter over existing APIs.
-\end{enumerate}
-\vskip0pt plus.5fill
-\begin{itemize}
-\item Outlook
-\begin{itemize}
-\item 3.x confirmed under the real sky.
-\item Selected patches back to \code{brickbots/PiFinder}.
-\item App-side coupling controls.
-\item EQ platform with ST4 guiding and polar alignment.
-\end{itemize}
-\end{itemize}
-\end{frame}
-
-\begin{frame}[plain]{}
-\begin{center}
-\vfill
-{\AVVPTitleFont\color{AVVPBlue}\Large Thanks — and clear skies.}\\[1.6em]
-\includegraphics[width=0.5\paperwidth,keepaspectratio]{\ifPFSMlight PiFinder-Stellarmate_Wortmarke_Positiv_fuer-hellen-hg\else PiFinder-Stellarmate_Wortmarke_Negativ_fuer-dunklen-hg\fi}\\[1.2em]
-{\small \ifPFSMlight\color{AVVPBg}\else\color{white}\fi\textcopyright{} github.com/apos 2026}\\[0.4em]
-{\footnotesize \textcolor{AVVPGrey}{Unofficial community project — not affiliated with StellarMate or PiFinder.}}
-\vfill
-\end{center}
-\end{frame}
-
-\appendix
-
-\section*{Appendix}
-
-\subsection*{Links}
-\begin{frame}[t]{Links}
-\begin{itemize}
-\item \href{https://github.com/apos/PiFinder_Stellarmate}{\code{github.com/apos/PiFinder\_Stellarmate}} — repo, README, docs.
-\item \href{https://github.com/apos/PiFinder_Stellarmate/blob/dev/docs/upstream_patch_inventory.md}{\code{docs/upstream\_patch\_inventory.md}} \; / \;
-      \href{https://github.com/apos/PiFinder_Stellarmate/blob/dev/docs/upstream_pr_templates.md}{\code{docs/upstream\_pr\_templates.md}}
-\item \href{https://github.com/apos/PiFinder_Stellarmate/blob/dev/docs/concepts/mount_bridge_web_integration.md}{\code{docs/concepts/mount\_bridge\_web\_integration.md}}
-\item \href{https://github.com/brickbots/PiFinder}{\code{brickbots/PiFinder}} — upstream \quad$\cdot$\quad
-      \href{https://github.com/brickbots/PiFinder/issues/645}{issue \#645} (near-pole RA)
-\item \href{https://github.com/users/apos/projects/15}{GitHub Project 15} — tracked roadmap.
-\end{itemize}
-\end{frame}
-
-
-\section*{Backlog}
-\subsection*{Backlog}
-\begin{frame}[t]{Backlog}
-Slides kept for questions and for a longer talk:
-\begin{itemize}
-\item Other test modes — no solver
-\item Findings for driver and app developers
-\end{itemize}
 \end{frame}
 
 \begin{frame}[t]{Other test modes — no solver}
