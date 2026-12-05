@@ -4,16 +4,22 @@
 
 ![PiFinder mounted on a telescope under the night sky](docs/images/readme/PiFinder.jpg)
 
-> ### 🚀 **Release note — v3.3.3**
+> ### 🚀 **Release note — v3.4.0**
 >
-> One fix in the Mount Bridge. **Still not stable** and not tested under the real sky - please read
-> [Status of 3.3.3](#status-of-333-not-stable-yet) first.
+> A new start button and two Mount Bridge fixes. **Still not stable** and not tested under the real sky - please read
+> [Status of 3.4.0](#status-of-340-not-stable-yet) first.
 >
-> * **GoTo stays on target with the simulator:** on the Telescope Simulator, whose driver keeps its own alignment model,
->   the Bridge corrects a landing error with a second, shifted GoTo instead of a Sync. The model no longer fills
->   up with contradicting points, which had made later GoTos land up to half a degree beside the target
->   ([#744](https://github.com/apos/PiFinder_Stellarmate/issues/744)). Other mounts, OnStep included, are unchanged.
+> * **The telescope points at …:** after a start with mount and PiFinder somewhere below the horizon, the below-horizon cards
+>   let you say where the telescope points, as at the start of a session with a GoTo Dobson: at the pole (NCP, SCP south of
+>   the equator), 45° high or at the horizon in N, E, S or W. Mount, Mount Bridge and PiFinder are set to that spot by
+>   software: the mount gets a Sync and does not move. The Bridge holds the spot only once the mount reports it.
+> * **Push-To after a move by hand:** a move with the direction buttons or by hand no longer replaces the Push-To, so
+>   *Send Push-To to PiFinder*, *Goto Push-To* and *Revert to Push-To* lead back to the target chosen before.
+> * **Near the pole** the Bridge no longer refuses a hold or a Push-To as "not a possible position".
+> * Setup script started from another folder: it finds its helpers, and stops before it changes anything when one is missing.
+> * Sky simulation follows the mount of the profile (a real OnStep too), not blindly the Telescope Simulator.
 >
+> New in 3.3.3: GoTo stays on target with the Telescope Simulator.
 > New in 3.3.2: the Control Center is locked during Install/Update, fewer password checks.
 > New in 3.3.1: a number field next to the Quick keys, the Control Center can be turned off and on.
 > New in 3.3.0: RA and DEC stay apart after a late PiFinder answer, the GoTo landing error of the simulated sky can be changed
@@ -63,7 +69,7 @@ astrophotography, EAA, and full equipment control. The setup script automates th
 >
 > * Pinned to **PiFinder 2.6.4** on **StellarMate OS 2.4.0** (Arch Linux) via `version.txt` /
 >   `pifinder_stellarmate_setup.sh` — a fixed release tag, not the upstream `release` branch's moving
->   HEAD. PFSM 3.2.1 tested on a Pi 5, 3.3.3 on x86 (QEMU/KVM VM); Pi 4 is pending —
+>   HEAD. PFSM 3.2.1 tested on a Pi 5, 3.4.0 on x86 (QEMU/KVM VM); Pi 4 is pending —
 >   [Version Compatibility](#version-compatibility) has the details.
 > * **Pi 5 keyboard ⚠️** — a Geekworm X1203 UPS shield shares GPIO 16 with keypad column 0 (keys
 >   7/4/1/LEFT), disabling that column. Hardware conflict between the two add-on boards, only with
@@ -77,21 +83,21 @@ astrophotography, EAA, and full equipment control. The setup script automates th
 
 ---
 
-## Status of 3.3.3: not stable yet
+## Status of 3.4.0: not stable yet
 
-3.3.3 is a release for people who want to help testing. It has **not been tested under the real sky**.
+3.4.0 is a release for people who want to help testing. It has **not been tested under the real sky**.
 
 | Area | State |
 |---|---|
 | Tested so far | Raspberry Pi 5 with the simulated sky ("Real Hardware + GSC Simulation") and the INDI simulators; a real OnStep controller driven indoors with a simulated PiFinder sky; automated regression run (`test_tools/run_regression.sh`) |
-| x86 (stellarmate-vm, QEMU/KVM) | 3.3.3 installed with the setup's update (`--action=update`, `main` 6e47d99), then the regression run (offline, driver and live groups) with the simulated sky and the INDI simulators, KStars and the StellarMate app running: **62 passed, 1 failed**. Offline and live: all passed, including `live_goto_refine` (scenario `stop`) and `live_alignment`. Driver: `onstep_controller_test` failed in 2 of its checks (a GoTo that came through INDI counted twice, parking taken for a GoTo); this test against a stand-in OnStep controller does not fail in every run and is not investigated yet. 3.3.2 had one live failure on the simulator ([#702](https://github.com/apos/PiFinder_Stellarmate/issues/702), [#744](https://github.com/apos/PiFinder_Stellarmate/issues/744)); 3.3.0 also updated through the Control Center; a fresh installation on x86 not tested |
+| x86 (stellarmate-vm, QEMU/KVM) | 3.4.0 installed with the setup's update (`--action=update`, `dev` d9efd5e, the content of this release), then the full regression run (`run_regression.sh all --move`: offline, driver and live groups) with the simulated sky and the INDI simulators, KStars and the StellarMate app running: **68 passed, 0 failed**, including `bridge_set_position_test`, `live_goto_refine` and `live_alignment`; `onstep_controller_test`, which failed in 3.3.3, passed. *The telescope points at …*: works with a stand-in mount that takes a plain Sync (`bridge_set_position_test`), not yet tried on a real mount; the Telescope Simulator often does not take the spot (see *Simulated sky*). Earlier: 3.3.0 also updated through the Control Center; a fresh installation on x86 not tested |
 | Raspberry Pi 4 | installation and update with 3.x not tested yet |
 | Standard PiFinder (own SD card) as **PiFinder Client** | not tested |
 | **Control Host / Client** combination | works in basic form, not tested thoroughly |
 | Real mount | GoTo following, refining and the OnStep alignment seen only with a simulated sky; a physical hand controller was not tried separately (it sends the same network commands) |
 | OnStep over **USB/serial** | a GoTo from the controller is followed to where the slew ends (seen with a stand-in driver; the signals it relies on were measured on a real OnStep). Multi-Point Alignment sends plain Syncs |
 | Camera and sky | no camera or sky test with the pinned PiFinder 2.6.4 |
-| Simulated sky | single star fields cannot be solved or are solved wrongly ([#697](https://github.com/apos/PiFinder_Stellarmate/issues/697)); the Mount Bridge does not use an uncertain solve and moves nothing |
+| Simulated sky | single star fields cannot be solved or are solved wrongly ([#697](https://github.com/apos/PiFinder_Stellarmate/issues/697)); the Mount Bridge does not use an uncertain solve and moves nothing; *The telescope points at …* with the Telescope Simulator: its driver turns a Sync into a point of its own alignment model, so the spot is often not taken; the Bridge says so and moves nothing (a real OnStep takes a Sync as a plain position) |
 | Uncertain plate solves | the limit of the Mount Bridge (false-positive probability 1e-8) comes from simulated data. Under a real sky with few stars it may refuse a correct solve: lower "Solve certainty" in the INDI panel then (0 takes every solve) |
 | **SMOS updates** | an update can remove everything outside `/home`: run the post-update step (Control Center card or `bin/restore_after_smos_update.sh`). On devices that boot from NVMe/USB with renamed partitions (to keep an SD emergency system) an update can leave the device unbootable if the boot fix does not run before the reboot ([#561](https://github.com/apos/PiFinder_Stellarmate/issues/561), the automatic fix has not been seen on real hardware); details in [SMOS Updates](#smos-updates) |
 | Pi 5 keypad | disabled column with a Geekworm X1203 UPS shield (see above) |
@@ -105,7 +111,7 @@ Everything else that is open: [issues](https://github.com/apos/PiFinder_Stellarm
 
 ## Table of Contents
 
-1. [Status of 3.3.3](#status-of-333-not-stable-yet)
+1. [Status of 3.4.0](#status-of-340-not-stable-yet)
 2. [Quick Start](#quick-start)
 3. [Key Features & Changes](#key-features--changes)
 4. [Use Cases and HowTo Videos](#use-cases-and-howto-videos)

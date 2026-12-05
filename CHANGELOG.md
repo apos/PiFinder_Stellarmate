@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+## [3.4.0] - 2026-12-05
+
+### Added
+
+- Control Center, below-horizon cards: **The telescope points at &hellip;** - you say where the telescope points, as at the start of a session with a GoTo Dobson: *It points at the pole (NCP)* (SCP south of the equator), or N / E / S / W in the rows *It points 45° high in the* and *It points at the horizon in the* (0.1°). Mount, Mount Bridge and PiFinder are set to that spot by software; the mount gets a Sync and does not move (never a GoTo: its own position is unknown at that moment). Asked for by Axel after a start on a Pi 5 with mount and PiFinder both 10° below the horizon. New Mount Bridge one-shot `MANUAL_TRIGGER.TRIGGER_SET_POSITION` ("Telescope points here", coordinates from `SYNC_TO_COORDS`): Sync and Push-To in one step, like *Adopt this position* with the user's spot, and the hold once the mount reports the spot (see Fixed); new endpoint `/api/mount_bridge_set_position?spot=pole|high|horizon&dir=N|E|S|W`. Tests: `test_tools/bridge_set_position_test.py` (5 of 5; all 5 red with the Bridge before), `test_tools/set_position_test.py`, `test_tools/set_position_test.js`
+
 ### Fixed
 
 - Mount Bridge, *The telescope points at …* (found in the live test on stellarmate-vm, 2026-12-05, right after the feature was merged):
@@ -12,12 +18,6 @@ All notable changes to this project are documented in this file. Format loosely 
   - Positions near the celestial pole: the Bridge's J2000 ↔ JNow conversion (libnova) did not fold its result back into the sky's range, and a hold at Dec 89.85 (J2000) became RA −0.93 h / Dec 90.0048. The Bridge refused it as "not a possible position", so *Goto Push-To*, *Send Push-To to PiFinder* and the hold failed near the pole. Every conversion now folds past a pole (Dec 180 − Dec, RA + 12 h) and keeps RA in 0–24 h.
   - Test: `test_tools/bridge_set_position_test.py` checks 6 (8 points 0.3' from the pole: the Bridge from before refused 3 of 8) and 7 (a parked mount ignores the Sync: before, no error and the spot was held).
   - Known, not changed: the Telescope Simulator has no plain Sync. With the SVD model the sky simulation chooses, a Sync lands up to 50° off, and a point at the pole spoils the model. Without its model it ignores every Sync. So in the simulation the spot is often not taken (the Bridge says so). A real OnStep takes a Sync as a plain position. Measured with `sim_sync_variants.py`, raw data in bm 00251.
-
-### Added
-
-- Control Center, below-horizon cards: **The telescope points at &hellip;** - you say where the telescope points, as at the start of a session with a GoTo Dobson: *It points at the pole (NCP)* (SCP south of the equator), or N / E / S / W in the rows *It points 45° high in the* and *It points at the horizon in the* (0.1°). Mount, Mount Bridge and PiFinder are set to that spot by software; the mount gets a Sync and does not move (never a GoTo: its own position is unknown at that moment). Asked for by Axel after a start on a Pi 5 with mount and PiFinder both 10° below the horizon. New Mount Bridge one-shot `MANUAL_TRIGGER.TRIGGER_SET_POSITION` ("Telescope points here", coordinates from `SYNC_TO_COORDS`): Sync, hold, Push-To and HOLDING in one step, like *Adopt this position* with the user's spot; new endpoint `/api/mount_bridge_set_position?spot=pole|high|horizon&dir=N|E|S|W`. Tests: `test_tools/bridge_set_position_test.py` (5 of 5; all 5 red with the Bridge before), `test_tools/set_position_test.py`, `test_tools/set_position_test.js`
-
-### Fixed
 
 - Sky simulation: with a real mount in the profile (found on a Pi 4 with OnStep) and the Mount Bridge not running, the start followed the "Telescope Simulator", which the profile did not have. It reported "The simulator's alignment model could not be reset: Telescope Simulator: property 'ALIGNMENT_SUBSYSTEM_MATH_PLUGINS' not currently defined", and the restore after the follower ended waited for that device for ever, so PiFinder never got a picture to solve. The simulation now follows the mount the Mount Bridge uses: its active mount, else the mount remembered for it, else the one connected mount of the profile (the same search the Bridge's self-heal uses), the Telescope Simulator only when it answers. With no mount, or several connected mounts and none linked, the start is refused with the reason. A restore whose mount no longer answers starts the follower on the mount that is there. Tests: `test_tools/gsc_sim_test.py` (`ChooseMount`, `DeadFollowerMovesToTheMountThatIsThere`), `test_tools/gsc_sim_mount_server_test.py`
 
