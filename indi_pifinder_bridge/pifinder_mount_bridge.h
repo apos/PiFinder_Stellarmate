@@ -635,6 +635,10 @@ class PiFinderMountBridge : public INDI::DefaultDevice
         struct PendingSyncVerify
         {
             bool active = false;
+            // TRIGGER_SET_POSITION (2026-12-05): hold the spot only once the mount reports it. Until then the Bridge holds
+            // nothing, so it never chases a spot the mount did not take with a GoTo (seen live: a Telescope Simulator whose own
+            // alignment model turned the Sync into a point 28 deg away, and HOLDING re-issued GoTos to the spot every 2 s).
+            bool holdWhenTaken = false;
             double ra = 0.0;  // hours, JNow
             double dec = 0.0; // degrees
             long start = 0;

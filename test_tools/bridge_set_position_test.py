@@ -18,8 +18,13 @@ simulated sky does). The Control Center's own call (indi_client.set_telescope_po
 3. 30 s later the mount is still at the pole: the Bridge does not pull it back to the old place below the horizon.
 4. "It points at the horizon in the east": the mount reports Alt 0.1 / Az 90, again without moving.
 5. The Bridge logged both ("Telescope points here") and sent no GoTo in all of this.
+6. "Goto Push-To" with the pole as Push-To sends a possible position. Before, J2000 -> JNow near the pole gave Dec 90.0048 / RA -0.93 h
+   and the Bridge refused it ("not a possible position"); live on stellarmate-vm HOLDING tried that GoTo every 2 s.
+7. The mount does not take the spot (a parked simulator ignores a Sync): the Bridge says so (ERROR), holds nothing and sends no GoTo
+   for 30 s. Live (2026-12-05) a Telescope Simulator turned the Sync into a place 28 deg away and HOLDING chased the spot with GoTos.
 
-Pass the OLD binary as the argument to see it fail: TRIGGER_SET_POSITION does not exist there.
+Pass an OLD binary as the argument to see it fail: before PR #772 TRIGGER_SET_POSITION does not exist; with #772 alone checks 6 and 7
+fail.
 """
 import json
 import math
@@ -49,6 +54,11 @@ def sep_arcmin(a, b):
     ra1, d1, ra2, d2 = math.radians(a[0] * 15), math.radians(a[1]), math.radians(b[0] * 15), math.radians(b[1])
     c = math.sin(d1) * math.sin(d2) + math.cos(d1) * math.cos(d2) * math.cos(ra1 - ra2)
     return math.degrees(math.acos(max(-1.0, min(1.0, c)))) * 60
+
+
+def goto_lines(lines):
+    """Lines in which the Bridge sends (or tries to send) a GoTo - not warnings that only mention the word."""
+    return [m for m in lines if "(TRACK)" in m or "re-issue Goto" in m or ("Goto" in m and "sent to mount" in m) or "Manual TRACK" in m]
 
 
 def j2000_hours(ra_h, dec):
@@ -216,9 +226,41 @@ def main(argv):
                   ok and abs(alt - 0.1) <= 0.1 and abs(az - 90.0) <= 0.1 and "Busy" not in states[first_state:],
                   "(Alt %.2f Az %.2f, states seen %s)" % (alt, az, sorted(set(states[first_state:]))))
 
-            sent_goto = [m for m in messages[start:] if "Goto" in m or "GoTo" in m or "slew" in m.lower()]
-            check("5 both logged as 'Telescope points here', no GoTo sent", count("Telescope points here", start) == 2 and not sent_goto,
-                  "(logged %d, GoTo/slew lines %s)" % (count("Telescope points here", start), sent_goto[:3]))
+            sent_goto = goto_lines(messages[start:])
+            check("5 both logged as 'Telescope points here', no GoTo sent", count("Telescope points here (", start) == 2 and not sent_goto,
+                  "(logged %d, GoTo/slew lines %s)" % (count("Telescope points here (", start), sent_goto[:3]))
+
+            # 6. near the pole as Push-To, then "Goto Push-To": always a possible position (live it was RA -0.93 h / Dec 90.0048)
+            impossible, sent, worst = 0, 0, 0.0
+            for ra in (0.0, 3.0, 6.0, 9.0, 12.0, 15.0, 18.0, 21.0):
+                since = len(messages)
+                indi_client.set_number(BRIDGE, "SYNC_TO_COORDS", {"RA": ra, "DEC": 89.995}, port=PORT)
+                switch(BRIDGE, "MANUAL_TRIGGER", "TRIGGER_SET_POSITION")
+                until(lambda: count("held from now on", since), 15)
+                switch(BRIDGE, "MANUAL_TRIGGER", "TRIGGER_GOTO_HELD")
+                until(lambda: count("Goto Push-To (", since) or count("not a possible position", since), 10)
+                impossible += count("not a possible position", since)
+                sent += count("Goto Push-To (", since)
+                until(lambda: (read(MOUNT, "EQUATORIAL_EOD_COORD") or {}).get("state") != "Busy", 60)
+                worst = max(worst, abs(position()[1] - 89.995) * 60)
+            check("6 'Goto Push-To' near the pole sends a possible position (8 hour angles)", impossible == 0 and sent == 8 and worst <= NEAR,
+                  "(sent %d of 8, refused as impossible %d, mount at most %.1f' from Dec 89.995)" % (sent, impossible, worst))
+
+            # 7. the mount does not take the spot: nothing held, nothing chased
+            switch(MOUNT, "TELESCOPE_PARK", "PARK")
+            until(lambda: (read(MOUNT, "TELESCOPE_PARK") or {}).get("elements", {}).get("PARK") == "On" and
+                  (read(MOUNT, "TELESCOPE_PARK") or {}).get("state") != "Busy", 120)
+            time.sleep(5)
+            parked_at = position()
+            since, first_state = len(messages), len(states)
+            set_spot("high", "S")
+            time.sleep(35)
+            chased = goto_lines(messages[since:])
+            check("7 a spot the mount does not take: said so, nothing held, no GoTo", count("did not take the spot", since) == 1 and
+                  not chased and sep_arcmin(position(), parked_at) <= NEAR and "Busy" not in states[first_state:],
+                  "(error logged %d, GoTo lines %s, mount %.1f' from where it was parked, states %s)" %
+                  (count("did not take the spot", since), chased[:2], sep_arcmin(position(), parked_at), sorted(set(states[first_state:]))))
+            switch(MOUNT, "TELESCOPE_PARK", "UNPARK")
         finally:
             stop.set()
             if not results or not all(results):
@@ -230,7 +272,7 @@ def main(argv):
             except subprocess.TimeoutExpired:
                 server.kill()
             web.shutdown()
-    return 0 if len(results) == 5 and all(results) else 1
+    return 0 if len(results) == 7 and all(results) else 1
 
 
 if __name__ == "__main__":
