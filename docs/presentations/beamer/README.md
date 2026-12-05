@@ -4,7 +4,7 @@ Both decks are built on the
 **AVVP e.V. Beamer template** (<https://github.com/apos/beamer_template_AVVP_eV>).
 
 - `PFSM_overview.tex` — the PFSM overview deck for PiFinder and StellarMate developers.
-  It has 14 main slides for a 25–30 minute talk, about 2 minutes per slide. The other slides
+  It has 15 main slides for a 25–30 minute talk, about 2 minutes per slide. The other slides
   sit in a *Backlog* section at the end, kept for questions and for a longer talk.
 - `PFSM_vereinsabend_2026-12-03.tex` — 5-slide German talk for the AVVP club evening,
   3 December 2026. The U1 video poster on the Mount Bridge slide links to the mp4 on the
@@ -54,6 +54,8 @@ Copied verbatim from the template repo so the deck builds standalone:
 - Older crops from `docs/images/`: `sim_pf_c.png`, `kstars_menu.png`, `mb_diagram.png`,
   `cc_install.png` and `webmanager_full.png`. The older crops `cc_map.png`, `sim_mount_c.png`
   and `lx200_cp.png` (September) are no longer on a slide.
+- `alignment_pushto_three_things.png`: the board "Alignment and Push-To: three different things",
+  a frame from HowTo video P4 (2:34), cropped to the three cards.
 - `video_u1_thumbnail.jpg`, the U1 video poster for the club-evening deck.
 
 ## Keeping it in sync
