@@ -10859,7 +10859,8 @@ async function triggerSyncPiFinderFromMount(prefix) {
     _simMismatchAcknowledged = true;
     renderNoSolveBanner();
     // prefix: the step before this one ("Telescope set to the pole (NCP)", see triggerSetPosition()); an onclick passes none.
-    await confirmSync(typeof prefix === 'string' ? prefix + ', ' + done.charAt(0).toLowerCase() + done.slice(1) : done, doneHint, doneInjected);
+    if (typeof prefix === 'string') done = prefix + ', ' + done.charAt(0).toLowerCase() + done.slice(1);
+    await confirmSync(done, doneHint, doneInjected);
   }
   btns.forEach((b, i) => { b.innerHTML = originals[i]; b.disabled = false; delete b.dataset.busy; });
   updateSeedControlsEnabled();
