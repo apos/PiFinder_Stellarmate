@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Fixed
+
+- Update on a Pi 4 and a Pi 5 (3.4.1, 2026-12-05): "❌ Ekos did not connect again after the INDI profile restart". After rebuilding the drivers the setup restarts the StellarMate Web Manager service, and the restarted Web Manager starts an autostart profile by itself (3 s later on the Pi 5, 38 s on the Pi 4). The setup's own start request sent meanwhile was never answered: it waited its full 120 s ("The Web Manager did not confirm the start of profile ...", also on stellarmate-vm), and Ekos then did not connect again on both Pis. The setup now waits up to 90 s for an autostart profile to come back by itself and sends a start request only when the profile is not running (`restore_webmanager_profile` in `bin/functions.sh`, also used by `bin/build_indi_onstep_fix.sh`). Test: `test_tools/webmanager_profile_restore_test.py` (4 of 4; checks 1, 2 and 4 red with the code of 3.4.1)
+
 ## [3.4.1] - 2026-12-05
 
 ### Fixed

@@ -95,9 +95,7 @@ sudo mv -f /usr/bin/indi_lx200generic.new /usr/bin/indi_lx200generic
 
 if [[ -n "${active_profile}" ]]; then
     echo "-> Restarting INDI server with profile '${active_profile}'..."
-    if ! curl -s --max-time 120 -X POST "http://localhost:8624/api/server/start/${active_profile// /%20}" >/dev/null 2>&1; then
-        echo "⚠️  The Web Manager did not confirm the start of profile '${active_profile}' within 120 s - check the INDI profile in the Control Center."
-    fi
+    restore_webmanager_profile "${active_profile}" || true
     if [[ "${ekos_was_connected}" == true ]]; then
         sleep 3
         reconnect_ekos_session

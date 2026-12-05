@@ -63,20 +63,22 @@ class ProfileStartGivesUp(unittest.TestCase):
         for conn in self.held:
             conn.close()
 
-    def test_both_scripts(self):
+    def test_restore_function(self):
+        # since 3.4.2 both scripts call restore_webmanager_profile (bin/functions.sh) instead of their own curl block
         for rel in RESTARTERS:
-            with self.subTest(script=rel):
-                with open(os.path.join(ROOT, rel)) as f:
-                    text = f.read()
-                block = re.search(r"^ *if ! curl [^\n]*/api/server/start/[^\n]*\n.*?\n *fi$", text, re.M | re.S)
-                self.assertIsNotNone(block, "profile start block not found")
-                snippet = block.group(0).replace("localhost:8624", "127.0.0.1:%d" % self.port).replace("--max-time 120", "--max-time 2")
-                start = time.monotonic()
-                out = subprocess.run(["bash", "-c", "active_profile='PFSM full Simulation'\n" + snippet], capture_output=True, text=True,
-                                     timeout=30).stdout
-                self.assertLess(time.monotonic() - start, 10)
-                self.assertIn("did not confirm the start of profile 'PFSM full Simulation'", out)
-
+            with open(os.path.join(ROOT, rel)) as f:
+                self.assertIn("restore_webmanager_profile ", f.read(), rel)
+        with open(os.path.join(ROOT, "bin", "functions.sh")) as f:
+            text = f.read()
+        block = re.search(r"^restore_webmanager_profile\(\) \{\n.*?^\}$", text, re.M | re.S)
+        self.assertIsNotNone(block, "restore_webmanager_profile not found")
+        helpers = "\n".join(m.group(0) for m in re.finditer(r"^webmanager_profile_\w+\(\) \{\n.*?^\}$", text, re.M | re.S))
+        script = ("webmanager_url=http://127.0.0.1:%d\n" % self.port + helpers + "\n" + block.group(0)
+                  + "\nrestore_webmanager_profile 'PFSM full Simulation' 0\n").replace("--max-time 120", "--max-time 2").replace("--max-time 15", "--max-time 2")
+        start = time.monotonic()
+        out = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30).stdout
+        self.assertLess(time.monotonic() - start, 10)
+        self.assertIn("did not confirm the start of profile 'PFSM full Simulation'", out)
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)
