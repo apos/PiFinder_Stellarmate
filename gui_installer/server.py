@@ -7630,6 +7630,49 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json({"success": True, **check})
             return
 
+        if parsed.path == "/api/mount_bridge_set_position":
+            # "The telescope points at ..." (2026-12-05, below-horizon cards): the user names where the telescope points - the pole,
+            # or 45 degrees high / the horizon in N, E, S or W - and the Mount Bridge syncs the mount there (nothing moves, never a
+            # GoTo: the mount's own position is unknown at that moment) and holds it. The page then sets PiFinder the same way as
+            # "Sync PiFinder from mount". ?spot=pole | high | horizon, &dir=N|E|S|W for high and horizon.
+            query = parse_qs(parsed.query)
+            spot = (query.get("spot") or [""])[0]
+            direction = (query.get("dir") or [""])[0].upper()
+            try:
+                indi_client.telescope_spot_altaz(spot, direction, 45.0)
+            except ValueError as e:
+                self._send_json({"success": False, "error": str(e)}, status=400)
+                return
+            try:
+                _mount = indi_client.active_mount_name()
+                if _mount and indi_client.read_mount_state(_mount)["parked"] is True:
+                    _mb_log(f"telescope position not set: {_mount} is parked.")
+                    self._send_json(
+                        {"success": False, "reason": "parked", "device": _mount,
+                         "error": "The mount is parked. Unpark it first, then set the position."},
+                        status=409,
+                    )
+                    return
+            except indi_client.INDIClientError:
+                pass  # can't tell - the Sync and its read-back decide
+            try:
+                spot_set = indi_client.set_telescope_position(spot, direction)
+            except indi_client.INDIClientError as e:
+                _mb_log(f"telescope position not set: {e}")
+                self._send_json({"success": False, "error": str(e)}, status=502)
+                return
+            _mb_log("telescope points at {} (Alt {:.1f}, Az {:.0f}): mount synced to {:.3f}h {:+.2f} deg, nothing moves.".format(
+                spot_set["name"], spot_set["alt"], spot_set["az"], spot_set["ra"], spot_set["dec"]))
+            check = {"verified": None}
+            try:
+                check = indi_client.verify_mount_position(spot_set["ra"], spot_set["dec"])
+            except Exception as e:
+                _mb_log(f"  could not verify the sync: {e}")
+            if check.get("verified") is False:
+                _mb_log("  sent, but the mount did not take it: {:.1f}' from the spot".format(check.get("separation_arcmin", 0.0)))
+            self._send_json({"success": True, **spot_set, **check})
+            return
+
         if parsed.path == "/api/clock_fix":
             # User-triggered only: write KStars' location and time to the mount and verify that it took them.
             result = _clock_fix_mount()

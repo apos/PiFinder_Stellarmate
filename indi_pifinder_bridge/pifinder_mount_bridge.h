@@ -241,8 +241,12 @@ class PiFinderMountBridge : public INDI::DefaultDevice
 
         // Manual, immediate one-shot trigger (works regardless of BridgeModeSP)
         ISwitchVectorProperty ManualTriggerSP;
-        ISwitch ManualTriggerS[5];
-        enum { TRIGGER_SYNC_NOW, TRIGGER_GOTO_NOW, TRIGGER_GOTO_HELD, TRIGGER_ALIGN_HELD, TRIGGER_SYNC_TO_COORDS };
+        ISwitch ManualTriggerS[6];
+        // TRIGGER_SET_POSITION ("Telescope points here", 2026-12-05): the user says where the telescope points (the pole, or
+        // a direction at a given altitude, as at the start of a session with a GoTo Dobson). Takes SYNC_TO_COORDS like
+        // TRIGGER_SYNC_TO_COORDS, syncs the mount there (nothing moves) AND makes it the held position and the Push-To, as
+        // "Yes, adopt" does with PiFinder's solve. Never a GoTo: the mount's own position is not known at that moment.
+        enum { TRIGGER_SYNC_NOW, TRIGGER_GOTO_NOW, TRIGGER_GOTO_HELD, TRIGGER_ALIGN_HELD, TRIGGER_SYNC_TO_COORDS, TRIGGER_SET_POSITION };
 
         // General-purpose companion to TRIGGER_SYNC_NOW above (2026-09-09,
         // direct feedback): that trigger always makes ITS OWN fresh-CAM-

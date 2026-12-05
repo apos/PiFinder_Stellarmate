@@ -926,7 +926,8 @@ bool PiFinderMountBridge::initProperties()
     // here.
     IUFillSwitch(&ManualTriggerS[TRIGGER_ALIGN_HELD], "TRIGGER_ALIGN_HELD", "Send Push-To to PiFinder", ISS_OFF);
     IUFillSwitch(&ManualTriggerS[TRIGGER_SYNC_TO_COORDS], "TRIGGER_SYNC_TO_COORDS", "Sync To Coords", ISS_OFF);
-    IUFillSwitchVector(&ManualTriggerSP, ManualTriggerS, 5, getDeviceName(), "MANUAL_TRIGGER",
+    IUFillSwitch(&ManualTriggerS[TRIGGER_SET_POSITION], "TRIGGER_SET_POSITION", "Telescope points here", ISS_OFF);
+    IUFillSwitchVector(&ManualTriggerSP, ManualTriggerS, 6, getDeviceName(), "MANUAL_TRIGGER",
                        "Manual (one-shot)", "Main Control", IP_RW, ISR_ATMOST1, 60, IPS_IDLE);
 
     // See the header comment - RA/Dec to sync the mount to on the next
@@ -4944,10 +4945,44 @@ bool PiFinderMountBridge::ISNewSwitch(const char *dev, const char *name, ISState
             const bool wantGotoHeld = ManualTriggerS[TRIGGER_GOTO_HELD].s == ISS_ON;
             const bool wantAlignHeld = ManualTriggerS[TRIGGER_ALIGN_HELD].s == ISS_ON;
             const bool wantSyncToCoords = ManualTriggerS[TRIGGER_SYNC_TO_COORDS].s == ISS_ON;
+            const bool wantSetPosition = ManualTriggerS[TRIGGER_SET_POSITION].s == ISS_ON;
             if (wantGoto || wantGotoHeld)
                 m_waitForNextGoto = false; // a GoTo the user asked for; a Sync or "Align PiFinder" starts no movement
 
-            if (wantSyncToCoords)
+            if (wantSetPosition)
+            {
+                // See the enum's comment in the header. Like "Yes, adopt" (REPOSITION_CONFIRM_YES), with the user's spot in place
+                // of PiFinder's solve: Sync, hold, Push-To, HOLDING. No GoTo anywhere in this path.
+                const double ra = SyncToCoordsN[SYNC_TO_COORDS_RA].value;
+                const double dec = SyncToCoordsN[SYNC_TO_COORDS_DEC].value;
+                if (sendMountCoordsSafe(ra, dec, "SYNC"))
+                {
+                    withdrawRepositionQuestion("the user set where the telescope points");
+                    m_lastPolledMountRA = ra;
+                    m_lastPolledMountDec = dec;
+                    m_lastPolledMountTime = time(nullptr);
+                    m_lastForwardedRA = ra;
+                    m_lastForwardedDec = dec;
+                    m_correctTargetRA = ra;
+                    m_correctTargetDec = dec;
+                    setOriginalTarget(ra, dec);
+                    m_forwardState = ForwardState::HOLDING;
+                    m_correctState = CorrectState::IDLE;
+                    m_lastConfirmedGoodTime = time(nullptr);
+                    setTargetSource(TARGET_SOURCE_MOUNT);
+                    m_waitForNextGoto = false;
+                    startSyncVerification(ra, dec);
+                    LOGF_INFO("Telescope points here (RA %.4fh, DEC %.4f deg), set by the user: mount synced (nothing moves), "
+                              "held from now on and the new Push-To.", ra, dec);
+                    ManualTriggerSP.s = IPS_OK;
+                }
+                else
+                {
+                    LOG_ERROR("Telescope points here: the mount refused the Sync - nothing was changed.");
+                    ManualTriggerSP.s = IPS_ALERT;
+                }
+            }
+            else if (wantSyncToCoords)
             {
                 // See SyncToCoordsNP's own header comment - whatever was last
                 // written there, no freshness/source judgment made here.

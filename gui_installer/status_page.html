@@ -1792,6 +1792,16 @@
   }
   .showstopper-card .mb-drift-banner-btn-primary { background: #e0a030; color: #221a00; border-color: #e0a030; }
   .showstopper-card .mb-drift-banner-btn-primary:hover { filter: brightness(1.1); }
+  /* "The telescope points at ..." rows under the buttons of the below-horizon cards (2026-12-05). */
+  .showstopper-card .mb-set-position-rows { display: grid; grid-template-columns: max-content repeat(4, 44px); gap: 0.35rem; align-items: center; margin-top: 0.6rem; }
+  .showstopper-card .mb-set-position-rows span { font-size: 0.74rem; color: #b8a888; padding-right: 0.3rem; }
+  .showstopper-card .mb-set-position-dir {
+    height: 30px; border-radius: 5px; font-size: 0.76rem; font-weight: 700; cursor: pointer;
+    background: #3a2f18; color: #f5c877; border: 1px solid #6b5426;
+  }
+  .showstopper-card .mb-set-position-dir:hover { filter: brightness(1.15); }
+  .showstopper-card .mb-set-position-dir:disabled { opacity: 0.45; cursor: not-allowed; filter: none; }
+  .showstopper-card .mb-drift-banner-btn .mb-pole-star { width: 14px; height: 14px; vertical-align: -2px; margin-right: 0.3rem; }
   .showstopper-card .mb-drift-banner-btn:disabled {
     opacity: 0.45; cursor: not-allowed; filter: none;
   }
@@ -4687,19 +4697,25 @@ function collectActiveShowstoppers() {
       id: 'both-below-horizon',
       category: 'mount-bridge',
       title: 'Telescope and PiFinder are below the horizon',
-      text: 'Normal at the end of a session or right after the start: without stars PiFinder carries on with its motion sensor. The next plate solve comes when the telescope points at the sky again.',
-      buttons: [{ label: 'Goto Home Position', onclick: 'triggerGotoHome()', action: 'goto-home' }],
+      text: 'Normal at the end of a session or right after the start: without stars PiFinder carries on with its motion sensor. Where does the telescope point? Say it below: mount, Mount Bridge and PiFinder are set there, the mount does not move.',
+      buttons: [
+        setPositionPoleButton(true),
+        { label: 'Goto Home Position', onclick: 'triggerGotoHome()', action: 'goto-home', secondary: true },
+      ],
+      afterHtml: setPositionRowsHtml(),
     });
   } else if (_mountBelowHorizon && _mountAltitudeDeg !== null) {
     items.push({
       id: 'horizon',
       category: 'mount-bridge',
       title: 'Mount is below the horizon',
-      text: `${Math.abs(_mountAltitudeDeg).toFixed(0)}° below horizon. Point it above the horizon.`,
+      text: `${Math.abs(_mountAltitudeDeg).toFixed(0)}° below horizon. If PiFinder sees stars, sync the mount from it. Otherwise say where the telescope points: the mount does not move.`,
       buttons: [
         { label: 'Sync mount from PiFinder', onclick: 'triggerSyncToPiFinderVisible()', action: 'sync-to-visible' },
-        { label: 'Goto Home Position', onclick: 'triggerGotoHome()', action: 'goto-home' },
+        setPositionPoleButton(false),
+        { label: 'Goto Home Position', onclick: 'triggerGotoHome()', action: 'goto-home', secondary: true },
       ],
+      afterHtml: setPositionRowsHtml(),
     });
   }
   // Same reasoning as "Mount is below the horizon" just above, but for
@@ -4962,7 +4978,7 @@ function renderShowstopperGroup(wrapId, items) {
   // sim-mismatch's horizon warning/disabled Sync button toggling as PiFinder's
   // altitude crosses the safety margin) - an id-only signature would freeze
   // that update the same way it used to freeze the ctrl-remote-input value.
-  const sig = items.map((i) => `${i.id}:${i.text}:${(i.buttons || []).map((b) => b.disabled ? 1 : 0).join('')}`).join('|');
+  const sig = items.map((i) => `${i.id}:${i.text}:${(i.buttons || []).map((b) => (b.disabled ? 1 : 0) + b.label).join('')}`).join('|');
   if (wrap.dataset.showstopperSig === sig) return;
   wrap.dataset.showstopperSig = sig;
   const warnIconSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>';
@@ -4973,7 +4989,7 @@ function renderShowstopperGroup(wrapId, items) {
         ).join('')}</div>`
       : '';
     const extraHtml = item.extraHtml || '';
-    return `<div class="showstopper-card${item.tone === 'bad' ? ' showstopper-bad' : ''}" data-showstopper="${item.id}">${warnIconSvg}<div class="mb-drift-banner-body"><div class="mb-drift-banner-title">${item.title}</div><div class="mb-drift-banner-text">${item.text}</div>${extraHtml}${buttonsHtml}</div></div>`;
+    return `<div class="showstopper-card${item.tone === 'bad' ? ' showstopper-bad' : ''}" data-showstopper="${item.id}">${warnIconSvg}<div class="mb-drift-banner-body"><div class="mb-drift-banner-title">${item.title}</div><div class="mb-drift-banner-text">${item.text}</div>${extraHtml}${buttonsHtml}${item.afterHtml || ''}</div></div>`;
   }).join('');
 }
 
@@ -10215,6 +10231,11 @@ function renderSkyCard() {
 }
 let _skyLastOk = 0;
 function applySkyPanel(sky) {
+  if (sky && sky.location_known && typeof sky.lat === 'number' && _siteLat !== sky.lat) {
+    const flipped = _siteLat === null || (_siteLat < 0) !== (sky.lat < 0);
+    _siteLat = sky.lat;
+    if (flipped) renderNoSolveBanner();   // the pole button says NCP or SCP
+  }
   const tile = document.getElementById('sky-panel');
   const svg = document.getElementById('sky-panel-svg');
   if (!tile || !svg) return;
@@ -10759,7 +10780,7 @@ function fmtDecDms(decDeg) {
 // PiFinder this is its own Align (POST /api/align via the Control Center) -
 // real plate-solving keeps running. Full Simulation has no camera or solve to
 // align against, so it injects the mount's position as before.
-async function triggerSyncPiFinderFromMount() {
+async function triggerSyncPiFinderFromMount(prefix) {
   const btns = Array.from(document.querySelectorAll('[data-mb-action="sync-pifinder-from-mount"]'));
   if (btns.some((b) => b.dataset.busy === '1')) return;
   if (!pifinderScreenUrl) {
@@ -10837,11 +10858,64 @@ async function triggerSyncPiFinderFromMount() {
     _simStartupMismatch = false;
     _simMismatchAcknowledged = true;
     renderNoSolveBanner();
+    // prefix: the step before this one ("Telescope set to the pole (NCP)", see triggerSetPosition()); an onclick passes none.
+    if (typeof prefix === 'string') done = prefix + ', ' + done.charAt(0).toLowerCase() + done.slice(1);
     await confirmSync(done, doneHint, doneInjected);
   }
   btns.forEach((b, i) => { b.innerHTML = originals[i]; b.disabled = false; delete b.dataset.busy; });
   updateSeedControlsEnabled();
 }
+
+// ---- Set position (begin) ----  "The telescope points at ..." (2026-12-05), tested by test_tools/set_position_test.js
+// The below-horizon cards let the user say where the telescope points - the visible celestial pole, or 45 degrees high / the
+// horizon (0.1 degrees) in N, E, S or W - as at the start of a session with a GoTo Dobson. The Mount Bridge syncs the mount there
+// and holds it (/api/mount_bridge_set_position: nothing moves, never a GoTo, the mount's own position is unknown at that moment),
+// then PiFinder is set to the mount the same way as "Sync PiFinder from mount", including its confirmation.
+let _siteLat = null;   // the Mount Bridge's observer latitude, from the sky panel
+function setPositionPoleName() {
+  if (_siteLat === null) return 'the pole';
+  return _siteLat < 0 ? 'the pole (SCP)' : 'the pole (NCP)';
+}
+function setPositionPoleButton(primary) {
+  const star = '<svg class="mb-pole-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8 5.8 21.3l2.4-7.4L2 9.4h7.6z"/></svg>';
+  return {
+    label: star + 'It points at ' + setPositionPoleName(),
+    onclick: "triggerSetPosition('pole', '')",
+    action: 'set-position',
+    secondary: !primary,
+    title: 'You point the telescope at the celestial pole (or it already is there). The mount is set there by a Sync - it does not move -, the Mount Bridge holds it and PiFinder is set to it.',
+  };
+}
+function setPositionRowsHtml() {
+  const row = (spot, text, words) => `<span>${text}</span>` + ['N', 'E', 'S', 'W'].map((d, i) =>
+    `<button class="mb-set-position-dir" data-mb-action="set-position" aria-label="${words} in the ${['north', 'east', 'south', 'west'][i]}" title="The telescope points ${words} in the ${['north', 'east', 'south', 'west'][i]}: set mount, Mount Bridge and PiFinder there. Nothing moves." onclick="triggerSetPosition('${spot}', '${d}')">${d}</button>`
+  ).join('');
+  return `<div class="mb-set-position-rows">${row('high', 'It points 45° high in the', '45 degrees high')}${row('horizon', 'It points at the horizon in the', 'at the horizon')}</div>`;
+}
+async function triggerSetPosition(spot, dir) {
+  const btns = Array.from(document.querySelectorAll('[data-mb-action="set-position"]'));
+  if (btns.some((b) => b.dataset.busy === '1')) return;
+  btns.forEach((b) => { b.dataset.busy = '1'; b.disabled = true; });
+  setSyncFeedback('work', 'Setting where the telescope points \u2026', '');
+  let name = null;
+  try {
+    const resp = await fetch(`/api/mount_bridge_set_position?spot=${encodeURIComponent(spot)}&dir=${encodeURIComponent(dir || '')}`, { method: 'POST' });
+    const d = await resp.json();
+    if (d.success !== true) {
+      setSyncFeedback('warn', 'Position not set', d.error || 'failed');
+    } else if (d.verified === false) {
+      setSyncFeedback('warn', 'Position not set', 'the mount did not take the Sync (it reports ' + (typeof d.separation_arcmin === 'number' ? d.separation_arcmin.toFixed(1) + '\u2032' : 'another position') + ' away)');
+    } else {
+      name = d.name;
+    }
+  } catch (e) {
+    setSyncFeedback('warn', 'Position not set', String(e));
+  }
+  btns.forEach((b) => { b.disabled = false; delete b.dataset.busy; });
+  // Mount and Mount Bridge are set; now PiFinder, with the confirmation that mount and PiFinder agree.
+  if (name) await triggerSyncPiFinderFromMount('Telescope set to ' + name);
+}
+// ---- Set position (end) ----
 
 async function triggerGotoHome() {
   const btns = Array.from(document.querySelectorAll('[data-mb-action="goto-home"]'));

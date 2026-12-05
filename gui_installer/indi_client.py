@@ -750,6 +750,97 @@ def equatorial_to_horizontal(ra_hours: float, dec_deg: float, lat_deg: float, lo
     return math.degrees(alt), (math.degrees(az_south) + 180.0) % 360.0
 
 
+def horizontal_to_equatorial(alt_deg: float, az_deg: float, lat_deg: float, lon_deg_east: float, unix_time: float):
+    """The JNow position (RA hours 0-24, Dec degrees) at an altitude and azimuth (degrees, azimuth from NORTH, east 90) for a site
+    and time. The inverse of equatorial_to_horizontal(), same mean sidereal time and no refraction."""
+    import math
+    jd = unix_time / 86400.0 + 2440587.5
+    lst = (280.46061837 + 360.98564736629 * (jd - 2451545.0) + lon_deg_east) % 360.0
+    alt, az, lat = math.radians(alt_deg), math.radians(az_deg), math.radians(lat_deg)
+    sin_dec = math.sin(alt) * math.sin(lat) + math.cos(alt) * math.cos(lat) * math.cos(az)
+    dec = math.asin(max(-1.0, min(1.0, sin_dec)))
+    ha = math.atan2(-math.sin(az) * math.cos(alt), math.sin(alt) * math.cos(lat) - math.cos(alt) * math.sin(lat) * math.cos(az))
+    ra = (lst - math.degrees(ha)) % 360.0
+    return ra / 15.0, math.degrees(dec)
+
+
+# "The telescope points at ..." (2026-12-05): the spots a user can name without any star, as at the start of a session with a GoTo
+# Dobson. The horizon is 0.1 degrees: a rough manual setting anyway (Axel), and it keeps the spot itself out of "below the horizon".
+TELESCOPE_SPOT_DIRECTIONS = {"N": 0.0, "E": 90.0, "S": 180.0, "W": 270.0}
+TELESCOPE_SPOT_ALTITUDES = {"high": 45.0, "horizon": 0.1}
+
+
+def telescope_spot_altaz(spot: str, direction: str, lat_deg: float):
+    """Altitude, azimuth (degrees, azimuth from north) and a plain name of a spot: spot "pole" (the visible celestial pole: NCP
+    north of the equator, SCP south of it - its altitude is the latitude), or "high" / "horizon" with a direction N/E/S/W.
+    Raises ValueError for anything else."""
+    if spot == "pole":
+        if lat_deg >= 0.0:
+            return lat_deg, 0.0, "the north celestial pole (NCP)"
+        return -lat_deg, 180.0, "the south celestial pole (SCP)"
+    if spot in TELESCOPE_SPOT_ALTITUDES and direction in TELESCOPE_SPOT_DIRECTIONS:
+        alt = TELESCOPE_SPOT_ALTITUDES[spot]
+        where = "45 degrees high" if spot == "high" else "the horizon"
+        return alt, TELESCOPE_SPOT_DIRECTIONS[direction], "%s in the %s" % (
+            where, {"N": "north", "E": "east", "S": "south", "W": "west"}[direction])
+    raise ValueError("unknown spot %r / direction %r" % (spot, direction))
+
+
+def telescope_spot_position(spot: str, direction: str, lat_deg: float, lon_deg_east: float, unix_time: float):
+    """The JNow RA (hours) / Dec (degrees) of a spot (see telescope_spot_altaz()). The pole is exactly Dec +90 / -90, with RA on
+    the meridian (local sidereal time)."""
+    alt, az, name = telescope_spot_altaz(spot, direction, lat_deg)
+    if spot == "pole":
+        jd = unix_time / 86400.0 + 2440587.5
+        lst = (280.46061837 + 360.98564736629 * (jd - 2451545.0) + lon_deg_east) % 360.0
+        return lst / 15.0, (90.0 if lat_deg >= 0.0 else -90.0), alt, az, name
+    ra, dec = horizontal_to_equatorial(alt, az, lat_deg, lon_deg_east, unix_time)
+    return ra, dec, alt, az, name
+
+
+def set_telescope_position(
+    spot: str,
+    direction: str = "",
+    host: str = DEFAULT_HOST,
+    port: int = DEFAULT_PORT,
+    timeout: float = DEFAULT_TIMEOUT,
+    _now=time.time,
+) -> dict:
+    """"The telescope points at <spot>": the user says where the telescope points (see telescope_spot_altaz()). The Mount Bridge
+    syncs the mount there - nothing moves, never a GoTo - and holds it as its position and Push-To (TRIGGER_SET_POSITION). The
+    spot is computed for the Mount Bridge's own observer location (OBSERVER_LOCATION) and this moment. PiFinder is set to it
+    by the caller (the same path as "Sync PiFinder from mount"). Returns {"ra", "dec", "alt", "az", "name"}.
+    Raises INDIClientError without a known location, ValueError for an unknown spot."""
+    props = get_properties(
+        device="PiFinder Mount Bridge", host=host, port=port, timeout=timeout, stop_after={"OBSERVER_LOCATION"}
+    )
+    location = props.get("PiFinder Mount Bridge", {}).get("OBSERVER_LOCATION", {})
+    elements = location.get("elements", {})
+    try:
+        if location.get("state") not in ("Ok", "Busy"):
+            raise ValueError
+        lat, lon = float(elements["LAT"]), float(elements["LONG"])
+    except (KeyError, TypeError, ValueError):
+        raise INDIClientError("the observer location is not known yet (KStars, the StellarMate app or PiFinder's GPS sets it)")
+    if lon > 180.0:
+        lon -= 360.0
+    ra, dec, alt, az, name = telescope_spot_position(spot, direction, lat, lon, _now())
+    set_number("PiFinder Mount Bridge", "SYNC_TO_COORDS", {"RA": ra, "DEC": dec}, host, port, timeout)
+    mount = active_mount_name(host, port, timeout)
+    _send_switch_and_confirm(
+        "PiFinder Mount Bridge",
+        "MANUAL_TRIGGER",
+        "TRIGGER_SET_POSITION",
+        watch_devices={"PiFinder Mount Bridge"} | ({mount} if mount else set()),
+        host=host,
+        port=port,
+        timeout=timeout,
+    )
+    # "PiFinder Simulator" is a device of its own: bring it along (best-effort, as in sync_mount_to_pifinder_visible_position()).
+    sync_pifinder_simulator_to(ra * 15.0, dec, host, port, timeout)
+    return {"ra": ra, "dec": dec, "alt": alt, "az": az, "name": name}
+
+
 def sky_panel_without_bridge(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, timeout: float = TIMEOUT_FAST_POLL, _now=time.time):
     """The Sky Position Panel's data when no Mount Bridge runs (for example a
     Dobsonian with push-to only): computed here from "PiFinder LX200"'s own INDI
