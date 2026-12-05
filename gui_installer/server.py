@@ -3301,8 +3301,16 @@ def _mount_bridge_readiness_self_heal(status: dict) -> None:
 
     # --- Check 2: connected ----------------------------------------------
     if not status.get("bridge_connected") and _mb_desired_connected is not False:
+        # The Bridge refuses to connect without a mount (before 2026-12-05 it crashed), and the re-link below only runs once it is
+        # connected: a Bridge without a saved config (a fresh device, found on stellarmate-lk with SMOS 2.5.0) was never connected.
+        # So the remembered mount is set first when the Bridge has none.
+        link_first = _mb_desired_mount if _mb_desired_mount and not status.get("active_mount") else None
+
         def _do_connect():
             try:
+                if link_first:
+                    indi_client.set_mount_bridge_active_devices("PiFinder LX200", link_first)
+                    _mb_log(f"Mount Bridge self-heal: no mount set - linked '{link_first}' before connecting.")
                 indi_client.connect_device("PiFinder Mount Bridge")
                 _mb_log("Mount Bridge self-heal: was disconnected - reconnected.")
             except indi_client.INDIClientError as e:
