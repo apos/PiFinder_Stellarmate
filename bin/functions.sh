@@ -367,20 +367,30 @@ d = json.load(sys.stdin)[0]
 sys.exit(0 if str(d.get("status")) == "True" and d.get("active_profile") == sys.argv[1] else 1)' "$1" 2>/dev/null
 }
 
+# Prints yes, no or unknown (Web Manager not answering yet - right after its restart it takes a few seconds, 8 s on the Pi 5).
 webmanager_profile_autostarts() {
     curl -s --max-time 15 "${webmanager_url}/api/profiles/${1// /%20}" 2>/dev/null | python3 -c '
 import json, sys
-sys.exit(0 if str(json.load(sys.stdin).get("autostart")) in ("1", "True", "true") else 1)' 2>/dev/null
+try:
+    print("yes" if str(json.load(sys.stdin).get("autostart")) in ("1", "True", "true") else "no")
+except Exception:
+    print("unknown")' 2>/dev/null || echo unknown
 }
 
 restore_webmanager_profile() {
     local profile="$1" wait_s="${2:-0}" waited=0
-    if [ "${wait_s}" -gt 0 ] && webmanager_profile_autostarts "${profile}"; then
-        echo "-> Waiting up to ${wait_s} s for the Web Manager to start its autostart profile '${profile}' itself ..."
+    if [ "${wait_s}" -gt 0 ]; then
+        # Found live 2026-12-06 on the Pi 5: 2 s after its restart the Web Manager did not answer yet, the profile looked like
+        # "no autostart" and the start request went out anyway. So: keep waiting while the answer is unknown, stop only on "no".
+        echo "-> Waiting up to ${wait_s} s for the Web Manager to start profile '${profile}' itself (autostart) ..."
         while [ "${waited}" -lt "${wait_s}" ]; do
             if webmanager_profile_running "${profile}"; then
                 echo "✅ The Web Manager started profile '${profile}' itself (after ${waited} s) - no start request sent."
                 return 0
+            fi
+            if [ "$(webmanager_profile_autostarts "${profile}")" = no ]; then
+                echo "-> Profile '${profile}' has no autostart."
+                break
             fi
             sleep 2
             waited=$((waited + 2))

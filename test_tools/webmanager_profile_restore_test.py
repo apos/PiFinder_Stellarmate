@@ -13,10 +13,13 @@ A small HTTP server plays the Web Manager. Its start request never answers, like
 2. Profile already running: no start request.
 3. Profile without autostart, not running: exactly one start request.
 4. Autostart profile that never comes up: one start request after the wait.
+5. Web Manager not answering for the first 5 s after its restart (found live 2026-12-06 on the Pi 5: 8 s), then it starts the
+   autostart profile: no start request.
 """
 import http.server
 import json
 import os
+import socket
 import subprocess
 import threading
 import time
@@ -58,16 +61,33 @@ class FakeWebManager(http.server.BaseHTTPRequestHandler):
         self._json({"message": "ok"})
 
 
-class RestoreProfile(unittest.TestCase):
+class Harness(unittest.TestCase):
+    server_delay = 0
+
     def setUp(self):
-        self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeWebManager)
+        probe = socket.socket()
+        probe.bind(("127.0.0.1", 0))
+        self.port = probe.getsockname()[1]
+        probe.close()
+        self.url = "http://127.0.0.1:%d" % self.port
+        self.httpd = None
+        self.ready = threading.Event()
+        threading.Thread(target=self._serve, daemon=True).start()
+        if not self.server_delay:
+            self.ready.wait(5)
+
+    def _serve(self):
+        time.sleep(self.server_delay)
+        self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", self.port), FakeWebManager)
         self.httpd.daemon_threads = True
-        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
-        self.url = "http://127.0.0.1:%d" % self.httpd.server_address[1]
+        self.ready.set()
+        self.httpd.serve_forever()
 
     def tearDown(self):
-        self.httpd.shutdown()
-        self.httpd.server_close()
+        self.ready.wait(15)
+        if self.httpd:
+            self.httpd.shutdown()
+            self.httpd.server_close()
 
     def run_restore(self, up_after, autostart, wait_s, start_hangs=True):
         FakeWebManager.state = {"up_at": None if up_after is None else time.monotonic() + up_after, "autostart": autostart,
@@ -81,6 +101,7 @@ class RestoreProfile(unittest.TestCase):
     def starts(self, posts):
         return [p for p in posts if p.startswith("/api/server/start/")]
 
+class RestoreProfile(Harness):
     def test_1_autostart_comes_up_by_itself(self):
         out, posts, took = self.run_restore(up_after=3, autostart=True, wait_s=90)
         self.assertEqual(self.starts(posts), [], out)
@@ -100,6 +121,16 @@ class RestoreProfile(unittest.TestCase):
         out, posts, _ = self.run_restore(up_after=None, autostart=True, wait_s=4, start_hangs=False)
         self.assertEqual(self.starts(posts), ["/api/server/start/PFSM%20Pi5"], out)
         self.assertIn("Waiting up to 4 s", out)
+
+
+
+class RestoreProfileWebManagerLate(Harness):
+    server_delay = 5
+
+    def test_5_web_manager_answers_late(self):
+        out, posts, took = self.run_restore(up_after=8, autostart=True, wait_s=90)
+        self.assertEqual(self.starts(posts), [], out)
+        self.assertIn("started profile 'PFSM Pi5' itself", out)
 
 
 if __name__ == "__main__":
