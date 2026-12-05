@@ -43,6 +43,40 @@ static CURLcode performPiFinderRequest(CURL *curl)
     g_lastPiFinderResult = curl_easy_perform(curl);
     return g_lastPiFinderResult;
 }
+
+// J2000 <-> JNow (2026-12-05): libnova's precession does not fold its result back into the sky's range. Near the celestial pole it
+// returned Dec 90.0048 / RA -0.93 h for a point held at Dec 89.85 (J2000) - "not a possible position", refused by
+// sendMountCoordsSafe(), found when "Telescope points here" set the pole. Past a pole the point is the one on the other side:
+// Dec 180 - Dec, RA + 12 h; RA always 0 to 24 h.
+static void foldEquatorial(INDI::IEquatorialCoordinates &p)
+{
+    if (p.declination > 90.0)
+    {
+        p.declination = 180.0 - p.declination;
+        p.rightascension += 12.0;
+    }
+    else if (p.declination < -90.0)
+    {
+        p.declination = -180.0 - p.declination;
+        p.rightascension += 12.0;
+    }
+    p.rightascension = std::fmod(p.rightascension, 24.0);
+    if (p.rightascension < 0.0)
+        p.rightascension += 24.0;
+}
+
+static void toJNow(INDI::IEquatorialCoordinates *j2000, double jd, INDI::IEquatorialCoordinates *jnow)
+{
+    INDI::J2000toObserved(j2000, jd, jnow);
+    foldEquatorial(*jnow);
+}
+
+static void toJ2000(INDI::IEquatorialCoordinates *jnow, double jd, INDI::IEquatorialCoordinates *j2000)
+{
+    INDI::ObservedToJ2000(jnow, jd, j2000);
+    foldEquatorial(*j2000);
+}
+
 static bool nothingOn8080()
 {
     return g_lastPiFinderResult == CURLE_COULDNT_CONNECT;
@@ -306,7 +340,7 @@ bool httpGetPiFinderAlignEvent(const std::string &url, double &alignTime, double
         INDI::IEquatorialCoordinates j2000 { raJ2000Hours, decJ2000Deg };
         INDI::IEquatorialCoordinates jnow { 0.0, 0.0 };
         const double jd = static_cast<double>(time(nullptr)) / 86400.0 + 2440587.5;
-        INDI::J2000toObserved(&j2000, jd, &jnow);
+        toJNow(&j2000, jd, &jnow);
 
         alignTime = timeIt->get<double>();
         alignRA = jnow.rightascension;
@@ -476,7 +510,7 @@ bool httpGetPiFinderFreshCamPosition(const std::string &url, double maxAgeSecond
         INDI::IEquatorialCoordinates j2000 { raJ2000Hours, decJ2000Deg };
         INDI::IEquatorialCoordinates jnow { 0.0, 0.0 };
         const double jd = static_cast<double>(time(nullptr)) / 86400.0 + 2440587.5;
-        INDI::J2000toObserved(&j2000, jd, &jnow);
+        toJNow(&j2000, jd, &jnow);
 
         ra = jnow.rightascension;
         dec = jnow.declination;
@@ -745,7 +779,7 @@ bool httpGetNearbyBrightStars(const std::string &url, double radius, int count, 
             const double decJ2000Deg = c.at("dec").get<double>();
             INDI::IEquatorialCoordinates j2000 { raJ2000Hours, decJ2000Deg };
             INDI::IEquatorialCoordinates jnow { 0.0, 0.0 };
-            INDI::J2000toObserved(&j2000, jd, &jnow);
+            toJNow(&j2000, jd, &jnow);
             outPoints.emplace_back(jnow.rightascension, jnow.declination);
             const auto &nameField = c.at("name");
             outNames.emplace_back(nameField.is_null() ? std::string() : nameField.get<std::string>());
@@ -2787,7 +2821,7 @@ void PiFinderMountBridge::setOriginalTarget(double jnowRA, double jnowDec, bool 
     INDI::IEquatorialCoordinates jnow { jnowRA, jnowDec };
     INDI::IEquatorialCoordinates j2000 { 0.0, 0.0 };
     const double jd = static_cast<double>(time(nullptr)) / 86400.0 + 2440587.5;
-    INDI::ObservedToJ2000(&jnow, jd, &j2000);
+    toJ2000(&jnow, jd, &j2000);
 
     m_originalTargetRA_J2000 = j2000.rightascension;
     m_originalTargetDec_J2000 = j2000.declination;
@@ -2816,7 +2850,7 @@ bool PiFinderMountBridge::getPushToJNow(double &ra, double &dec)
     INDI::IEquatorialCoordinates j2000 { m_pushToRA_J2000, m_pushToDec_J2000 };
     INDI::IEquatorialCoordinates jnow { 0.0, 0.0 };
     const double jd = static_cast<double>(time(nullptr)) / 86400.0 + 2440587.5;
-    INDI::J2000toObserved(&j2000, jd, &jnow);
+    toJNow(&j2000, jd, &jnow);
     ra = jnow.rightascension;
     dec = jnow.declination;
     return true;
@@ -2829,7 +2863,7 @@ bool PiFinderMountBridge::getOriginalTargetJNow(double &ra, double &dec)
     INDI::IEquatorialCoordinates j2000 { m_originalTargetRA_J2000, m_originalTargetDec_J2000 };
     INDI::IEquatorialCoordinates jnow { 0.0, 0.0 };
     const double jd = static_cast<double>(time(nullptr)) / 86400.0 + 2440587.5;
-    INDI::J2000toObserved(&j2000, jd, &jnow);
+    toJNow(&j2000, jd, &jnow);
     ra = jnow.rightascension;
     dec = jnow.declination;
     return true;
@@ -2973,6 +3007,7 @@ void PiFinderMountBridge::publishTargetHorizon(INumberVectorProperty &np, INumbe
 void PiFinderMountBridge::startSyncVerification(double ra, double dec)
 {
     m_syncVerify.active = true;
+    m_syncVerify.holdWhenTaken = false;
     m_syncVerify.ra = ra;
     m_syncVerify.dec = dec;
     m_syncVerify.start = static_cast<long>(time(nullptr));
@@ -3002,6 +3037,13 @@ void PiFinderMountBridge::checkPendingSyncVerification()
         {
             LOGF_INFO("Mount took the Sync: it reports RA %.4fh, DEC %.4f deg (%.1f arcmin from the requested position).",
                       mountRA, mountDec, off);
+            if (m_syncVerify.holdWhenTaken)
+            {
+                m_forwardState = ForwardState::HOLDING;
+                m_correctState = CorrectState::IDLE;
+                m_lastConfirmedGoodTime = time(nullptr);
+                LOG_INFO("Telescope points here: the mount reports the spot - held from now on.");
+            }
             m_syncVerify.active = false;
             return;
         }
@@ -3027,6 +3069,8 @@ void PiFinderMountBridge::checkPendingSyncVerification()
                   "Is it not responding?",
                   m_syncVerify.ra, m_syncVerify.dec, m_syncVerify.lastOffArcmin / 60.0);
     }
+    if (m_syncVerify.holdWhenTaken)
+        LOG_ERROR("Telescope points here: the mount did not take the spot, so the Mount Bridge does not hold it and moves nothing.");
     m_syncVerify.active = false;
 }
 
@@ -4966,14 +5010,16 @@ bool PiFinderMountBridge::ISNewSwitch(const char *dev, const char *name, ISState
                     m_correctTargetRA = ra;
                     m_correctTargetDec = dec;
                     setOriginalTarget(ra, dec);
-                    m_forwardState = ForwardState::HOLDING;
+                    // Held only once the mount reports the spot (see PendingSyncVerify::holdWhenTaken): until then nothing is
+                    // held, so nothing can be chased with a GoTo.
+                    m_forwardState = ForwardState::IDLE;
                     m_correctState = CorrectState::IDLE;
-                    m_lastConfirmedGoodTime = time(nullptr);
                     setTargetSource(TARGET_SOURCE_MOUNT);
                     m_waitForNextGoto = false;
                     startSyncVerification(ra, dec);
+                    m_syncVerify.holdWhenTaken = true;
                     LOGF_INFO("Telescope points here (RA %.4fh, DEC %.4f deg), set by the user: mount synced (nothing moves), "
-                              "held from now on and the new Push-To.", ra, dec);
+                              "the new Push-To; held as soon as the mount reports it.", ra, dec);
                     ManualTriggerSP.s = IPS_OK;
                 }
                 else
