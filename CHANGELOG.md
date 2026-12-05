@@ -5,6 +5,8 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+## [3.4.1] - 2026-12-05
+
 ### Fixed
 
 - Mount Bridge on a device without a saved Bridge config (found 2026-12-05 on stellarmate-lk, x86, after the update to SMOS 2.5.0): the Control Center showed "Coupling is Off" and never set the default *Verify/Alert only*, because the Bridge was not running at all.
