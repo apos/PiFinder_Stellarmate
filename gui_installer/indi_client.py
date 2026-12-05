@@ -162,7 +162,12 @@ def get_properties(
             if device
             else '<getProperties version="1.7"/>'
         )
-        sock.sendall(request.encode())
+        try:
+            sock.sendall(request.encode())
+        except OSError as e:
+            # indiserver can reset the connection right after accept (seen 2026-12-05 on stellarmate-lk during a profile restart):
+            # an uncaught ConnectionResetError here killed the Control Center's Mount Bridge readiness watchdog for good.
+            raise INDIClientError(f"Lost connection to indiserver while sending: {e}") from e
         # Hard wall-clock deadline for the whole read, NOT "stop after N
         # seconds of silence" - a *connected* device (the normal case once
         # Phase 3 has run) keeps the connection continuously busy with
@@ -1481,6 +1486,8 @@ def _send_switch_and_confirm(
                 parser.Parse(chunk, False)
             except xml.parsers.expat.ExpatError:
                 continue
+    except OSError as e:
+        raise INDIClientError(f"Lost connection to indiserver: {e}") from e
     finally:
         sock.close()
 

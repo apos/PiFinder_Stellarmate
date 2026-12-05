@@ -3837,6 +3837,18 @@ def _gsc_sim_restore_watchdog(interval=15):
 
 
 def _mount_bridge_readiness_watchdog(interval=5):
+    """Runs the readiness loop and restarts it after any unexpected error: this thread is the only self-heal for Mount Bridge, so
+    it must never die (2026-12-05, stellarmate-lk: a ConnectionResetError during a profile restart ended it, and the Bridge then
+    stayed disconnected until the Control Center was restarted)."""
+    while True:
+        try:
+            _mount_bridge_readiness_loop(interval)
+        except Exception as e:  # never let this thread die
+            _mb_log(f"Mount Bridge readiness watchdog: unexpected error, restarting the loop: {e!r}")
+            time.sleep(interval)
+
+
+def _mount_bridge_readiness_loop(interval=5):
     """Same shape/cadence as _truth_injector_watchdog() above, extended to
     cover Mount Bridge itself - see docs/concepts/
     mount_bridge_readiness_and_self_healing.md for the full design and

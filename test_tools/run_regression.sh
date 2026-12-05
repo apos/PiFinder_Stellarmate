@@ -53,7 +53,7 @@ offline() {
     fi
     # Only tests that need no hardware, no pifinder.service and no running INDI server. Never run test_tools/*_test.py as a whole:
     # some of the others press GPIO keys, restart PiFinder or move a mount.
-    for f in alignment_hold bridge_binding bridge_link_before_connect bridge_restart_fifo clock_server clock_status cold_profile_autostart compat_check coupling_off_respected \
+    for f in alignment_hold bridge_binding bridge_link_before_connect bridge_restart_fifo clock_server readiness_watchdog_survives_reset clock_status cold_profile_autostart compat_check coupling_off_respected \
         driver_port_order driver_stdout driver_watch ekos_session field_problem gsc_sim gsc_sim_mount_server lx200_reconnect mount_silence patch_drift_check \
         live_targets mpa_real_mounts cc_auth_cache pfsm_bridge_status pfsm_control_center pfsm_version pifinder_key_codes pifinder_sky_follow pifinder_sky_renderer set_position sky_math solver_arch_patch target_status; do
         run "${f}_test" 300 "$PY" "test_tools/${f}_test.py"
