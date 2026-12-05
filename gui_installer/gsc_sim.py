@@ -244,6 +244,34 @@ def switching(blocking=True):
         _switch_lock.release()
 
 
+NO_MOUNT_ERROR = ("The Mount Bridge knows no mount yet, so the simulation would not know which mount to follow. "
+                  "Connect the Mount Bridge to the mount first (INDI Mount Bridge tile), then start the simulation again.")
+
+
+def choose_mount(bridge_active=None, remembered=None, profile_mounts=None, answers=None):
+    """The mount the sky simulation follows: the Bridge's active mount; else the mount the Control Center remembers for the Bridge;
+    else the one connected mount of the running profile (the same search the Bridge's self-heal uses); else the Telescope Simulator,
+    but only if it is there. `profile_mounts` and `answers` are callables (asked only when needed). Returns (mount, error): mount is
+    None when no mount is known - before, the Telescope Simulator was taken blindly and the follower waited for a device the profile
+    did not have (found on a Pi 4 with an OnStep mount, 2026-12-03)."""
+    if bridge_active:
+        return bridge_active, None
+    if remembered:
+        return remembered, None
+    try:
+        found = list(profile_mounts()) if profile_mounts else []
+    except Exception:
+        found = []
+    if len(found) == 1:
+        return found[0], None
+    if len(found) > 1:
+        return None, ("The profile has more than one connected mount (%s) and the Mount Bridge is linked to none of them. "
+                      "Link the Mount Bridge to the mount first, then start the simulation again." % ", ".join(found))
+    if answers is not None and answers(DEFAULT_MOUNT):
+        return DEFAULT_MOUNT, None
+    return None, NO_MOUNT_ERROR
+
+
 def prepare_simulator_mount(device, indi):
     """Give the Telescope Simulator a sound mount model. Only for the simulator - a real mount's alignment is never touched.
     Returns a warning text or None."""
@@ -536,9 +564,10 @@ def indi_device_answers(device, host="localhost", port=7624, wait=3.0):
         return False
 
 
-def _follow_changed_mount(state, indi, popen, now, mount_answers, active_mount):
-    """The running follower names a mount that is gone while the Bridge's active mount is another one that answers: restart it there.
-    Bounded by the same window as a dead follower. Returns "followed-mount-changed" or None."""
+def _follow_changed_mount(state, indi, popen, now, mount_answers, active_mount, dead=False):
+    """The follower (running, or dead with `dead`) names a mount that is gone while the mount the simulation should follow
+    (`active_mount()`, see choose_mount) is another one that answers: start it there. Bounded by the same window as a dead follower.
+    Returns "followed-mount-changed" or None."""
     if active_mount is None:
         return None
     try:
@@ -555,7 +584,8 @@ def _follow_changed_mount(state, indi, popen, now, mount_answers, active_mount):
     if _restore_times and t - _restore_times[-1] < RESTORE_MIN_GAP_SEC:
         return None
     _restore_times.append(t)
-    _stop_follower(state["pid"])
+    if not dead:
+        _stop_follower(state["pid"])
     try:
         STATE_PATH.unlink()
     except OSError:
@@ -587,7 +617,10 @@ def _restore(indi, popen, now, mount_answers, active_mount):
       * follower running, but the mount it follows is gone and the Bridge's active mount is another one that answers (the profile was
         switched, e.g. from a real mount to the Telescope Simulator) -> the follower is restarted on the active mount. Without this it
         follows a device that no longer exists and the picture never moves, while the tile says "on".
-    `active_mount` is a callable returning the Bridge's active mount (or None).
+      * follower dead and the mount it follows does not answer, but the mount it should follow now is another one that answers
+        -> started there (before, it waited for the old device for ever: "waiting-for-indi").
+    `active_mount` is a callable returning the mount the simulation should follow now (or None); the Control Center passes
+    choose_mount() over the Bridge's active mount, the remembered mount and the running profile.
     Returns a short word for logging: "none", "healthy", "healed", "restarted", "waiting", "waiting-for-indi", "gave-up", "unavailable",
     "followed-mount-changed".
     """
@@ -603,6 +636,11 @@ def _restore(indi, popen, now, mount_answers, active_mount):
     if not ok:
         return "unavailable"
     if not mount_answers(state.get("device", DEFAULT_MOUNT)):
+        # The mount it followed does not answer. If the mount the simulation should follow now is another one that answers (the
+        # profile has a different mount), start the follower there instead of waiting for a device that will not come.
+        moved = _follow_changed_mount(state, indi, popen, now, mount_answers, active_mount, dead=True)
+        if moved:
+            return moved
         return "waiting-for-indi"    # not counted as an attempt: INDI or the mount driver is not up yet (boot, profile switch)
     t = now()
     _restore_times[:] = [x for x in _restore_times if t - x < RESTORE_WINDOW_SEC]

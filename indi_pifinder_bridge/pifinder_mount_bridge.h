@@ -241,8 +241,12 @@ class PiFinderMountBridge : public INDI::DefaultDevice
 
         // Manual, immediate one-shot trigger (works regardless of BridgeModeSP)
         ISwitchVectorProperty ManualTriggerSP;
-        ISwitch ManualTriggerS[5];
-        enum { TRIGGER_SYNC_NOW, TRIGGER_GOTO_NOW, TRIGGER_GOTO_HELD, TRIGGER_ALIGN_HELD, TRIGGER_SYNC_TO_COORDS };
+        ISwitch ManualTriggerS[6];
+        // TRIGGER_SET_POSITION ("Telescope points here", 2026-12-05): the user says where the telescope points (the pole, or
+        // a direction at a given altitude, as at the start of a session with a GoTo Dobson). Takes SYNC_TO_COORDS like
+        // TRIGGER_SYNC_TO_COORDS, syncs the mount there (nothing moves) AND makes it the held position and the Push-To, as
+        // "Yes, adopt" does with PiFinder's solve. Never a GoTo: the mount's own position is not known at that moment.
+        enum { TRIGGER_SYNC_NOW, TRIGGER_GOTO_NOW, TRIGGER_GOTO_HELD, TRIGGER_ALIGN_HELD, TRIGGER_SYNC_TO_COORDS, TRIGGER_SET_POSITION };
 
         // General-purpose companion to TRIGGER_SYNC_NOW above (2026-09-09,
         // direct feedback): that trigger always makes ITS OWN fresh-CAM-
@@ -489,7 +493,12 @@ class PiFinderMountBridge : public INDI::DefaultDevice
         // from the actual "this is a new target, not an ordinary correction
         // re-anchor" sites - see OriginalTargetNP's own header comment for
         // which those are.
-        void setOriginalTarget(double jnowRA, double jnowDec);
+        // chosen=false: a position the Bridge only holds after a move by hand (direction buttons, a push by hand) - it becomes the
+        // hold, but not the Push-To the three Push-To buttons go back to (see PushToTargetNP).
+        void setOriginalTarget(double jnowRA, double jnowDec, bool chosen = true);
+
+        // The Push-To re-precessed to current JNow (see PushToTargetNP). Returns false if there is none yet.
+        bool getPushToJNow(double &ra, double &dec);
 
         // Re-precesses the fixed J2000 OriginalTargetNP to current JNow -
         // same computation ORIGINAL_TARGET_DRIFT's own readout already does
@@ -626,6 +635,10 @@ class PiFinderMountBridge : public INDI::DefaultDevice
         struct PendingSyncVerify
         {
             bool active = false;
+            // TRIGGER_SET_POSITION (2026-12-05): hold the spot only once the mount reports it. Until then the Bridge holds
+            // nothing, so it never chases a spot the mount did not take with a GoTo (seen live: a Telescope Simulator whose own
+            // alignment model turned the Sync into a point 28 deg away, and HOLDING re-issued GoTos to the spot every 2 s).
+            bool holdWhenTaken = false;
             double ra = 0.0;  // hours, JNow
             double dec = 0.0; // degrees
             long start = 0;
@@ -663,6 +676,16 @@ class PiFinderMountBridge : public INDI::DefaultDevice
         bool m_haveOriginalTarget = false;
         double m_originalTargetRA_J2000 = std::nan("");
         double m_originalTargetDec_J2000 = std::nan("");
+
+        // The Push-To: the last target somebody chose (a GoTo from any client or the hand controller, a push-to on PiFinder, Adopt
+        // this position), J2000. A move by hand does not change it, while OriginalTargetNP (what the Bridge holds) follows the hand
+        // move. "Send Push-To to PiFinder", "Goto Push-To", "Revert to Push-To" and the blue cross use this one (Axel, 2026-12-03:
+        // after a hand move the Push-To had become the new position, so the three buttons went to where the scope already was).
+        INumberVectorProperty PushToTargetNP;
+        INumber PushToTargetN[2];
+        bool m_havePushTo = false;
+        double m_pushToRA_J2000 = std::nan("");
+        double m_pushToDec_J2000 = std::nan("");
 
         // Read-only: current separation between PiFinder's live position and
         // OriginalTargetNP above (re-precessed to current JNow each tick for

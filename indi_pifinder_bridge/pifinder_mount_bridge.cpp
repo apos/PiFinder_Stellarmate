@@ -43,6 +43,40 @@ static CURLcode performPiFinderRequest(CURL *curl)
     g_lastPiFinderResult = curl_easy_perform(curl);
     return g_lastPiFinderResult;
 }
+
+// J2000 <-> JNow (2026-12-05): libnova's precession does not fold its result back into the sky's range. Near the celestial pole it
+// returned Dec 90.0048 / RA -0.93 h for a point held at Dec 89.85 (J2000) - "not a possible position", refused by
+// sendMountCoordsSafe(), found when "Telescope points here" set the pole. Past a pole the point is the one on the other side:
+// Dec 180 - Dec, RA + 12 h; RA always 0 to 24 h.
+static void foldEquatorial(INDI::IEquatorialCoordinates &p)
+{
+    if (p.declination > 90.0)
+    {
+        p.declination = 180.0 - p.declination;
+        p.rightascension += 12.0;
+    }
+    else if (p.declination < -90.0)
+    {
+        p.declination = -180.0 - p.declination;
+        p.rightascension += 12.0;
+    }
+    p.rightascension = std::fmod(p.rightascension, 24.0);
+    if (p.rightascension < 0.0)
+        p.rightascension += 24.0;
+}
+
+static void toJNow(INDI::IEquatorialCoordinates *j2000, double jd, INDI::IEquatorialCoordinates *jnow)
+{
+    INDI::J2000toObserved(j2000, jd, jnow);
+    foldEquatorial(*jnow);
+}
+
+static void toJ2000(INDI::IEquatorialCoordinates *jnow, double jd, INDI::IEquatorialCoordinates *j2000)
+{
+    INDI::ObservedToJ2000(jnow, jd, j2000);
+    foldEquatorial(*j2000);
+}
+
 static bool nothingOn8080()
 {
     return g_lastPiFinderResult == CURLE_COULDNT_CONNECT;
@@ -306,7 +340,7 @@ bool httpGetPiFinderAlignEvent(const std::string &url, double &alignTime, double
         INDI::IEquatorialCoordinates j2000 { raJ2000Hours, decJ2000Deg };
         INDI::IEquatorialCoordinates jnow { 0.0, 0.0 };
         const double jd = static_cast<double>(time(nullptr)) / 86400.0 + 2440587.5;
-        INDI::J2000toObserved(&j2000, jd, &jnow);
+        toJNow(&j2000, jd, &jnow);
 
         alignTime = timeIt->get<double>();
         alignRA = jnow.rightascension;
@@ -476,7 +510,7 @@ bool httpGetPiFinderFreshCamPosition(const std::string &url, double maxAgeSecond
         INDI::IEquatorialCoordinates j2000 { raJ2000Hours, decJ2000Deg };
         INDI::IEquatorialCoordinates jnow { 0.0, 0.0 };
         const double jd = static_cast<double>(time(nullptr)) / 86400.0 + 2440587.5;
-        INDI::J2000toObserved(&j2000, jd, &jnow);
+        toJNow(&j2000, jd, &jnow);
 
         ra = jnow.rightascension;
         dec = jnow.declination;
@@ -745,7 +779,7 @@ bool httpGetNearbyBrightStars(const std::string &url, double radius, int count, 
             const double decJ2000Deg = c.at("dec").get<double>();
             INDI::IEquatorialCoordinates j2000 { raJ2000Hours, decJ2000Deg };
             INDI::IEquatorialCoordinates jnow { 0.0, 0.0 };
-            INDI::J2000toObserved(&j2000, jd, &jnow);
+            toJNow(&j2000, jd, &jnow);
             outPoints.emplace_back(jnow.rightascension, jnow.declination);
             const auto &nameField = c.at("name");
             outNames.emplace_back(nameField.is_null() ? std::string() : nameField.get<std::string>());
@@ -926,7 +960,8 @@ bool PiFinderMountBridge::initProperties()
     // here.
     IUFillSwitch(&ManualTriggerS[TRIGGER_ALIGN_HELD], "TRIGGER_ALIGN_HELD", "Send Push-To to PiFinder", ISS_OFF);
     IUFillSwitch(&ManualTriggerS[TRIGGER_SYNC_TO_COORDS], "TRIGGER_SYNC_TO_COORDS", "Sync To Coords", ISS_OFF);
-    IUFillSwitchVector(&ManualTriggerSP, ManualTriggerS, 5, getDeviceName(), "MANUAL_TRIGGER",
+    IUFillSwitch(&ManualTriggerS[TRIGGER_SET_POSITION], "TRIGGER_SET_POSITION", "Telescope points here", ISS_OFF);
+    IUFillSwitchVector(&ManualTriggerSP, ManualTriggerS, 6, getDeviceName(), "MANUAL_TRIGGER",
                        "Manual (one-shot)", "Main Control", IP_RW, ISR_ATMOST1, 60, IPS_IDLE);
 
     // See the header comment - RA/Dec to sync the mount to on the next
@@ -1114,6 +1149,10 @@ bool PiFinderMountBridge::initProperties()
     IUFillNumber(&OriginalTargetN[ORIGINAL_TARGET_RA], "RA", "RA (J2000, h)", "%.6f", 0, 24, 0, 0);
     IUFillNumber(&OriginalTargetN[ORIGINAL_TARGET_DE], "DEC", "DEC (J2000, deg)", "%.6f", -90, 90, 0, 0);
     IUFillNumberVector(&OriginalTargetNP, OriginalTargetN, 2, getDeviceName(), "ORIGINAL_TARGET",
+                       "Held position (J2000)", "Main Control", IP_RO, 60, IPS_IDLE);
+    IUFillNumber(&PushToTargetN[ORIGINAL_TARGET_RA], "RA", "RA (J2000, h)", "%.6f", 0, 24, 0, 0);
+    IUFillNumber(&PushToTargetN[ORIGINAL_TARGET_DE], "DEC", "DEC (J2000, deg)", "%.6f", -90, 90, 0, 0);
+    IUFillNumberVector(&PushToTargetNP, PushToTargetN, 2, getDeviceName(), "PUSH_TO_TARGET",
                        "Push-To (J2000)", "Main Control", IP_RO, 60, IPS_IDLE);
 
     IUFillNumber(&OriginalTargetDriftN[0], "DRIFT_ARCMIN", "Drift from original target (arcmin)", "%.2f", 0, 10000, 0, 0);
@@ -1187,6 +1226,7 @@ bool PiFinderMountBridge::updateProperties()
         defineProperty(&ObserverLocationNP);
         defineProperty(&LastKnownMountPosNP);
         defineProperty(&OriginalTargetNP);
+        defineProperty(&PushToTargetNP);
         defineProperty(&OriginalTargetDriftNP);
         defineProperty(&MountRejectTP);
         defineProperty(&PiFinderOrientationTP);
@@ -1289,6 +1329,7 @@ bool PiFinderMountBridge::updateProperties()
         deleteProperty(ObserverLocationNP.name);
         deleteProperty(LastKnownMountPosNP.name);
         deleteProperty(OriginalTargetNP.name);
+        deleteProperty(PushToTargetNP.name);
         deleteProperty(OriginalTargetDriftNP.name);
         deleteProperty(MountRejectTP.name);
         deleteProperty(PiFinderOrientationTP.name);
@@ -2006,14 +2047,17 @@ bool PiFinderMountBridge::handleRepositionDetection(bool havePositions, double p
         m_lastForwardedDec = piDec;
         m_correctTargetRA = piRA;
         m_correctTargetDec = piDec;
-        setOriginalTarget(piRA, piDec); // genuinely new target - a confirmed external reposition
+        // The Bridge holds the new position from now on, but it is no chosen target: the Push-To stays what was chosen before,
+        // so the three Push-To buttons still lead back to it (Axel 2026-12-03). A GoTo from a hand controller or an app the Bridge
+        // sees arrives through followMountGoto() and does set the Push-To.
+        setOriginalTarget(piRA, piDec, false);
         notifyPiFinderOfReposition(piRA, piDec);
         m_lastConfirmedGoodTime = time(nullptr);
         m_forwardState = ForwardState::HOLDING;
         m_correctState = CorrectState::IDLE;
         setTargetSource(TARGET_SOURCE_MOUNT);
-        LOGF_INFO("External reposition confirmed by a fresh PiFinder solve (RA %.4fh, DEC %.4f deg) - the new "
-                  "Push-To.",
+        LOGF_INFO("External reposition confirmed by a fresh PiFinder solve (RA %.4fh, DEC %.4f deg) - held from now on; the "
+                  "Push-To stays the target chosen before.",
                   piRA, piDec);
         // Nobody asked for coordinates here (hand move, direction buttons, a stop): what is off is the mount's own report. It
         // is set to where PiFinder sees the scope, at once. Without this the next tick read that very difference as a bumped
@@ -2772,12 +2816,12 @@ void PiFinderMountBridge::applySlewRateForDrift(double driftArcmin)
     m_client->setSlewRateIndex(index);
 }
 
-void PiFinderMountBridge::setOriginalTarget(double jnowRA, double jnowDec)
+void PiFinderMountBridge::setOriginalTarget(double jnowRA, double jnowDec, bool chosen)
 {
     INDI::IEquatorialCoordinates jnow { jnowRA, jnowDec };
     INDI::IEquatorialCoordinates j2000 { 0.0, 0.0 };
     const double jd = static_cast<double>(time(nullptr)) / 86400.0 + 2440587.5;
-    INDI::ObservedToJ2000(&jnow, jd, &j2000);
+    toJ2000(&jnow, jd, &j2000);
 
     m_originalTargetRA_J2000 = j2000.rightascension;
     m_originalTargetDec_J2000 = j2000.declination;
@@ -2787,6 +2831,29 @@ void PiFinderMountBridge::setOriginalTarget(double jnowRA, double jnowDec)
     OriginalTargetN[ORIGINAL_TARGET_DE].value = m_originalTargetDec_J2000;
     OriginalTargetNP.s = IPS_OK;
     IDSetNumber(&OriginalTargetNP, nullptr);
+
+    if (!chosen && m_havePushTo)
+        return; // held only (a move by hand): the Push-To stays the target chosen before
+    m_pushToRA_J2000 = j2000.rightascension;
+    m_pushToDec_J2000 = j2000.declination;
+    m_havePushTo = true;
+    PushToTargetN[ORIGINAL_TARGET_RA].value = m_pushToRA_J2000;
+    PushToTargetN[ORIGINAL_TARGET_DE].value = m_pushToDec_J2000;
+    PushToTargetNP.s = IPS_OK;
+    IDSetNumber(&PushToTargetNP, nullptr);
+}
+
+bool PiFinderMountBridge::getPushToJNow(double &ra, double &dec)
+{
+    if (!m_havePushTo)
+        return false;
+    INDI::IEquatorialCoordinates j2000 { m_pushToRA_J2000, m_pushToDec_J2000 };
+    INDI::IEquatorialCoordinates jnow { 0.0, 0.0 };
+    const double jd = static_cast<double>(time(nullptr)) / 86400.0 + 2440587.5;
+    toJNow(&j2000, jd, &jnow);
+    ra = jnow.rightascension;
+    dec = jnow.declination;
+    return true;
 }
 
 bool PiFinderMountBridge::getOriginalTargetJNow(double &ra, double &dec)
@@ -2796,7 +2863,7 @@ bool PiFinderMountBridge::getOriginalTargetJNow(double &ra, double &dec)
     INDI::IEquatorialCoordinates j2000 { m_originalTargetRA_J2000, m_originalTargetDec_J2000 };
     INDI::IEquatorialCoordinates jnow { 0.0, 0.0 };
     const double jd = static_cast<double>(time(nullptr)) / 86400.0 + 2440587.5;
-    INDI::J2000toObserved(&j2000, jd, &jnow);
+    toJNow(&j2000, jd, &jnow);
     ra = jnow.rightascension;
     dec = jnow.declination;
     return true;
@@ -2940,6 +3007,7 @@ void PiFinderMountBridge::publishTargetHorizon(INumberVectorProperty &np, INumbe
 void PiFinderMountBridge::startSyncVerification(double ra, double dec)
 {
     m_syncVerify.active = true;
+    m_syncVerify.holdWhenTaken = false;
     m_syncVerify.ra = ra;
     m_syncVerify.dec = dec;
     m_syncVerify.start = static_cast<long>(time(nullptr));
@@ -2969,6 +3037,13 @@ void PiFinderMountBridge::checkPendingSyncVerification()
         {
             LOGF_INFO("Mount took the Sync: it reports RA %.4fh, DEC %.4f deg (%.1f arcmin from the requested position).",
                       mountRA, mountDec, off);
+            if (m_syncVerify.holdWhenTaken)
+            {
+                m_forwardState = ForwardState::HOLDING;
+                m_correctState = CorrectState::IDLE;
+                m_lastConfirmedGoodTime = time(nullptr);
+                LOG_INFO("Telescope points here: the mount reports the spot - held from now on.");
+            }
             m_syncVerify.active = false;
             return;
         }
@@ -2994,6 +3069,8 @@ void PiFinderMountBridge::checkPendingSyncVerification()
                   "Is it not responding?",
                   m_syncVerify.ra, m_syncVerify.dec, m_syncVerify.lastOffArcmin / 60.0);
     }
+    if (m_syncVerify.holdWhenTaken)
+        LOG_ERROR("Telescope points here: the mount did not take the spot, so the Mount Bridge does not hold it and moves nothing.");
     m_syncVerify.active = false;
 }
 
@@ -3064,7 +3141,7 @@ void PiFinderMountBridge::publishSkyPanelExtras(bool havePiFinderPosition, doubl
     }
 
     double heldRA = 0.0, heldDec = 0.0;
-    const bool haveHeld = getOriginalTargetJNow(heldRA, heldDec);
+    const bool haveHeld = getPushToJNow(heldRA, heldDec); // the blue cross: the Push-To, not a position only held after a hand move
     publishTargetHorizon(HeldTargetHorizonStatusNP, HeldTargetHorizonStatusN, haveHeld, heldRA, heldDec);
 }
 
@@ -4912,10 +4989,46 @@ bool PiFinderMountBridge::ISNewSwitch(const char *dev, const char *name, ISState
             const bool wantGotoHeld = ManualTriggerS[TRIGGER_GOTO_HELD].s == ISS_ON;
             const bool wantAlignHeld = ManualTriggerS[TRIGGER_ALIGN_HELD].s == ISS_ON;
             const bool wantSyncToCoords = ManualTriggerS[TRIGGER_SYNC_TO_COORDS].s == ISS_ON;
+            const bool wantSetPosition = ManualTriggerS[TRIGGER_SET_POSITION].s == ISS_ON;
             if (wantGoto || wantGotoHeld)
                 m_waitForNextGoto = false; // a GoTo the user asked for; a Sync or "Align PiFinder" starts no movement
 
-            if (wantSyncToCoords)
+            if (wantSetPosition)
+            {
+                // See the enum's comment in the header. Like "Yes, adopt" (REPOSITION_CONFIRM_YES), with the user's spot in place
+                // of PiFinder's solve: Sync, hold, Push-To, HOLDING. No GoTo anywhere in this path.
+                const double ra = SyncToCoordsN[SYNC_TO_COORDS_RA].value;
+                const double dec = SyncToCoordsN[SYNC_TO_COORDS_DEC].value;
+                if (sendMountCoordsSafe(ra, dec, "SYNC"))
+                {
+                    withdrawRepositionQuestion("the user set where the telescope points");
+                    m_lastPolledMountRA = ra;
+                    m_lastPolledMountDec = dec;
+                    m_lastPolledMountTime = time(nullptr);
+                    m_lastForwardedRA = ra;
+                    m_lastForwardedDec = dec;
+                    m_correctTargetRA = ra;
+                    m_correctTargetDec = dec;
+                    setOriginalTarget(ra, dec);
+                    // Held only once the mount reports the spot (see PendingSyncVerify::holdWhenTaken): until then nothing is
+                    // held, so nothing can be chased with a GoTo.
+                    m_forwardState = ForwardState::IDLE;
+                    m_correctState = CorrectState::IDLE;
+                    setTargetSource(TARGET_SOURCE_MOUNT);
+                    m_waitForNextGoto = false;
+                    startSyncVerification(ra, dec);
+                    m_syncVerify.holdWhenTaken = true;
+                    LOGF_INFO("Telescope points here (RA %.4fh, DEC %.4f deg), set by the user: mount synced (nothing moves), "
+                              "the new Push-To; held as soon as the mount reports it.", ra, dec);
+                    ManualTriggerSP.s = IPS_OK;
+                }
+                else
+                {
+                    LOG_ERROR("Telescope points here: the mount refused the Sync - nothing was changed.");
+                    ManualTriggerSP.s = IPS_ALERT;
+                }
+            }
+            else if (wantSyncToCoords)
             {
                 // See SyncToCoordsNP's own header comment - whatever was last
                 // written there, no freshness/source judgment made here.
@@ -4942,7 +5055,7 @@ bool PiFinderMountBridge::ISNewSwitch(const char *dev, const char *name, ISState
                 // agree again, and duplicating that command risks a race
                 // against it (two independent Gotos to the same target).
                 double heldRA, heldDec;
-                if (!getOriginalTargetJNow(heldRA, heldDec))
+                if (!getPushToJNow(heldRA, heldDec))
                 {
                     LOG_ERROR("No Push-To yet - push-to or Goto an object first.");
                     ManualTriggerSP.s = IPS_ALERT;
@@ -4974,7 +5087,7 @@ bool PiFinderMountBridge::ISNewSwitch(const char *dev, const char *name, ISState
                 // correction tracks back to, so no fresh camera solve is
                 // required here.
                 double heldRA, heldDec;
-                if (!getOriginalTargetJNow(heldRA, heldDec))
+                if (!getPushToJNow(heldRA, heldDec))
                 {
                     LOG_ERROR("No Push-To yet - push-to or Goto an object first.");
                     ManualTriggerSP.s = IPS_ALERT;
@@ -4998,6 +5111,7 @@ bool PiFinderMountBridge::ISNewSwitch(const char *dev, const char *name, ISState
                     {
                         LOGF_INFO("Goto Push-To (RA %.4fh, DEC %.4f deg) sent to mount.",
                                   heldRA, heldDec);
+                        setOriginalTarget(heldRA, heldDec); // held again: after a hand move the hold was elsewhere
                         refineOwnGoto(heldRA, heldDec);
                         ManualTriggerSP.s = IPS_OK;
                     }
@@ -5146,7 +5260,10 @@ bool PiFinderMountBridge::ISNewSwitch(const char *dev, const char *name, ISState
         {
             IUUpdateSwitch(&RepositionConfirmSP, states, names, n);
 
-            if (!m_repositionConfirmPending)
+            // "Revert to Push-To" is also the Control Center button of that name, which works at any time (help page: "Works in
+            // every Coupling mode"), e.g. after a move by hand. Before 2026-12-03 it was refused unless a reposition question was
+            // pending, so after a hand move the button only logged this warning. "Yes, adopt" still answers a pending question.
+            if (!m_repositionConfirmPending && RepositionConfirmS[REPOSITION_CONFIRM_NO].s != ISS_ON)
             {
                 LOG_WARN("No reposition confirmation is currently pending.");
                 RepositionConfirmSP.s = IPS_ALERT;
@@ -5209,9 +5326,19 @@ bool PiFinderMountBridge::ISNewSwitch(const char *dev, const char *name, ISState
                     // route through the normal SLEWING state so the existing
                     // SETTLING logic verifies real convergence, instead of
                     // declaring success immediately.
-                    applySlewRateForDrift(angularSeparationArcmin(piRA, piDec, m_lastForwardedRA, m_lastForwardedDec));
+                    // To the Push-To, not to the held position: after a hand move that is where the scope already is (2026-12-03).
+                    double pushRA = m_lastForwardedRA, pushDec = m_lastForwardedDec;
+                    if (getPushToJNow(pushRA, pushDec))
+                    {
+                        setOriginalTarget(pushRA, pushDec);
+                        m_lastForwardedRA = pushRA;
+                        m_lastForwardedDec = pushDec;
+                        m_correctTargetRA = pushRA;
+                        m_correctTargetDec = pushDec;
+                    }
+                    applySlewRateForDrift(angularSeparationArcmin(piRA, piDec, pushRA, pushDec));
                     if (sendMountCoordsSafe(piRA, piDec, "SYNC") &&
-                        sendMountCoordsSafe(m_lastForwardedRA, m_lastForwardedDec, "TRACK"))
+                        sendMountCoordsSafe(pushRA, pushDec, "TRACK"))
                     {
                         if (BridgeModeS[MODE_GOTO_FORWARD].s == ISS_ON)
                         {

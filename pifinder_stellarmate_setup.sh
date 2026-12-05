@@ -57,8 +57,8 @@ esac
 
 # Captured once, up front: the script itself does `cd "${pifinder_home}"` etc.
 # further down, which permanently changes this process's cwd. The automated
-# re-execs below rely on `$(pwd)` (via `source $(pwd)/bin/functions.sh`) being
-# the repo root again, so they must `cd` back here first.
+# re-execs below rely on the cwd being the repo root again (relative paths
+# like $(pwd)/version.txt), so they must `cd` back here first.
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # Absolute path to this script itself, for the venv re-exec calls below -
 # using bare $0 there breaks when invoked as "bash pifinder_stellarmate_setup.sh"
@@ -97,9 +97,29 @@ SETUP_START=$SECONDS
 
 ############################################################
 # Get some important vars and functinons
-source $(pwd)/bin/functions.sh
+# Work from the repo root from here on, wherever the script was started from: the rest of the script reads and writes files
+# relative to it ($(pwd)/version.txt). Not earlier - self_update.sh's re-exec above resolves $0 against the start folder.
+# Fail closed: without these helpers every path below is empty and the run would go on regardless. Found live on a Pi 4
+# (2026-12-03): started from ~ after the self-update re-exec, `source $(pwd)/bin/functions.sh` missed, and the run still
+# switched Atomic Updates off, updated packages with pacman and copied from "/pi_config_files" before it stopped at the venv.
+if ! cd "$SCRIPT_DIR"; then
+    echo "❌ Cannot change into ${SCRIPT_DIR} - aborting before anything is changed." >&2
+    exit 1
+fi
+for _helper in functions.sh os_detect.sh build_and_install_indi_drivers.sh; do
+    if [ ! -r "${SCRIPT_DIR}/bin/${_helper}" ]; then
+        echo "❌ ${SCRIPT_DIR}/bin/${_helper} is missing - aborting before anything is changed." >&2
+        exit 1
+    fi
+done
+source "${SCRIPT_DIR}/bin/functions.sh"
 source "${SCRIPT_DIR}/bin/os_detect.sh"
 source "${SCRIPT_DIR}/bin/build_and_install_indi_drivers.sh"
+if [ -z "${pifinder_home:-}" ] || [ -z "${pifinder_dir:-}" ] || [ -z "${python_venv:-}" ] \
+   || ! declare -F add_warning create_venv check_venv_exists is_venv_active os_install_packages >/dev/null; then
+    echo "❌ The helpers in ${SCRIPT_DIR}/bin did not load (paths or functions missing) - aborting before anything is changed." >&2
+    exit 1
+fi
 
 # Define a lock file for resuming the script after venv activation
 lock_file="${pifinder_stellarmate_dir}/.resume_from_venv"

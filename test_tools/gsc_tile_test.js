@@ -64,7 +64,7 @@ ok((between.match(/<div\b/g) || []).length === (between.match(/<\/div>/g) || [])
 ok(!/mode-tile-new|>new</.test(html.slice(html.indexOf('id="mode-tile-gsc"'), html.indexOf('id="mode-tile-gsc"') + 700)), 'no "new" badge on the GSC tile');
 
 // "Sync PiFinder from mount" without a solve falls back to injecting the mount's position instead of refusing
-const syncStart = html.indexOf('async function triggerSyncPiFinderFromMount()');
+const syncStart = html.indexOf('async function triggerSyncPiFinderFromMount(');
 const syncBody = html.slice(syncStart, html.indexOf('\n}\n', syncStart));
 const noSolve = syncBody.slice(syncBody.indexOf("d.reason === 'no_solve'"), syncBody.indexOf("d.reason === 'timeout'"));
 ok(/d\.reason === 'no_solve' \|\| d\.reason === 'outside_fov'/.test(syncBody), 'outside the field of view: PiFinder is set to the mount all the same, not just refused');
