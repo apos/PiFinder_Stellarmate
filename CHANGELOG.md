@@ -5,6 +5,15 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Fixed
+
+- Mount Bridge on a device without a saved Bridge config (found 2026-12-05 on stellarmate-lk, x86, after the update to SMOS 2.5.0): the Control Center showed "Coupling is Off" and never set the default *Verify/Alert only*, because the Bridge was not running at all.
+  - The driver crashed on *Connect* when no mount was set yet: an empty INDI text field holds no string at all, and copying it aborted the process (`std::logic_error: basic_string: construction from null is not valid`). The Control Center connects before it sets the mount, so the Bridge died on every start. Now the Bridge says "No mount device configured - set Active devices -> Mount first." and stays disconnected; it connects once a mount is set. Every other place that copies an INDI text field into a string is guarded the same way, and an empty or invalid indiserver port is reported instead of crashing. Test: `test_tools/bridge_connect_without_mount_test.py` (checks 1, 2 and 4 red with the Bridge of v3.4.0).
+  - When the Bridge was not running, the Control Center's self-heal started it through `/tmp/indiFIFO`. On SMOS with KStars from Flatpak that is the Flatpak indiserver, which cannot see `/usr/bin/indi_pifinder_mount_bridge` ("execlp : No such file or directory" every 2.5 min), so the Bridge never came back. It now uses the indiserver that runs PiFinder LX200 (the same package as the Bridge, `/tmp/indiFIFO_system` there); a running Bridge still decides first, `/tmp/indiFIFO` stays the fallback. Test: `test_tools/bridge_restart_fifo_test.py` (4 of 4).
+  - The self-heal only set the remembered mount on a connected Bridge, and a Bridge without a mount refuses to connect, so it stayed disconnected. If the Bridge has no mount, the Control Center now sets the remembered one before it connects. Test: `test_tools/bridge_link_before_connect_test.py` (3 of 3, red with the `server.py` before).
+  - The Control Center's Mount Bridge readiness watchdog died for good when indiserver reset its connection during a profile restart (`ConnectionResetError` while sending, not turned into an INDI client error), so nothing healed the Bridge until the Control Center was restarted. Every send to indiserver now reports a lost connection as an INDI client error, and the watchdog restarts its loop after any unexpected error. Test: `test_tools/readiness_watchdog_survives_reset_test.py` (3 of 3, all red before).
+- Update hung for almost two hours (2026-12-05, stellarmate-lk): after rebuilding the drivers it restarts the INDI profile with `curl -X POST .../api/server/start/<profile>`, and that call had no time limit; the Web Manager, just restarted, never answered although the profile was running. Every call to the Web Manager in the setup and driver build scripts now has a time limit (start 120 s), and an unconfirmed profile start is reported in the update log instead of blocking it. The PiFinder version check on GitHub also gives up after 20 s. Test: `test_tools/webmanager_curl_timeout_test.py` (3 of 3, all red before).
+
 ## [3.4.0] - 2026-12-05
 
 ### Added

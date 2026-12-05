@@ -221,7 +221,7 @@ pifinder_local_version=$(cat "$(pwd)/version.txt" 2>/dev/null)
 
 # Fetch the upstream release branch's current version - informational only,
 # does not influence which version actually gets installed below.
-github_version=$(curl -s https://raw.githubusercontent.com/brickbots/PiFinder/release/version.txt | tr -d '\r')
+github_version=$(curl -s --max-time 20 https://raw.githubusercontent.com/brickbots/PiFinder/release/version.txt | tr -d '\r')
 
 echo "ℹ️  Local PiFinder version: $pifinder_local_version"
 echo "ℹ️  Pinned PiFinder version (this run installs/updates to this): v${pifinder_stellarmate_version_stable}"
@@ -244,7 +244,7 @@ echo "$pifinder_stellarmate_version_stable" > "$(pwd)/version.txt"
 ############################################################
 # SMOS VERSION CHECK
 
-current_smos_version=$(curl -s http://localhost:8624/api/info/version 2>/dev/null | python3 -c "import sys,json; print(json.load(sys.stdin)['version'])" 2>/dev/null)
+current_smos_version=$(curl -s --max-time 15 http://localhost:8624/api/info/version 2>/dev/null | python3 -c "import sys,json; print(json.load(sys.stdin)['version'])" 2>/dev/null)
 
 if [ -z "$current_smos_version" ]; then
     echo "⚠️  SMOS version could not be determined (API not reachable). Proceeding anyway."

@@ -162,7 +162,12 @@ def get_properties(
             if device
             else '<getProperties version="1.7"/>'
         )
-        sock.sendall(request.encode())
+        try:
+            sock.sendall(request.encode())
+        except OSError as e:
+            # indiserver can reset the connection right after accept (seen 2026-12-05 on stellarmate-lk during a profile restart):
+            # an uncaught ConnectionResetError here killed the Control Center's Mount Bridge readiness watchdog for good.
+            raise INDIClientError(f"Lost connection to indiserver while sending: {e}") from e
         # Hard wall-clock deadline for the whole read, NOT "stop after N
         # seconds of silence" - a *connected* device (the normal case once
         # Phase 3 has run) keeps the connection continuously busy with
@@ -1481,6 +1486,8 @@ def _send_switch_and_confirm(
                 parser.Parse(chunk, False)
             except xml.parsers.expat.ExpatError:
                 continue
+    except OSError as e:
+        raise INDIClientError(f"Lost connection to indiserver: {e}") from e
     finally:
         sock.close()
 
@@ -1985,12 +1992,20 @@ def _mount_bridge_pids() -> list:
     return [line for line in out.stdout.split() if line]
 
 
-def mount_bridge_fifo_path(pids=None, proc: str = "/proc") -> str:
-    """The control FIFO of the indiserver the running Mount Bridge belongs to. A profile that mixes driver sources runs several
-    indiservers (found 2026-11-27: simulators from Flatpak on port 7624, the PiFinder drivers on a second, chained "system"
-    server with /tmp/indiFIFO_system) - restarting through the default FIFO would start a second Bridge on the other one.
-    Falls back to the default when the Bridge is not running or its server cannot be read."""
-    for pid in (_mount_bridge_pids() if pids is None else pids):
+def _pids_of(pattern: str) -> list:
+    try:
+        out = subprocess.run(["pgrep", "-f", pattern], capture_output=True, text=True, timeout=3)
+    except (subprocess.TimeoutExpired, FileNotFoundError):
+        return []
+    return [line for line in out.stdout.split() if line]
+
+
+# PiFinder LX200 comes from the same package as the Bridge, so it runs on the indiserver that can start the Bridge.
+_PIFINDER_LX200_PROCESS_PATTERN = r"^(/\S*/)?indi_pifinder_lx200( |$)"
+
+
+def _fifo_of_parent_indiserver(pids, proc: str):
+    for pid in pids:
         try:
             with open(os.path.join(proc, str(pid), "status")) as f:
                 parent = next(line.split()[1] for line in f if line.startswith("PPid:"))
@@ -2000,7 +2015,22 @@ def mount_bridge_fifo_path(pids=None, proc: str = "/proc") -> str:
             continue
         if args and os.path.basename(args[0]) == "indiserver" and "-f" in args[:-1]:
             return args[args.index("-f") + 1]
-    return MOUNT_BRIDGE_FIFO_PATH
+    return None
+
+
+def mount_bridge_fifo_path(pids=None, proc: str = "/proc", sibling_pids=None) -> str:
+    """The control FIFO of the indiserver the running Mount Bridge belongs to. A profile that mixes driver sources runs several
+    indiservers (found 2026-11-27: simulators from Flatpak on port 7624, the PiFinder drivers on a second, chained "system"
+    server with /tmp/indiFIFO_system) - restarting through the default FIFO would start a second Bridge on the other one.
+    When the Bridge is not running (it crashed, or never started), the FIFO of the server that runs PiFinder LX200: found
+    2026-12-05 on stellarmate-lk (SMOS 2.5.0) - the default /tmp/indiFIFO belongs to the Flatpak indiserver there, which cannot
+    see /usr/bin/indi_pifinder_mount_bridge ("execlp : No such file or directory" every restart, the Bridge never came back).
+    Falls back to the default when neither driver runs or their server cannot be read."""
+    fifo = _fifo_of_parent_indiserver(_mount_bridge_pids() if pids is None else pids, proc)
+    if fifo is None:
+        siblings = _pids_of(_PIFINDER_LX200_PROCESS_PATTERN) if sibling_pids is None else sibling_pids
+        fifo = _fifo_of_parent_indiserver(siblings, proc)
+    return fifo or MOUNT_BRIDGE_FIFO_PATH
 
 
 def restart_mount_bridge_driver(fifo_path: Optional[str] = None, settle_sec: float = 2.0) -> None:
