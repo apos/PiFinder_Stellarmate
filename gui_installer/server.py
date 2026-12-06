@@ -5036,14 +5036,16 @@ def _smos_staged_info(cmdline=Path("/boot/cmdline.txt"), mountinfo=Path("/proc/s
     if not nxt or not running or nxt == running or not nxt.startswith("@system-"):
         return None
     boot_ok, problem = _root_resolvable(m_root.group(1) if m_root else "", dev)
+    # Only the post-update belongs before the reboot: the restore writes into the running (old) system and runs after
+    # the reboot (2026-12-07, Pi 5).
     steps = {}
-    for step in ("post_update", "restore"):
+    for step in ("post_update",):
         try:
             fields = dict(kv.split("=", 1) for kv in (steps_dir / f"{nxt}.{step}").read_text().split() if "=" in kv)
             steps[step] = {"rc": int(fields.get("rc", "1")), "at": int(fields.get("at", "0"))}
         except (OSError, ValueError):
             steps[step] = None
-    done = all(steps[s] is not None and steps[s]["rc"] == 0 for s in steps)
+    done = steps["post_update"] is not None and steps["post_update"]["rc"] == 0
     return {"next": nxt, "running_subvol": running, "next_version": nxt[len("@system-"):],
             "running_version": running[len("@system-"):] if running.startswith("@system-") else running,
             "root": m_root.group(1) if m_root else None, "boot_ok": boot_ok, "boot_problem": problem,
@@ -6280,8 +6282,9 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if parsed.path == "/api/smos_before_reboot":
-            # A SMOS update is installed but not booted (Pi): post-update, then restore (bin/smos_before_reboot.sh), only
-            # while _smos_staged_info() sees the new system; the page asks twice before it calls this.
+            # A SMOS update is installed but not booted (Pi): the post-update fixes the new system's boot configuration
+            # (bin/smos_before_reboot.sh), only while _smos_staged_info() sees it; the page asks twice before it calls
+            # this. The restore follows after the reboot.
             if not _smos_staged_info():
                 self._send_json({"started": False, "error": "No new SMOS system is waiting for the reboot."}, status=409)
                 return

@@ -29,8 +29,6 @@
 set -e
 
 source "$(dirname "$0")/functions.sh"
-# Before the reboot (a new system staged, Pi): the Control Center's card shows this step as done (or failed).
-trap 'pfsm_mark_smos_step restore $?' EXIT
 
 echo "======================================================"
 echo " PiFinder — Restore after SMOS Update"
@@ -174,6 +172,21 @@ sudo pacman -S --noconfirm --needed \
 sudo pacman -S --noconfirm --needed github-cli \
     && echo "  ✅ gh (GitHub CLI) installed" \
     || echo "  ⚠️  gh (GitHub CLI) install failed/skipped - likely the pacman keyring issue above; install manually once resolved (not required for PiFinder itself)."
+# The extra programs (bin/package.list with the user's list it @includes - the same list as on x86 above): on a Pi
+# they used to come only from smos-post-update.sh, which runs before the reboot when the old system is still up and
+# then installs them into the system that is about to be replaced (2026-12-07, Pi 5: vim/tmux/uv missing in the new
+# @system-2.5.0). The restore runs in the new system, so they are installed here. Best effort, never fatal.
+_xp_pkgs=()
+while IFS= read -r _xp; do
+    pacman -Q "${_xp}" >/dev/null 2>&1 || _xp_pkgs+=("${_xp}")
+done < <(pfsm_extra_packages "$(dirname "$(realpath "$0")")/package.list" "")
+if [ "${#_xp_pkgs[@]}" -gt 0 ]; then
+    sudo pacman -S --noconfirm --needed "${_xp_pkgs[@]}" \
+        && echo "  ✅ Extra programs installed: ${_xp_pkgs[*]}" \
+        || echo "  ⚠️  Extra programs ${_xp_pkgs[*]}: install failed/skipped (not required for PiFinder itself)."
+else
+    echo "  ✅ Extra programs: all present"
+fi
 # libcamera is pre-installed by SMOS base. The smos `libcamera` package BUNDLES
 # the IPA modules (/usr/lib/libcamera/ipa/ipa_rpi_{pisp,vc4}.so) — SMOS has NO
 # separate `libcamera-ipa` package (that is an Arch Linux ARM split-package

@@ -306,6 +306,15 @@ install_extra_packages() {
         echo ">> Extra packages: skipped (SD boot - only relevant on NVMe)"
         return 0
     fi
+    # Before the reboot the old system is still running: packages installed now land in the system that the reboot
+    # replaces (2026-12-07, Pi 5). The restore after the reboot installs them into the new system.
+    local _next _running
+    _next="$(pfsm_smos_next_subvol)"
+    _running="$(findmnt -n -o OPTIONS / 2>/dev/null | grep -o 'subvol=[^,]*' | sed 's/^subvol=//; s|^/||')"
+    if [ -n "$_next" ] && [ "$_next" != "$_running" ]; then
+        echo ">> Extra packages: after the reboot (restore_after_smos_update.sh) - ${_next} is not running yet."
+        return 0
+    fi
 
     # bin/package.list plus the user's extra list it @includes (bin/functions.sh, pfsm_extra_packages).
     # Until 3.5.0 a device-local ~/bin/package.list replaced it; that file is no longer read.
@@ -759,8 +768,12 @@ _pre_reboot_main() {
         *) echo "   Root label '${root_label}' is not a dual-boot label - nothing to do."; return 0 ;;
     esac
     _setup_pre_reboot_target || return 0
+    # Timing in the journal (2026-12-07): the unit has TimeoutStopSec=300; a step close to it shows up here.
+    local _t0=$SECONDS
     fix_uuids || true
+    echo "   [timing] boot configuration fixed after $((SECONDS - _t0)) s"
     restore_wireguard || true
+    echo "   [timing] pre-reboot fix done after $((SECONDS - _t0)) s"
 }
 
 # ===== Main program =====

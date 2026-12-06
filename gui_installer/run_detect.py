@@ -13,7 +13,7 @@ SETUP = "pifinder_stellarmate_setup.sh"
 POST_UPDATE = "smos-post-update.sh"
 BEFORE_REBOOT = "smos_before_reboot.sh"
 SCRIPTS = (RESTORE, SETUP, POST_UPDATE, BEFORE_REBOOT)
-_WHAT = {RESTORE: "Restore", SETUP: "Setup/update", POST_UPDATE: "Post-update", BEFORE_REBOOT: "Post-update and restore"}
+_WHAT = {RESTORE: "Restore", SETUP: "Setup/update", POST_UPDATE: "Post-update", BEFORE_REBOOT: "Post-update before the reboot"}
 
 
 def _boot_time(proc: Path):
