@@ -2277,10 +2277,14 @@
   #cc-catalog-images-banner .ci-title { color: #f5c877; font-weight: 700; margin-bottom: 0.2rem; }
   #cc-catalog-images-banner .ci-text { color: #ddd0b0; font-size: 0.8rem; line-height: 1.45; margin-bottom: 0.45rem; }
   #cc-catalog-images-banner .ci-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-  #cc-catalog-images-banner .ci-go { background: #e0a030; color: #221a00; border-color: #e0a030; }
+  /* 2026-12-06, Axel: Pause and Resume in different colours. Download/Resume start something that then runs: green and filled, like
+     "running" everywhere on this page. Pause: amber outline, the quieter button while it runs. Later/Don't ask again stay neutral. */
+  .ci-btn-go { background: #4caf50 !important; color: #0d260f !important; border-color: #4caf50 !important; }
+  .ci-btn-pause { background: transparent !important; color: #e0a030 !important; border-color: #e0a030 !important; }
   @media (max-width: 767px) { #cc-catalog-images-banner { padding: 0.5rem 0.8rem; } }
   .ci-bar { height: 10px; background: #3a3020; border-radius: 5px; overflow: hidden; margin: 0.2rem 0 0.25rem; }
   .ci-bar > div { height: 100%; width: 0%; background: #e0a030; transition: width 0.6s ease; }
+  .ci-bar.ci-bar-running > div { background: #4caf50; }   /* green while it downloads, amber while paused or not started */
   .ci-bar-text { font-size: 0.75rem; color: #ddd0b0; margin-bottom: 0.45rem; }
   #ci-row .ci-bar { background: #2c3038; }
   #ci-row .ci-bar-text { color: #aab; }
@@ -2618,9 +2622,9 @@
   <div class="ci-body">
     <div class="ci-title" id="ci-banner-title">PiFinder object images are missing</div>
     <div class="ci-text" id="ci-banner-text"></div>
-    <div id="ci-banner-progress" style="display:none;"><div class="ci-bar"><div id="ci-banner-bar"></div></div><div class="ci-bar-text" id="ci-banner-bar-text"></div></div>
+    <div id="ci-banner-progress" style="display:none;"><div class="ci-bar" id="ci-banner-bar-wrap"><div id="ci-banner-bar"></div></div><div class="ci-bar-text" id="ci-banner-bar-text"></div></div>
     <div class="ci-buttons">
-      <button class="ql-small-btn ci-go" id="ci-banner-go" onclick="toggleCatalogImagesDownload()">Download images</button>
+      <button class="ql-small-btn ci-btn-go" id="ci-banner-go" onclick="toggleCatalogImagesDownload()">Download images</button>
       <button class="ql-small-btn" id="ci-banner-later" onclick="catalogImagesLater()" title="Hide this notice until the Control Center is opened again. The download keeps running if it was started.">Later</button>
       <button class="ql-small-btn" id="ci-banner-never" onclick="catalogImagesDontAsk()" title="Never show this notice again. The download stays available in Simulation, Test and Power > Object images.">Don't ask again</button>
     </div>
@@ -3370,7 +3374,7 @@
             <span class="status-dot dot-white" id="ci-row-dot"></span><span id="ci-row-text">checking&hellip;</span>
             <button id="ci-row-btn" class="ql-small-btn" onclick="toggleCatalogImagesDownload()" disabled>Download</button>
           </div>
-          <div class="ci-bar"><div id="ci-row-bar"></div></div>
+          <div class="ci-bar" id="ci-row-bar-wrap"><div id="ci-row-bar"></div></div>
           <div class="ci-bar-text" id="ci-row-bar-text"></div>
         </div>
         <div class="collapsible-toggle" onclick="toggleCollapsibleSection('legacy-builtin-details', 'legacy-builtin-chevron')">
@@ -7001,7 +7005,7 @@ function catalogImagesView(s, laterClicked) {
   const fmtInt = (n) => Number(n || 0).toLocaleString('en');
   const gb = (b) => (Number(b || 0) / 1073741824).toFixed(1) + ' GB';
   const v = { known: !!(s && s.available), bannerVisible: false, title: '', text: '', pct: 0, barText: '', rowText: '',
-              summary: '', dot: 'dot-white', button: 'Download', buttonEnabled: false, showBar: false };
+              summary: '', dot: 'dot-white', button: 'Download', buttonKind: 'go', buttonEnabled: false, showBar: false, barRunning: false };
   if (!s) { v.rowText = 'status unknown'; v.summary = 'unknown'; return v; }
   if (!s.available) {
     v.rowText = 'PiFinder is not installed here (its Python environment or object database is missing).';
@@ -7016,12 +7020,12 @@ function catalogImagesView(s, laterClicked) {
   v.buttonEnabled = true;
   v.showBar = present > 0 || s.running;
   if (s.running) {
-    v.button = 'Pause'; v.dot = 'dot-yellow'; v.summary = 'downloading ' + v.pct + ' %';
+    v.button = 'Pause'; v.buttonKind = 'pause'; v.barRunning = true; v.dot = 'dot-yellow'; v.summary = 'downloading ' + v.pct + ' %';
     v.rowText = 'Downloading in the background.';
     v.title = 'Downloading PiFinder object images';
     v.text = 'The download runs in the background and goes on when you close this page. Pause stops it; Resume fetches only what is still missing.';
   } else if (complete) {
-    v.button = 'Check again'; v.dot = 'dot-green'; v.summary = 'complete';
+    v.button = 'Check again'; v.buttonKind = 'plain'; v.dot = 'dot-green'; v.summary = 'complete';
     v.rowText = present >= total ? 'All images are on this device.'
       : 'Download finished. ' + fmtInt(total - present) + ' images are not offered by the image server; PiFinder shows "No Image" for them.';
   } else {
@@ -7052,14 +7056,19 @@ function applyCatalogImages(s) {
   document.getElementById('ci-banner-progress').style.display = v.showBar ? '' : 'none';
   document.getElementById('ci-banner-bar').style.width = v.pct + '%';
   document.getElementById('ci-banner-bar-text').textContent = v.barText;
+  const icon = { go: '\u25B6 ', pause: '\u275A\u275A ', plain: '' }[v.buttonKind];
+  const kindClass = { go: 'ci-btn-go', pause: 'ci-btn-pause', plain: '' }[v.buttonKind];
   const go = document.getElementById('ci-banner-go');
-  go.textContent = v.button === 'Download' ? 'Download images' : v.button;
+  go.textContent = icon + (v.button === 'Download' ? 'Download images' : v.button);
+  go.className = ('ql-small-btn ' + kindClass).trim();
   go.disabled = catalogImagesBusy;
+  for (const id of ['ci-banner-bar-wrap', 'ci-row-bar-wrap']) document.getElementById(id).classList.toggle('ci-bar-running', v.barRunning);
   document.getElementById('ci-row-summary').textContent = v.summary;
   document.getElementById('ci-row-text').textContent = v.rowText;
   setHwDot(document.getElementById('ci-row-dot'), 'status-dot ' + v.dot);
   const btn = document.getElementById('ci-row-btn');
-  btn.textContent = v.button; btn.disabled = !v.buttonEnabled || catalogImagesBusy;
+  btn.textContent = icon + v.button; btn.className = ('ql-small-btn ' + kindClass).trim();
+  btn.disabled = !v.buttonEnabled || catalogImagesBusy;
   document.getElementById('ci-row-bar').style.width = v.pct + '%';
   document.getElementById('ci-row-bar-text').textContent = v.known ? v.barText : '';
 }

@@ -24,6 +24,7 @@ ok(!v.bannerVisible && !v.buttonEnabled && /not installed/.test(v.rowText), 'no 
 v = T.catalogImagesView(st({}), false);
 ok(v.bannerVisible && v.title === 'PiFinder object images are missing', 'none on disk: notice at the top');
 ok(v.button === 'Download' && v.buttonEnabled && v.summary === 'not downloaded' && !v.showBar, 'none on disk: Download, no bar yet');
+ok(v.buttonKind === 'go' && !v.barRunning, 'Download: green start button');
 ok(/0 of 146,602 images/.test(v.text) && /about 31 GB/.test(v.text) && /70\.0 GB\.$/.test(v.text), 'notice names the count, the size and the free space');
 v = T.catalogImagesView(st({ free_bytes: 20 * GB }), false);
 ok(/not enough, about 33 GB are needed/.test(v.text), 'too little space: the notice says so before the start');
@@ -35,6 +36,7 @@ ok(!v.bannerVisible && v.button === 'Download', "Don't ask again: notice hidden,
 
 v = T.catalogImagesView(st({ running: true, phase: 'running', present: 36651, bytes: 1.25 * GB, eta_sec: 5400 }), false);
 ok(v.bannerVisible && v.button === 'Pause' && v.showBar && v.dot === 'dot-yellow', 'running: notice with bar, Pause');
+ok(v.buttonKind === 'pause' && v.barRunning, 'running: amber Pause button, green bar');
 ok(v.pct === 25 && v.barText === '36,651 of 146,602 images (25 %), 1.3 GB, about 1.5 h left', 'running: bar text with count, %, GB, time left');
 v = T.catalogImagesView(st({ running: true, phase: 'running', present: 146000, eta_sec: 40 }), false);
 ok(/about 1 min left/.test(v.barText), 'running: under an hour in minutes, at least 1');
@@ -42,6 +44,7 @@ ok(/about 1 min left/.test(v.barText), 'running: under an hour in minutes, at le
 v = T.catalogImagesView(st({ phase: 'paused', present: 50000 }), false);
 ok(v.button === 'Resume' && v.summary === 'paused at 34.1 %' && v.title === 'PiFinder object images are incomplete', 'paused: Resume, % in the summary');
 ok(!/left/.test(v.barText), 'paused: no time left shown');
+ok(v.buttonKind === 'go' && !v.barRunning, 'paused: green Resume button, amber bar');
 
 v = T.catalogImagesView(st({ phase: 'interrupted', present: 50000 }), false);
 ok(v.bannerVisible && v.button === 'Resume' && v.summary === 'interrupted at 34.1 %' && /stopped unexpectedly/.test(v.rowText), 'interrupted: says so, Resume');
@@ -53,6 +56,8 @@ ok(!v.bannerVisible && v.dot === 'dot-green' && v.summary === 'complete' && /102
   'finished with a few the server does not have: complete, no notice, says how many are missing');
 v = T.catalogImagesView(st({ present: 146602 }), false);
 ok(!v.bannerVisible && v.rowText === 'All images are on this device.', 'all on disk: complete');
+ok(v.buttonKind === 'plain', 'complete: Check again is a plain button');
+ok(/\.ci-btn-go \{[^}]*#4caf50/.test(html) && /\.ci-btn-pause \{[^}]*transparent[^}]*#e0a030/.test(html), 'colours: go green filled, pause amber outline');
 
 // structure: the notice sits at the top with the other notices, the row in Simulation, Test and Power
 const banner = html.indexOf('id="cc-catalog-images-banner"');
