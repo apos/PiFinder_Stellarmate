@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Changed
+
+- `bin/package.list` now also lists `uv` (provides `uvx`, needed to start the basic-memory MCP server for Claude Code on the device). Missing on stellarmate-lk after the SMOS 2.5.0 restore (2026-12-06); `bin/restore_after_smos_update.sh` (x86) and `bin/smos-post-update.sh` (Pi) install the list, so `uv` now survives an SMOS update. Package present in Arch `extra` (x86_64) and Arch Linux ARM `extra` (aarch64), both 0.13.13.
+
 ## [3.4.2] - 2026-12-06
 
 ### Fixed
