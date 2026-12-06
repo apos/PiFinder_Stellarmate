@@ -198,13 +198,14 @@ with tempfile.TemporaryDirectory() as tmp:
     media = tmp / "media"
     stick = media / "PFSM_IMG"
     fat = media / "OLDSTICK"
+    sdcard = media / "bb76c316-sd"                 # built-in SD card slot (smate-lk 2026-12-06): never a USB drive
     ci.MOUNT_ROOTS = (str(media) + "/",)
     ci.SMB_PICTURES = tmp / "Pictures"
     mounts = tmp / "mounts"
-    for m in (stick, fat):
+    for m in (stick, fat, sdcard):
         m.mkdir(parents=True)
     mounts.write_text(f"/dev/sdz1 {stick} exfat rw 0 0\n/dev/sdy1 {fat} vfat rw 0 0\n/dev/vda2 / ext4 rw 0 0\n"
-                      f"tmpfs {media}/tmp tmpfs rw 0 0\n")
+                      f"tmpfs {media}/tmp tmpfs rw 0 0\n/dev/mmcblk0p2 {sdcard} ext4 rw 0 0\n")
     ci.MOUNTS_PATH = str(mounts)
 
     print("-- 8. folders to copy from")
@@ -218,7 +219,8 @@ with tempfile.TemporaryDirectory() as tmp:
     fill(ci.SMB_PICTURES / "catalog_images", [f"img_{i}" for i in range(3)])
     fill(ci.IMAGE_DIR, ["img_0"])
     drives = ci.mounted_drives()
-    ok(sorted(d["label"] for d in drives) == ["OLDSTICK", "PFSM_IMG"], "USB drives: the two under /media, not / or tmpfs")
+    ok(sorted(d["label"] for d in drives) == ["OLDSTICK", "PFSM_IMG"], "USB drives: the two under /media, not /, tmpfs or the built-in SD card")
+    ok(all(not t["path"].startswith(str(sdcard)) for t in ci.find_targets()), "the built-in SD card is no target (no Eject)")
     src = ci.find_sources(force=True)
     ok([(s["kind"], s["count"]) for s in src] == [("usb", 8), ("smb", 3)], "sources: the stick (8) before the SMB share (3)")
     ok(src[0]["label"] == "USB drive PFSM_IMG (exfat)" and src[0]["path"].endswith("PFSM_IMG/PiFinder_catalog_images"), "source label and folder")
@@ -259,7 +261,7 @@ with tempfile.TemporaryDirectory() as tmp:
     order = [x["kind"] for x in ci.find_targets()]
     ok(order == ["usb", "usb", "smb"], "targets: the USB drives first, then the SMB share")
     r = ci.start_export(str(tmp / "does_not_exist"), run=run)
-    ok(not r["success"] and "does not exist" in r["error"], "a folder that does not exist is refused")
+    ok(not r["success"] and r["error"] == f"{tmp / 'does_not_exist'}: the folder does not exist", "a folder that does not exist is refused, path named once")
     r = ci.start_export(str(fat / "sub") if (fat / "sub").mkdir() is None else "", run=run)
     ok(not r["success"] and "FAT32" in r["error"], "a folder on a FAT32 drive is refused")
     r = ci.start_export(str(ci.IMAGE_DIR.parent), run=run)
@@ -296,6 +298,8 @@ with tempfile.TemporaryDirectory() as tmp:
     r = ci.eject(str(stick), run=run3)
     ok(not r["success"] and "still running" in r["error"], "eject refused while copying to that stick")
     run3.active = False
+    r = ci.eject(str(sdcard), run=run3)
+    ok(not r["success"] and "No USB drive" in r["error"], "eject refuses the built-in SD card")
     r = ci.eject(str(stick), run=run3)
     um = [c for c in run3.calls if c[:2] == ["udisksctl", "unmount"]]
     po = [c for c in run3.calls if c[:2] == ["udisksctl", "power-off"]]
