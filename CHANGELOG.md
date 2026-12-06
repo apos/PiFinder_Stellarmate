@@ -5,6 +5,8 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+## [3.5.0] - 2026-12-06
+
 ### Changed
 
 - Control Center: the tile "Simulation, Test and Power" is now called **Device, Data and Service** - the simulation moved to the INDI Mount Bridge tile long ago, and the tile now holds the object images besides hardware checks, external hardware, services and power. Anchors (`#mode-power`) stay. Three pointers that still sent the user there for the Synthetic Solve and the Manual one-shot seed (READMEs, the "injected position is active" message of Sync) now name the INDI Mount Bridge tile, Hardware mode > Other test modes.
