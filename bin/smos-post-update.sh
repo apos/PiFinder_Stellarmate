@@ -307,10 +307,10 @@ install_extra_packages() {
         return 0
     fi
 
+    # bin/package.list plus the user's extra list it @includes (bin/functions.sh, pfsm_extra_packages).
+    # Until 3.5.0 a device-local ~/bin/package.list replaced it; that file is no longer read.
     local pkg_list
     pkg_list="$(dirname "$(realpath "$0")")/package.list"
-    # a device-local list in ~/bin wins over the one shipped with the repo
-    [ -f "/home/stellarmate/bin/package.list" ] && pkg_list="/home/stellarmate/bin/package.list"
 
     if [ ! -f "$pkg_list" ]; then
         echo "!! package.list not found: $pkg_list - aborting."
@@ -327,9 +327,6 @@ install_extra_packages() {
 
     local installed=0 skipped=0 failed=0
     while IFS= read -r pkg || [ -n "$pkg" ]; do
-        # Skip blank lines and comments
-        [[ -z "$pkg" || "$pkg" =~ ^# ]] && continue
-
         if pacman -Q "$pkg" &>/dev/null; then
             echo ">> ${pkg}: present."
             (( skipped++ )) || true
@@ -343,7 +340,7 @@ install_extra_packages() {
                 (( failed++ )) || true
             fi
         fi
-    done < "$pkg_list"
+    done < <(pfsm_extra_packages "$pkg_list" "")
 
     rm -f "$tmp_conf"
     echo "   Result: ${installed} installed, ${skipped} already present, ${failed} failed."

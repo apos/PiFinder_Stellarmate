@@ -185,6 +185,7 @@ if [ "$MODE" = "indi_only" ]; then
     # update guard and the recorded SMOS version just the same.
     install_smos_update_guard
     install_smos_post_update_link
+    install_extra_package_list
     install_smos_pre_reboot_hook || add_warning "Could not install the SMOS pre-reboot hook (smos-pre-reboot-fix.service) - run smos-post-update.sh manually after a SMOS update, before rebooting (issue #561)."
     if [ ! -s "$warnings_file" ]; then
         record_smos_version
@@ -1118,6 +1119,7 @@ sudo cp ${pifinder_stellarmate_dir}/pi_config_files/pifinder-numpad-bridge.servi
 # bin/functions.sh).
 install_smos_update_guard
 install_smos_post_update_link
+install_extra_package_list
 install_smos_pre_reboot_hook || add_warning "Could not install the SMOS pre-reboot hook (smos-pre-reboot-fix.service) - run smos-post-update.sh manually after a SMOS update, before rebooting (issue #561)."
 
 sudo systemctl daemon-reexec
