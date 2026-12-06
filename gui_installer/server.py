@@ -33,6 +33,7 @@ from urllib.parse import urlparse, parse_qs, urlencode
 
 import pam_auth
 import clock_status
+import catalog_images
 import gsc_sim
 import indi_client
 import webmanager_client
@@ -5687,6 +5688,13 @@ class Handler(BaseHTTPRequestHandler):
                                          local_only=query.get("local", ["0"])[0] == "1"))
             return
 
+        if parsed.path == "/api/catalog_images_status":
+            # PiFinder's object images (catalog_images.py): how many are on disk, which copy runs, its progress. scan=1 also lists
+            # folders to copy from (USB drives, the SMB share "Pictures") and USB drives to copy to.
+            scan = parse_qs(parsed.query).get("scan", ["0"])[0] == "1"
+            self._send_json(catalog_images.status(scan=scan))
+            return
+
         if parsed.path == "/api/gsc_sim_status":
             # The "Real hardware + GSC simulation" mode (gsc_sim.py): whether the sky follower runs, whether PiFinder is in Test
             # Mode and solving, and what this device can do at all. Polled by the mode tile.
@@ -7875,6 +7883,40 @@ class Handler(BaseHTTPRequestHandler):
                 return
             _mb_log("  done.")
             self._send_json({"success": True})
+            return
+
+        if parsed.path == "/api/catalog_images_start":
+            # Start or resume the download of PiFinder's object images (catalog_images.py); checks free space and the image server.
+            self._send_json(catalog_images.start())
+            return
+
+        if parsed.path == "/api/catalog_images_import":
+            # Copy the missing pictures from a folder on this device (path=...: a USB drive, the SMB share "Pictures", any folder).
+            path = parse_qs(parsed.query).get("path", [""])[0]
+            self._send_json(catalog_images.start_import(path))
+            return
+
+        if parsed.path == "/api/catalog_images_export":
+            # Copy this device's pictures into <path>/PiFinder_catalog_images: a USB drive, the SMB share "Pictures" or any folder
+            # (path=...; mount=... still accepted).
+            qs = parse_qs(parsed.query)
+            self._send_json(catalog_images.start_export(qs.get("path", qs.get("mount", [""]))[0]))
+            return
+
+        if parsed.path == "/api/catalog_images_eject":
+            # Unmount and power off a USB drive (mount=...) so it can be pulled.
+            mount = parse_qs(parsed.query).get("mount", [""])[0]
+            self._send_json(catalog_images.eject(mount))
+            return
+
+        if parsed.path == "/api/catalog_images_stop":
+            # Pause the download; pictures cut off by the stop are removed so the next run fetches them again.
+            self._send_json(catalog_images.stop())
+            return
+
+        if parsed.path == "/api/catalog_images_dont_ask":
+            # "Don't ask again" on the banner at the top: the banner stays hidden; the row in Device, Data and Service remains.
+            self._send_json(catalog_images.set_dont_ask(True))
             return
 
         if parsed.path == "/api/gsc_sim_start":

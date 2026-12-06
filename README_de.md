@@ -378,7 +378,7 @@ Oder `PiFinder Setup.desktop` nach `~/Desktop/` kopieren/verlinken für ein klic
 </td>
 <td align="center" width="50%">
 <a href="docs/images/readme/cc_mode_tile.png"><img src="docs/images/readme/cc_mode_tile.png" width="380"></a><br>
-<sub>Simulation, Test and Power: Synthetic Solve, die direkt-gegen-Hardware-Checkliste und einklappbare Service-/Power-Aktionen</sub>
+<sub>Device, Data and Service (bis 3.4.2 &quot;Simulation, Test and Power&quot;; älterer Screenshot): Synthetic Solve, die direkt-gegen-Hardware-Checkliste und einklappbare Service-/Power-Aktionen</sub>
 </td>
 </tr>
 <tr>
