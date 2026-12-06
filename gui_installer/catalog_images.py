@@ -68,6 +68,9 @@ EXPORT_FOLDER = "PiFinder_catalog_images"
 SOURCE_FOLDERS = (EXPORT_FOLDER, "catalog_images", "PiFinder_data/catalog_images")
 FAT_TYPES = ("vfat", "msdos", "fat", "fat32")
 MOUNTS_PATH = "/proc/mounts"
+# 2026-12-06 on smate-lk: the SD card with a second SMOS (/dev/mmcblk0p2) was listed as "USB drive" with an active Eject.
+# A card in a USB reader is /dev/sdX and stays a USB drive.
+BUILTIN_SD_PREFIX = "mmcblk"
 JOB_LABELS = {"download": "internet", "import": "folder", "export": "USB stick"}
 
 _cache = {"count_at": 0.0, "count": None, "size_at": 0.0, "size": None, "total": None}
@@ -221,6 +224,8 @@ def mounted_drives(mounts_path=None):
         device, mount, fstype = _unescape_mount(parts[0]), _unescape_mount(parts[1]), parts[2]
         if not mount.startswith(MOUNT_ROOTS) or fstype in ("autofs", "tmpfs"):
             continue
+        if os.path.basename(device).startswith(BUILTIN_SD_PREFIX):
+            continue                               # the built-in SD card slot (Pi boot card, smate-lk's SMOS card): not a stick to eject
         try:
             free = shutil.disk_usage(mount).free
         except OSError:
@@ -291,9 +296,9 @@ def check_target_folder(path, mounts_path=None):
     """Why a folder cannot take the copy ('' if it can): it must exist, be writable, not be FAT32, not be this device's own."""
     p = Path(path) if path else None
     if p is None or not p.is_dir():
-        return f"the folder {path} does not exist"
+        return "the folder does not exist"
     if not os.access(p, os.W_OK):
-        return f"the folder {path} is not writable"
+        return "the folder is not writable"
     if fs_type_of(p, mounts_path) in FAT_TYPES:
         return ("it is on FAT32, which holds too few files per folder (about 88,000 entries are needed, FAT32 has 65,536). "
                 "Use exFAT, NTFS or ext4.")
