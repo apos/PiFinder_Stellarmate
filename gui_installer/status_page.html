@@ -2267,6 +2267,27 @@
   @media (max-width: 767px) {
     #cc-pifinder-service-notice-banner, #cc-cold-profile-notice-banner { padding: 0.5rem 0.8rem; }
   }
+  /* PiFinder object images (2026-12-06, Axel: ask at the start with a yellow notice at the very top, with a progress bar for the
+     download). Same colours as the notices above; catalog_images.py in the server does the work. */
+  #cc-catalog-images-banner {
+    background: #2a2214; color: #e0a030; border-top: 1px solid #e0a030;
+    padding: 0.6rem 1.5rem; font-size: 0.9rem; display: flex; gap: 0.8rem; align-items: flex-start;
+  }
+  #cc-catalog-images-banner .ci-body { flex: 1; min-width: 0; }
+  #cc-catalog-images-banner .ci-title { color: #f5c877; font-weight: 700; margin-bottom: 0.2rem; }
+  #cc-catalog-images-banner .ci-text { color: #ddd0b0; font-size: 0.8rem; line-height: 1.45; margin-bottom: 0.45rem; }
+  #cc-catalog-images-banner .ci-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  /* 2026-12-06, Axel: Pause and Resume in different colours. Download/Resume start something that then runs: green and filled, like
+     "running" everywhere on this page. Pause: amber outline, the quieter button while it runs. Later/Don't ask again stay neutral. */
+  .ci-btn-go { background: #4caf50 !important; color: #0d260f !important; border-color: #4caf50 !important; }
+  .ci-btn-pause { background: transparent !important; color: #e0a030 !important; border-color: #e0a030 !important; }
+  @media (max-width: 767px) { #cc-catalog-images-banner { padding: 0.5rem 0.8rem; } }
+  .ci-bar { height: 10px; background: #3a3020; border-radius: 5px; overflow: hidden; margin: 0.2rem 0 0.25rem; }
+  .ci-bar > div { height: 100%; width: 0%; background: #e0a030; transition: width 0.6s ease; }
+  .ci-bar.ci-bar-running > div { background: #4caf50; }   /* green while it downloads, amber while paused or not started */
+  .ci-bar-text { font-size: 0.75rem; color: #ddd0b0; margin-bottom: 0.45rem; }
+  #ci-row .ci-bar { background: #2c3038; }
+  #ci-row .ci-bar-text { color: #aab; }
   /* Clock strip (the mount's clock differs from the Pi's): same colours as the notices above. */
   #cc-clock-mount-banner {
     background: #2a2214; color: #e0a030; border-top: 1px solid #e0a030;
@@ -2596,6 +2617,18 @@
 <div id="cc-cold-profile-notice-banner" style="display:none;">
   <span id="cc-cold-profile-notice-text"></span>
   <button class="ql-small-btn" onclick="document.getElementById('cc-cold-profile-notice-banner').style.display='none';">Dismiss</button>
+</div>
+<div id="cc-catalog-images-banner" style="display:none;">
+  <div class="ci-body">
+    <div class="ci-title" id="ci-banner-title">PiFinder object images are missing</div>
+    <div class="ci-text" id="ci-banner-text"></div>
+    <div id="ci-banner-progress" style="display:none;"><div class="ci-bar" id="ci-banner-bar-wrap"><div id="ci-banner-bar"></div></div><div class="ci-bar-text" id="ci-banner-bar-text"></div></div>
+    <div class="ci-buttons">
+      <button class="ql-small-btn ci-btn-go" id="ci-banner-go" onclick="toggleCatalogImagesDownload()">Download images</button>
+      <button class="ql-small-btn" id="ci-banner-later" onclick="catalogImagesLater()" title="Hide this notice until the Control Center is opened again. The download keeps running if it was started.">Later</button>
+      <button class="ql-small-btn" id="ci-banner-never" onclick="catalogImagesDontAsk()" title="Never show this notice again. The download stays available in Simulation, Test and Power > Object images.">Don't ask again</button>
+    </div>
+  </div>
 </div>
 <div id="cc-restart-confirm-banner" style="display:none;">
   <span id="cc-restart-confirm-text">Restart the Control Center now? Unsaved changes on this page (e.g. an edited remote address) will be lost.</span>
@@ -3330,6 +3363,20 @@
           <span class="tile-chevron" id="mode-tile-chevron">&#9650;</span>
         </div>
         <div id="mode-tile-body">
+        <!-- PiFinder object images (2026-12-06, Axel: "Das muss als Abfrage in unser CC unter Test und Simulation"): the same download
+             as the notice at the top, also reachable after "Don't ask again". -->
+        <div class="collapsible-toggle" onclick="toggleCollapsibleSection('ci-row', 'ci-row-chevron')">
+          <span>Object images (PiFinder catalog)<a class="help-link" href="/help.html#object-images" target="_blank" rel="noopener" title="Help" onclick="event.stopPropagation()">i</a> <span id="ci-row-summary" class="mb-row-label" style="margin-right:0;">checking&hellip;</span></span>
+          <span id="ci-row-chevron">&#9660; show</span>
+        </div>
+        <div id="ci-row" style="display:none;">
+          <div class="hw-row" title="Sky-survey pictures PiFinder shows in the object details (SQUARE key), downloaded by PiFinder's own get_images script from PiFinder's image server. Runs in the background as its own service: closing this page does not stop it. Pause stops it; Resume fetches only what is still missing.">
+            <span class="status-dot dot-white" id="ci-row-dot"></span><span id="ci-row-text">checking&hellip;</span>
+            <button id="ci-row-btn" class="ql-small-btn" onclick="toggleCatalogImagesDownload()" disabled>Download</button>
+          </div>
+          <div class="ci-bar" id="ci-row-bar-wrap"><div id="ci-row-bar"></div></div>
+          <div class="ci-bar-text" id="ci-row-bar-text"></div>
+        </div>
         <div class="collapsible-toggle" onclick="toggleCollapsibleSection('legacy-builtin-details', 'legacy-builtin-chevron')">
           <span>PiFinder built-in test tools (legacy)</span>
           <span id="legacy-builtin-chevron">&#9656; show</span>
@@ -6950,6 +6997,119 @@ async function pollPifinderServiceNotice() {
   }
 }
 setInterval(pollPifinderServiceNotice, 10000);
+
+// ---- PiFinder object images (begin) ----
+// The download of PiFinder's object images (gui_installer/catalog_images.py). One status feeds the notice at the top and the row in
+// Simulation, Test and Power. catalogImagesView() is pure so it is tested under node (test_tools/catalog_images_view_test.js).
+function catalogImagesView(s, laterClicked) {
+  const fmtInt = (n) => Number(n || 0).toLocaleString('en');
+  const gb = (b) => (Number(b || 0) / 1073741824).toFixed(1) + ' GB';
+  const v = { known: !!(s && s.available), bannerVisible: false, title: '', text: '', pct: 0, barText: '', rowText: '',
+              summary: '', dot: 'dot-white', button: 'Download', buttonKind: 'go', buttonEnabled: false, showBar: false, barRunning: false };
+  if (!s) { v.rowText = 'status unknown'; v.summary = 'unknown'; return v; }
+  if (!s.available) {
+    v.rowText = 'PiFinder is not installed here (its Python environment or object database is missing).';
+    v.summary = 'not available'; return v;
+  }
+  const total = s.total || 0, present = Math.min(s.present || 0, total);
+  v.pct = total ? Math.floor(present * 1000 / total) / 10 : 0;
+  const complete = total > 0 && (present >= total || (s.phase === 'finished' && s.rc === 0));
+  const eta = s.eta_sec == null ? '' : (s.eta_sec >= 3600 ? ', about ' + (s.eta_sec / 3600).toFixed(1) + ' h left'
+                                         : ', about ' + Math.max(1, Math.round(s.eta_sec / 60)) + ' min left');
+  v.barText = fmtInt(present) + ' of ' + fmtInt(total) + ' images (' + v.pct + ' %), ' + gb(s.bytes) + (s.running ? eta : '');
+  v.buttonEnabled = true;
+  v.showBar = present > 0 || s.running;
+  if (s.running) {
+    v.button = 'Pause'; v.buttonKind = 'pause'; v.barRunning = true; v.dot = 'dot-yellow'; v.summary = 'downloading ' + v.pct + ' %';
+    v.rowText = 'Downloading in the background.';
+    v.title = 'Downloading PiFinder object images';
+    v.text = 'The download runs in the background and goes on when you close this page. Pause stops it; Resume fetches only what is still missing.';
+  } else if (complete) {
+    v.button = 'Check again'; v.buttonKind = 'plain'; v.dot = 'dot-green'; v.summary = 'complete';
+    v.rowText = present >= total ? 'All images are on this device.'
+      : 'Download finished. ' + fmtInt(total - present) + ' images are not offered by the image server; PiFinder shows "No Image" for them.';
+  } else {
+    v.dot = present > 0 ? 'dot-yellow' : 'dot-white';
+    v.button = present > 0 ? 'Resume' : 'Download';
+    v.summary = present > 0 ? ({ paused: 'paused at ', interrupted: 'interrupted at ' }[s.phase] || 'incomplete, ') + v.pct + ' %' : 'not downloaded';
+    const failed = s.phase === 'finished' && s.rc != null && s.rc !== 0;
+    v.rowText = (failed ? 'The last download stopped with an error (code ' + s.rc + '), see ~/.pfsm/catalog_images.log. ' : '')
+      + (s.phase === 'interrupted' ? 'The last download was stopped unexpectedly (restart, power loss or killed); Resume continues it. ' : '')
+      + 'Whole set about ' + Math.round((s.est_total_bytes || 0) / 1073741824) + ' GB, free space: ' + gb(s.free_bytes) + '.';
+    v.title = present > 0 ? 'PiFinder object images are incomplete' : 'PiFinder object images are missing';
+    v.text = 'PiFinder shows a sky-survey picture of each object (SQUARE in the object details). ' + fmtInt(present) + ' of '
+      + fmtInt(total) + ' images are on this device. The download needs internet, about ' + Math.round((s.est_total_bytes || 0) / 1073741824)
+      + ' GB and a few hours; it can be paused and resumed. Free space: ' + gb(s.free_bytes)
+      + (s.free_bytes < s.needed_free_bytes ? ' - not enough, about ' + Math.ceil(s.needed_free_bytes / 1073741824) + ' GB are needed.' : '.');
+  }
+  v.bannerVisible = !complete && !s.dont_ask && !laterClicked;
+  return v;
+}
+let catalogImagesLast = null, catalogImagesBusy = false, catalogImagesLaterClicked = false, catalogImagesTick = 0;
+function applyCatalogImages(s) {
+  catalogImagesLast = s;
+  const v = catalogImagesView(s, catalogImagesLaterClicked);
+  const banner = document.getElementById('cc-catalog-images-banner');
+  banner.style.display = v.bannerVisible ? 'flex' : 'none';
+  document.getElementById('ci-banner-title').textContent = v.title;
+  document.getElementById('ci-banner-text').textContent = v.text;
+  document.getElementById('ci-banner-progress').style.display = v.showBar ? '' : 'none';
+  document.getElementById('ci-banner-bar').style.width = v.pct + '%';
+  document.getElementById('ci-banner-bar-text').textContent = v.barText;
+  const icon = { go: '\u25B6 ', pause: '\u275A\u275A ', plain: '' }[v.buttonKind];
+  const kindClass = { go: 'ci-btn-go', pause: 'ci-btn-pause', plain: '' }[v.buttonKind];
+  const go = document.getElementById('ci-banner-go');
+  go.textContent = icon + (v.button === 'Download' ? 'Download images' : v.button);
+  go.className = ('ql-small-btn ' + kindClass).trim();
+  go.disabled = catalogImagesBusy;
+  for (const id of ['ci-banner-bar-wrap', 'ci-row-bar-wrap']) document.getElementById(id).classList.toggle('ci-bar-running', v.barRunning);
+  document.getElementById('ci-row-summary').textContent = v.summary;
+  document.getElementById('ci-row-text').textContent = v.rowText;
+  setHwDot(document.getElementById('ci-row-dot'), 'status-dot ' + v.dot);
+  const btn = document.getElementById('ci-row-btn');
+  btn.textContent = icon + v.button; btn.className = ('ql-small-btn ' + kindClass).trim();
+  btn.disabled = !v.buttonEnabled || catalogImagesBusy;
+  document.getElementById('ci-row-bar').style.width = v.pct + '%';
+  document.getElementById('ci-row-bar-text').textContent = v.known ? v.barText : '';
+}
+async function refreshCatalogImages(force) {
+  if (catalogImagesBusy) return;
+  if (typeof ccIsHost !== 'undefined' && !ccIsHost) return;
+  // Every 3 s while a download runs; otherwise every 15 s (the status counts the files on disk).
+  catalogImagesTick++;
+  if (!force && !(catalogImagesLast && catalogImagesLast.running) && catalogImagesTick % 5 !== 1) return;
+  try {
+    const resp = await fetch('/api/catalog_images_status', { cache: 'no-store' });
+    applyCatalogImages(await resp.json());
+  } catch (e) { /* best effort: the next poll tries again */ }
+}
+async function toggleCatalogImagesDownload() {
+  if (catalogImagesBusy) return;
+  const running = catalogImagesLast && catalogImagesLast.running;
+  catalogImagesBusy = true;
+  if (catalogImagesLast) applyCatalogImages(catalogImagesLast);
+  try {
+    const resp = await fetch(running ? '/api/catalog_images_stop' : '/api/catalog_images_start', { method: 'POST' });
+    const data = await resp.json();
+    if (!data.success) await ccNoticeBanner((running ? 'The download was not paused: ' : 'The download did not start: ') + (data.error || 'unknown error'));
+  } catch (e) {
+    await ccNoticeBanner((running ? 'The download was not paused: ' : 'The download did not start: ') + e);
+  } finally {
+    catalogImagesBusy = false;
+    refreshCatalogImages(true);
+  }
+}
+function catalogImagesLater() {
+  catalogImagesLaterClicked = true;
+  if (catalogImagesLast) applyCatalogImages(catalogImagesLast);
+}
+async function catalogImagesDontAsk() {
+  try { await fetch('/api/catalog_images_dont_ask', { method: 'POST' }); } catch (e) { /* the notice is hidden below anyway */ }
+  if (catalogImagesLast) { catalogImagesLast.dont_ask = true; applyCatalogImages(catalogImagesLast); }
+}
+setInterval(refreshCatalogImages, 3000);
+setTimeout(() => refreshCatalogImages(true), 1200);
+// ---- PiFinder object images (end) ----
 
 // ---- Clock warnings (begin) ----
 // The Sky is computed from the Pi's clock; the line under it shows that moment so it can be compared with the

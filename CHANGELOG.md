@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Added
+
+- Control Center: download of PiFinder's object images (the sky-survey pictures in PiFinder's object details, SQUARE key; without them PiFinder shows "No Image" - a PFSM install builds PiFinder itself and so had none). A yellow notice at the top of the page offers the download while pictures are missing (Download images / Later / Don't ask again), with a progress bar (images, percent, GB, time left; green while it downloads, amber while paused) and a green Download/Resume or an amber-outlined Pause button; the same download sits in Simulation, Test and Power > Object images. It runs PiFinder's own `get_images` as a background user unit (`pfsm-catalog-images`), so it survives closing the page; Pause stops it, Resume fetches only what is missing, pictures cut off by a stop are removed. Before a start: free space against the estimated rest plus 2 GB, and the image server must answer. Measured on stellarmate-vm: about 211 KB per object, so the 146,602 objects need about 31-37 GB, not the 5 GB of PiFinder's documentation. New: `gui_installer/catalog_images.py`, `/api/catalog_images_status|start|stop|dont_ask`. Tests: `test_tools/catalog_images_test.py`, `test_tools/catalog_images_view_test.js`
+
 ### Changed
 
 - `bin/package.list` now also lists `uv` (provides `uvx`, needed to start the basic-memory MCP server for Claude Code on the device). Missing on stellarmate-lk after the SMOS 2.5.0 restore (2026-12-06); `bin/restore_after_smos_update.sh` (x86) and `bin/smos-post-update.sh` (Pi) install the list, so `uv` now survives an SMOS update. Package present in Arch `extra` (x86_64) and Arch Linux ARM `extra` (aarch64), both 0.13.13.
