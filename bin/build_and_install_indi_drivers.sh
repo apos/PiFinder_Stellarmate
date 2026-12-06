@@ -110,10 +110,9 @@ build_and_install_indi_drivers() {
     # needs a moment to actually accept requests again.
     if [ -n "${active_profile}" ]; then
         sleep 2
-        echo "-> Restarting Web Manager profile '${active_profile}' (was running before this rebuild)..."
-        if ! curl -s --max-time 120 -X POST "http://localhost:8624/api/server/start/${active_profile// /%20}" >/dev/null 2>&1; then
-            echo "⚠️  The Web Manager did not confirm the start of profile '${active_profile}' within 120 s - check the INDI profile in the Control Center."
-        fi
+        echo "-> Restoring Web Manager profile '${active_profile}' (was running before this rebuild)..."
+        # The Web Manager was just restarted: an autostart profile comes back by itself, a start request meanwhile is never answered.
+        restore_webmanager_profile "${active_profile}" 90 || true
         if [ "${ekos_was_connected}" = true ]; then
             sleep 3
             reconnect_ekos_session
