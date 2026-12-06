@@ -117,6 +117,9 @@ def status(check=False):
     out["invalid"] = parsed["invalid"]
     out["nested_includes"] = bool(parsed["includes"])
     out["state"] = "ok" if parsed["packages"] else "empty"
+    if out["state"] == "empty":
+        # the setup's empty my_packages.list is the first-delivery state: still offer the former list
+        out["old_list"] = _old_list()
     if check and parsed["packages"]:
         known = known_packages()
         if known:

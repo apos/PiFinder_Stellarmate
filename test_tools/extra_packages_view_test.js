@@ -36,6 +36,8 @@ ok(v.target === '/h/bm/package.list.local', 'ok: shows the target');
 
 v = T.extraPackagesView(st({ state: 'empty', is_symlink: true, target: '/h/e.list' }));
 ok(v.dot === 'dot-yellow' && v.hint && v.hint.title === 'Extra package list is empty', 'empty: yellow, warning');
+v = T.extraPackagesView(st({ state: 'empty', is_symlink: true, target: '/h/my_packages.list', old_list: { path: '/h/bin/package.list', packages: ['vim'] } }));
+ok(/Take it over/.test(v.old) && /my_packages\.list/.test(v.text), 'empty default list: names the file, offers the old list');
 v = T.extraPackagesView(st({ state: 'missing', is_symlink: true, target: '/h/<gone>.list' }));
 ok(v.hint && v.hint.title === 'Extra package list not found' && /missing/.test(v.text) && !/<gone>/.test(v.text), 'missing: warning, path escaped');
 

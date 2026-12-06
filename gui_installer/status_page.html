@@ -7328,7 +7328,7 @@ function extraPackagesView(st) {
     if (st.nested_includes) v.text += ' An @include inside your list is ignored (one level only).';
   } else if (st.state === 'empty') {
     v.dot = 'dot-yellow'; v.summary = 'list is empty';
-    v.text = 'Your list has no packages. Nothing extra is installed after a SMOS update.';
+    v.text = `Your list <code>${esc(st.target || st.link)}</code> has no packages yet. Nothing extra is installed after a SMOS update.`;
     v.hint = { tone: 'warn', title: 'Extra package list is empty', text: 'The linked file has no packages. After an SMOS update only the packages PFSM needs come back.' };
   } else if (st.state === 'missing' || st.state === 'unreadable') {
     v.dot = 'dot-yellow'; v.summary = 'list not found';
@@ -7339,10 +7339,10 @@ function extraPackagesView(st) {
     v.text = 'No list chosen: only the packages PFSM needs are installed after a SMOS update.';
     v.hint = { tone: 'warn', title: 'No extra package list chosen',
       text: 'After an SMOS update only the packages PFSM needs come back. Programs you installed yourself (vim, tmux …) are gone until you install them again.' };
-    if (st.old_list) {
-      v.old = `Found the former list <code>${esc(st.old_list.path)}</code> (${esc(st.old_list.packages.join(', '))}); it is no longer read. ` +
-        `<a class="ci-link" onclick="extraPackagesLink(${esc(JSON.stringify(st.old_list.path)).replace(/"/g, '&quot;')})">Take it over</a>`;
-    }
+  }
+  if (st.old_list) {
+    v.old = `Found the former list <code>${esc(st.old_list.path)}</code> (${esc(st.old_list.packages.join(', '))}); it is no longer read. ` +
+      `<a class="ci-link" onclick="extraPackagesLink(${esc(JSON.stringify(st.old_list.path)).replace(/"/g, '&quot;')})">Take it over</a>`;
   }
   return v;
 }

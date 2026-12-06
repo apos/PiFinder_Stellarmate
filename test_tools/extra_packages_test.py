@@ -110,7 +110,9 @@ with tempfile.TemporaryDirectory() as tmp:
     empty = own / "empty.list"
     empty.write_text("# nothing yet\n")
     ep.link(str(empty))
-    ok(ep.status()["state"] == "empty", "status empty: file without packages")
+    st = ep.status()
+    ok(st["state"] == "empty", "status empty: file without packages")
+    ok(st["old_list"] and st["old_list"]["path"] == ep.OLD_LIST, "status empty (the setup's default): still offers the old list")
     ep.link(str(mine))
     mine.rename(own / "moved.list")
     ok(ep.status()["state"] == "missing", "status missing: link points to nothing")

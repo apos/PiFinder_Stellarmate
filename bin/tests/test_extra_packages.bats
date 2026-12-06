@@ -87,3 +87,21 @@ tree
     echo "$output" | grep -q "no longer read"
     ! echo "$output" | grep -qx "wireguard-tools"
 }
+
+@test "install_extra_package_list: first install creates an empty my_packages.list and the link to it" {
+    source <(sed -n "/^install_extra_package_list() {/,/^}/p" "${BATS_TEST_DIRNAME}/../functions.sh")
+    HOME="$TMP" run install_extra_package_list
+    [ "$status" -eq 0 ]
+    [ "$(readlink "$TMP/.config/pifinder_stellarmate/package.list.local")" = "$TMP/.config/pifinder_stellarmate/my_packages.list" ]
+    [ -z "$(grep -v '^#' "$TMP/.config/pifinder_stellarmate/my_packages.list")" ]
+}
+
+@test "install_extra_package_list: never touches a filled file or another link" {
+    source <(sed -n "/^install_extra_package_list() {/,/^}/p" "${BATS_TEST_DIRNAME}/../functions.sh")
+    mkdir -p "$TMP/.config/pifinder_stellarmate"
+    printf 'vim\n' > "$TMP/.config/pifinder_stellarmate/my_packages.list"
+    ln -s "$TMP/elsewhere" "$TMP/.config/pifinder_stellarmate/package.list.local"
+    HOME="$TMP" run install_extra_package_list
+    [ "$(cat "$TMP/.config/pifinder_stellarmate/my_packages.list")" = "vim" ]
+    [ "$(readlink "$TMP/.config/pifinder_stellarmate/package.list.local")" = "$TMP/elsewhere" ]
+}

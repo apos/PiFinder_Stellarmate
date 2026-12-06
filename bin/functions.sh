@@ -501,6 +501,28 @@ install_smos_post_update_link() {
   ln -sfn "${target}" "${link}"
 }
 
+# The user's extra package list (2026-12-06/07, Axel: "ich hätte erwartet, dass du schon eine Datei angelegt hast"):
+# on first install ~/.config/pifinder_stellarmate/my_packages.list (comment header only, no packages) and the link
+# package.list.local -> it, which bin/package.list @includes. Never touches an existing file or link: the user may have
+# filled the file or linked another one in the Control Center (Device, Data and Service > Extra packages).
+install_extra_package_list() {
+  local dir="${HOME}/.config/pifinder_stellarmate"
+  local file="${dir}/my_packages.list" link="${dir}/package.list.local"
+  mkdir -p "${dir}"
+  if [ ! -e "${file}" ]; then
+    cat > "${file}" <<'LIST'
+# Your extra packages: programs you installed yourself that a StellarMate OS update removes.
+# One package name per line, '#' starts a comment. After every SMOS update they are installed
+# again, in addition to the packages PFSM needs (bin/package.list includes this list).
+# Example:
+# vim
+# tmux
+LIST
+  fi
+  [ -e "${link}" ] || [ -L "${link}" ] || ln -s "${file}" "${link}"
+  return 0
+}
+
 # Shutdown hook (smos-pre-reboot-fix.service): only on devices whose root disk carries the
 # dual-boot labels (SM_ROOT_NVM on a Pi 4 USB disk, SM_ROOT_NVE on a Pi 5 NVMe) - everywhere else
 # a SMOS update does not break the boot configuration and the hook would be pointless.
