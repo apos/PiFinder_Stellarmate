@@ -4,19 +4,17 @@
 
 ![PiFinder am Teleskop unter Sternenhimmel](docs/images/readme/PiFinder.jpg)
 
-> ### 🚀 **Release-Hinweis — v3.4.1**
+> ### 🚀 **Release-Hinweis — v3.4.2**
 >
-> Korrekturen für ein Gerät ohne gespeicherte Einstellung der Mount Bridge, gefunden nach dem Update auf StellarMate OS 2.5.0 auf
-> einem x86-Rechner. **Noch nicht stabil** und nicht unter echtem Himmel getestet - bitte zuerst
-> [Stand von 3.4.1](#stand-von-341-noch-nicht-stabil) lesen.
+> Eine Korrektur im Update. **Noch nicht stabil** und nicht unter echtem Himmel getestet - bitte zuerst
+> [Stand von 3.4.2](#stand-von-342-noch-nicht-stabil) lesen.
 >
-> * **Mount Bridge startet ohne gespeicherte Montierung:** Der Treiber stürzt beim *Connect* nicht mehr ab, wenn noch keine
->   Montierung gesetzt ist; das Control Center setzt zuerst die gemerkte Montierung, die Bridge verbindet sich und startet in
->   *Verify/Alert only*, statt dass das Control Center "Coupling is Off" zeigt.
-> * **Selbstheilung mit KStars aus Flatpak:** Eine nicht laufende Bridge wird auf dem indiserver gestartet, der PiFinder LX200
->   betreibt, nicht auf dem Flatpak-indiserver, der sie nicht sieht; der Wächter des Control Centers übersteht einen Profil-Neustart.
-> * **Das Update hängt nicht mehr**, wenn der Web Manager nicht antwortet: Jeder Aufruf hat ein Zeitlimit.
+> * **Ekos bleibt nach einem Update verbunden:** Nach dem Neubau der Treiber startet das Update den StellarMate Web Manager neu,
+>   der danach ein Autostart-Profil von selbst startet. Das Update schickte gleichzeitig einen eigenen Startbefehl, der nie
+>   beantwortet wurde; auf einem Pi 4 und einem Pi 5 endete es mit "Ekos did not connect again after the INDI profile restart".
+>   Das Update wartet jetzt, bis das Profil von selbst wieder läuft, und startet es nur, wenn es das nicht tut.
 >
+> Neu in 3.4.1: Mount Bridge startet ohne gespeicherte Montierung, Selbstheilung mit KStars aus Flatpak, das Update hängt nicht mehr.
 > Neu in 3.4.0: *Das Teleskop zeigt auf …* unter dem Horizont, Push-To bleibt nach einer Bewegung von Hand, keine Abweisung in Polnähe.
 > Neu in 3.3.3: GoTo bleibt beim Telescope Simulator auf dem Ziel.
 > Neu in 3.3.2: das Control Center ist während Install/Update gesperrt, weniger Passwortprüfungen.
@@ -88,16 +86,16 @@ lebt in [Readme_design_decisions_de.md](Readme_design_decisions_de.md).)
 
 ---
 
-## Stand von 3.4.1: noch nicht stabil
+## Stand von 3.4.2: noch nicht stabil
 
-3.4.1 ist ein Release für alle, die beim Testen helfen möchten. Es wurde **noch nicht unter echtem Himmel getestet**.
+3.4.2 ist ein Release für alle, die beim Testen helfen möchten. Es wurde **noch nicht unter echtem Himmel getestet**.
 
 | Bereich | Stand |
 |---|---|
 | Bisher getestet | Raspberry Pi 5 mit simuliertem Himmel ("Real Hardware + GSC Simulation") und den INDI-Simulatoren; ein echter OnStep-Controller drinnen mit simuliertem PiFinder-Himmel; automatischer Regressionslauf (`test_tools/run_regression.sh`) |
 | x86 (stellarmate-vm, QEMU/KVM) | 3.4.0 mit dem Update des Setups installiert (`--action=update`, `dev` d9efd5e, der Inhalt dieses Releases), danach der volle Regressionslauf (`run_regression.sh all --move`: Gruppen offline, driver und live) mit simuliertem Himmel und den INDI-Simulatoren, KStars und StellarMate-App liefen dabei: **68 bestanden, 0 fehlgeschlagen**, auch `bridge_set_position_test`, `live_goto_refine` und `live_alignment`; `onstep_controller_test`, der bei 3.3.3 scheiterte, bestand. *Das Teleskop zeigt auf …*: funktioniert mit einer nachgebildeten Montierung, die einen schlichten Sync nimmt (`bridge_set_position_test`), an einer echten Montierung noch nicht ausprobiert; der Telescope Simulator übernimmt den Punkt oft nicht (siehe *Simulierter Himmel*). Früher: 3.3.0 zusätzlich über das Control Center aktualisiert; eine Neuinstallation auf x86 nicht getestet |
 | x86 (stellarmate-lk, Thin-Client, StellarMate OS 2.5.0) | 3.4.0 nach dem Update auf SMOS 2.5.0 (libindi 2.2.6, KStars-Flatpak 3.8.6): voller Regressionslauf **67 bestanden, 1 fehlgeschlagen** (`bridge_set_position_test`, bei Wiederholung 7 von 7 bestanden). Die Korrekturen von 3.4.1 wurden dort gefunden; mit ihnen: Offline-Regression **50 bestanden, 0 fehlgeschlagen**, die neuen Tests bestehen und scheitern mit dem Code davor, und ein Profil-Neustart ohne gespeicherte Bridge-Einstellung endet mit verbundener Bridge in *Verify/Alert only*. Der volle Regressionslauf mit den Live-Gruppen wurde für 3.4.1 nicht wiederholt; die echte Montierung dieses Rechners wurde nicht benutzt |
-| Raspberry Pi 4 | Installation und Update mit 3.x noch nicht getestet |
+| Raspberry Pi 4 / Pi 5 (StellarMate OS 2.4.0) | Update auf 3.4.1 über das Control Center: beide endeten mit "Ekos did not connect again" (behoben in 3.4.2). Offline-Regression mit 3.4.1 51 bestanden, 0 fehlgeschlagen auf beiden; mit der Korrektur von 3.4.2 52 bestanden, 0 fehlgeschlagen auf beiden und auf stellarmate-lk. Update mit der Korrektur auf dem Pi 5 (Profil mit Autostart): Profil lief nach 8 s von selbst, kein Startbefehl, Ekos verbunden, keine kritische Warnung. Eine Neuinstallation mit 3.x auf einem Pi 4 nicht getestet |
 | Standard-PiFinder (eigene SD-Karte) als **PiFinder Client** | nicht getestet |
 | Kombination **Control Host / Client** | grundsätzlich lauffähig, nicht ausführlich getestet |
 | Echtes Mount | GoTo-Verfolgung, Nachjustieren und OnStep-Alignment nur mit simuliertem Himmel gesehen; eine physische Handsteuerung nicht gesondert probiert (sie sendet dieselben Netzwerk-Befehle) |
@@ -117,7 +115,7 @@ Alles weitere Offene: [Issues](https://github.com/apos/PiFinder_Stellarmate/issu
 
 ## Inhaltsverzeichnis
 
-1. [Stand von 3.4.1](#stand-von-341-noch-nicht-stabil)
+1. [Stand von 3.4.2](#stand-von-342-noch-nicht-stabil)
 2. [Schnellstart](#schnellstart)
 3. [Hauptfunktionen & Änderungen](#hauptfunktionen--änderungen)
 4. [Anwendungsfälle und HowTo-Videos](#anwendungsfälle-und-howto-videos)
