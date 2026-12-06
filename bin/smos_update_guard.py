@@ -15,6 +15,13 @@ pi_config_files/pifinder-smos-update-guard.service) and only acts when ALL of:
 Then it serves a one-screen notice with a button that runs
 bin/restore_after_smos_update.sh (which re-installs the Control Center), after
 which the regular Control Center takes over the same port.
+
+It also leaves on its own (port freed, no restore started) as soon as the
+Control Center unit is back or no restore is pending any more - i.e. when the
+restore was run some other way, e.g. from the command line as the README says.
+Found 2026-12-06 on a Pi 4 (SMOS 2.4.0 -> 2.5.0): the restore from the shell
+reinstalled the Control Center, which then failed with "Address already in use"
+because the notice kept port 8777.
 """
 import base64
 import getpass
@@ -148,14 +155,29 @@ class Handler(http.server.BaseHTTPRequestHandler):
         threading.Thread(target=self.server.shutdown, daemon=True).start()
 
 
-def main() -> int:
+def handover_due() -> bool:
+    """The Control Center is back or nothing is pending: the notice must free the port."""
+    return CC_UNIT_FILE.exists() or pending_versions() is None
+
+
+def _watch(httpd, interval: float) -> None:
+    while not httpd.restore_requested:
+        if handover_due():
+            print("SMOS update guard: the Control Center is back (restore run elsewhere) - freeing the port", flush=True)
+            httpd.shutdown()
+            return
+        threading.Event().wait(interval)
+
+
+def main(port: int = PORT, interval: float = 1.0) -> int:
     if pending_versions() is None:
         return 0
-    if CC_UNIT_FILE.exists() or _port_in_use(PORT):
+    if CC_UNIT_FILE.exists() or _port_in_use(port):
         return 0
-    httpd = http.server.ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    httpd = http.server.ThreadingHTTPServer(("0.0.0.0", port), Handler)
     httpd.restore_requested = False
-    print(f"SMOS update guard: serving restore notice on :{PORT}", flush=True)
+    threading.Thread(target=_watch, args=(httpd, interval), daemon=True).start()
+    print(f"SMOS update guard: serving restore notice on :{port}", flush=True)
     httpd.serve_forever()
     httpd.server_close()
     if not httpd.restore_requested:

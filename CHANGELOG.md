@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Fixed
+
+- After a StellarMate OS update the Control Center did not start when the post-update restore was run from the shell (as the README says): the restore reinstalled it, but it failed with "Address already in use" because the post-update notice on port 8777 (`bin/smos_update_guard.py`) let go only when its own button was pressed (Pi 4, SMOS 2.4.0 -> 2.5.0, 2026-12-06). The notice now leaves by itself within a second once the Control Center unit is back or no restore is pending any more, without starting a restore; the setup waits up to 15 s for the port before it starts the Control Center. Test: `test_tools/smos_update_guard_test.py` (the old guard still held the port 3 s after the unit was back)
+
 ## [3.5.0] - 2026-12-06
 
 ### Changed
