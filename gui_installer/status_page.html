@@ -11995,9 +11995,11 @@ function smosRestoreCard(info, confirm, polling) {
       extraPackagesRestoreLine(typeof extraPackagesLast === 'undefined' ? null : extraPackagesLast) + err,
     buttons: [{ label: 'Start restore\u2026', onclick: 'smosRestoreAsk()', action: 'smos-restore-ask' }] };
 }
-// A SMOS update installed but not booted yet (Pi; server: _smos_staged_info, 2026-12-07, Axel: ask for post-update and
-// restore right after the update). Yellow: do both steps before the reboot. Red: the next boot would fail (issue #561,
-// LABEL= of a disk that is not there). Blue: both steps done and the boot configuration resolves - reboot.
+// A SMOS update installed but not booted yet (Pi; server: _smos_staged_info, 2026-12-07, Axel: ask right after the
+// update). Only the post-update belongs here: it fixes the boot configuration of the NEW system. The restore writes into
+// the running (old) system, so it runs after the reboot (Axel 2026-12-07, Pi 5: "was soll das vor dem Reboot bringen").
+// Yellow: run the post-update. Red: the next boot would fail (issue #561, LABEL= of a disk that is not there).
+// Blue: post-update done and the boot resolves - reboot, then restore.
 function smosStagedCard(info, confirm, polling) {
   const esc = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const s = info.staged;
@@ -12005,51 +12007,46 @@ function smosStagedCard(info, confirm, polling) {
   const scripts = run ? (run.scripts || [run.script]) : (polling ? ['smos_before_reboot.sh'] : []);
   const busy = scripts.length > 0;
   const hhmm = (st) => { const d = new Date(st.at * 1000); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
-  const step = (n, key, name, script, what, runningNow) => {
-    const st = s.steps[key];
-    let dot = 'dot-idle', state = '';
-    if (runningNow) { dot = 'dot-yellow'; state = ': running'; }
-    else if (st && st.rc === 0) { dot = 'dot-green'; state = `: done ${hhmm(st)}`; }
-    else if (st) { dot = 'dot-red'; state = `: failed ${hhmm(st)} (code ${st.rc})`; }
-    return `<div class="smos-step"><span class="status-dot ${dot}"></span>${n}. ${name}${state} (<code>${script}</code>): ${what}</div>`;
-  };
-  // the wrapper runs the post-update first and the restore second
-  const restoreRunning = scripts.includes('restore_after_smos_update.sh');
-  const postRunning = !restoreRunning && (scripts.includes('smos-post-update.sh') || scripts.includes('smos_before_reboot.sh'));
-  const steps = step(1, 'post_update', 'Post-update', 'smos-post-update.sh', 'boot configuration, labels, extra packages, WireGuard', postRunning) +
-    step(2, 'restore', 'Restore', 'restore_after_smos_update.sh', 'packages, services, INDI drivers, Control Center', restoreRunning) +
-    `<div class="smos-step"><span class="status-dot ${s.ready ? 'dot-green' : 'dot-idle'}"></span>3. Reboot: only after both steps are done</div>`;
+  const st = s.steps.post_update;
+  const postRunning = scripts.includes('smos-post-update.sh') || scripts.includes('smos_before_reboot.sh');
+  let dot = 'dot-idle', state = '';
+  if (postRunning) { dot = 'dot-yellow'; state = ': running'; }
+  else if (st && st.rc === 0) { dot = 'dot-green'; state = `: done ${hhmm(st)}`; }
+  else if (st) { dot = 'dot-red'; state = `: failed ${hhmm(st)} (code ${st.rc})`; }
+  const steps = `<div class="smos-step"><span class="status-dot ${dot}"></span>1. Post-update${state} (<code>smos-post-update.sh</code>): boot configuration of the new system, WireGuard</div>` +
+    `<div class="smos-step"><span class="status-dot ${s.ready ? 'dot-green' : 'dot-idle'}"></span>2. Reboot through StellarMate Tools</div>` +
+    '<div class="smos-step"><span class="status-dot dot-idle"></span>3. After the reboot: restore (<code>restore_after_smos_update.sh</code>): PiFinder, Control Center, INDI drivers, packages</div>';
   const where = `<div class="smos-step-note">Seen in <code>/boot/cmdline.txt</code>: next boot <code>${esc(s.next)}</code>, running <code>${esc(s.running_subvol)}</code>.</div>`;
-  const xp = extraPackagesRestoreLine(typeof extraPackagesLast === 'undefined' ? null : extraPackagesLast);
   const err = smosRestoreError ? ` <b>${esc(smosRestoreError)}</b>` : '';
+  const after = 'After the reboot the new system has no PiFinder, Control Center or INDI drivers yet; the page on port 8777 then offers the restore.';
   if (s.ready && !busy) {
     return { id: 'smos-update', category: 'pifinder', tone: 'info', title: `Ready to reboot into SMOS ${esc(s.next_version)}`,
-      text: 'Post-update and restore are done and the boot configuration points to a disk that is there. Reboot through StellarMate Tools.' + steps + where,
+      text: 'The post-update is done and the boot configuration points to a disk that is there. Reboot through StellarMate Tools. ' + after + steps + where,
       buttons: [] };
   }
   const bad = !s.boot_ok;
   const title = bad ? "Don't reboot: this device would not start again"
     : `SMOS ${esc(s.next_version)} is installed, not booted yet (running: ${esc(s.running_version)})`;
-  const intro = bad
+  let intro = bad
     ? `SMOS ${esc(s.next_version)} is installed. The boot is set to ${esc(s.boot_problem)}. The post-update fixes that.`
-    : 'Before you reboot, run the two steps below. They put back the boot settings, packages, services and the Control Center for the new system.';
-  const safety = bad ? '<div class="smos-step-note">If the device shuts down anyway, <code>smos-pre-reboot-fix.service</code> runs the post-update first (when it is installed).</div>' : '';
-  const card = { id: 'smos-update', category: 'pifinder', title, text: intro + xp + steps + where + safety + err, buttons: [] };
-  if (bad) card.tone = 'bad';
+    : 'Before you reboot, run the post-update: it sets the boot configuration of the new system so that it starts. ' + after;
   if (busy) {
-    card.text = (run ? `${esc(run.text)} \u00b7 PID ${run.pid}` + (run.log ? ` \u00b7 log <code>${esc(run.log)}</code>` : '') + '. ' : 'Running (started from the Control Center). ') +
-      'A second run is refused. ' + card.text;
-    return card;
+    intro = (run ? `${esc(run.text)} \u00b7 PID ${run.pid}` + (run.log ? ` \u00b7 log <code>${esc(run.log)}</code>` : '') : 'Post-update is running (started from the Control Center)') +
+      '. A second run is refused. Do not reboot until it is done.';
   }
+  const safety = bad ? '<div class="smos-step-note">If the device shuts down anyway, <code>smos-pre-reboot-fix.service</code> runs the post-update first (when it is installed).</div>' : '';
+  const card = { id: 'smos-update', category: 'pifinder', title, text: intro + steps + where + safety + err, buttons: [] };
+  if (bad) card.tone = 'bad';
+  if (busy) return card;
   if (confirm) {
-    card.text = 'Run <code>smos-post-update.sh</code> and then <code>restore_after_smos_update.sh</code> now? It takes a few minutes and restarts the Control Center. Do not reboot meanwhile.' + steps + err;
+    card.text = 'Run <code>smos-post-update.sh</code> now? It takes a few seconds and changes only the boot configuration of the new system (and WireGuard). Do not reboot meanwhile.' + steps + err;
     card.buttons = [
-      { label: 'Yes, run both', onclick: 'startSmosBeforeReboot()', action: 'smos-before-reboot-confirm' },
+      { label: 'Yes, run post-update', onclick: 'startSmosBeforeReboot()', action: 'smos-before-reboot-confirm' },
       { label: 'Cancel', onclick: 'smosRestoreCancel()', action: 'smos-restore-cancel', secondary: true },
     ];
     return card;
   }
-  card.buttons = [{ label: 'Start post-update and restore\u2026', onclick: 'smosRestoreAsk()', action: 'smos-before-reboot-ask' }];
+  card.buttons = [{ label: 'Run post-update\u2026', onclick: 'smosRestoreAsk()', action: 'smos-before-reboot-ask' }];
   return card;
 }
 // One line about the extra package list on the restore card (2026-12-06); empty while its state is unknown.

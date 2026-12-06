@@ -14,6 +14,7 @@ Checks, all against temporary files (no /boot, no root, no reboot):
     python3 test_tools/smos_staged_test.py
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -60,19 +61,19 @@ with tempfile.TemporaryDirectory() as tmp:
     ok(info(f"console=tty1 root=UUID={UUID} rootflags=subvol=@system-2.4.0 rw\n") is None, "next boot = running system: nothing")
     s = info(f"console=tty1 root=UUID={UUID} rootflags=subvol=@system-2.5.0,compress=zstd rw\n")
     ok(s and s["next"] == "@system-2.5.0" and s["next_version"] == "2.5.0" and s["running_version"] == "2.4.0", "staged: versions from the subvolume names")
-    ok(s["boot_ok"] and not s["ready"] and s["steps"] == {"post_update": None, "restore": None}, "staged, UUID present: boot ok, no step done")
+    ok(s["boot_ok"] and not s["ready"] and s["steps"] == {"post_update": None}, "staged, UUID present: boot ok, no step done")
     s = info("console=tty1 root=LABEL=SM_ROOT rootflags=subvol=/@system-2.5.0 rw\n")
     ok(s and not s["boot_ok"] and "SM_ROOT" in s["boot_problem"] and "no disk" in s["boot_problem"], "LABEL=SM_ROOT on an _NVM disk: boot would fail")
     s = info("root=LABEL=SM_ROOT_NVM rootflags=subvol=@system-2.5.0\n")
     ok(s["boot_ok"], "a label that exists: boot ok")
-    (steps / "@system-2.5.0.post_update").write_text("rc=0 at=1765000000\n")
+    ok(set(info(f"root=UUID={UUID} rootflags=subvol=@system-2.5.0\n")["steps"]) == {"post_update"},
+       "only the post-update is a step before the reboot (the restore writes into the old system)")
+    (steps / "@system-2.5.0.post_update").write_text("rc=1 at=1765000000\n")
     s = info(f"root=UUID={UUID} rootflags=subvol=@system-2.5.0\n")
-    ok(s["steps"]["post_update"] == {"rc": 0, "at": 1765000000} and s["steps"]["restore"] is None and not s["ready"], "post-update marker read, not ready yet")
-    (steps / "@system-2.5.0.restore").write_text("rc=2 at=1765000100\n")
-    ok(not info(f"root=UUID={UUID} rootflags=subvol=@system-2.5.0\n")["ready"], "a failed restore: not ready")
-    (steps / "@system-2.5.0.restore").write_text("rc=0 at=1765000200\n")
-    ok(info(f"root=UUID={UUID} rootflags=subvol=@system-2.5.0\n")["ready"], "both steps rc=0 and root resolvable: ready")
-    ok(not info("root=LABEL=SM_ROOT rootflags=subvol=@system-2.5.0\n")["ready"], "both steps done but root not resolvable: not ready")
+    ok(s["steps"]["post_update"] == {"rc": 1, "at": 1765000000} and not s["ready"], "failed post-update: not ready")
+    (steps / "@system-2.5.0.post_update").write_text("rc=0 at=1765000000\n")
+    ok(info(f"root=UUID={UUID} rootflags=subvol=@system-2.5.0\n")["ready"], "post-update rc=0 and root resolvable: ready to reboot")
+    ok(not info("root=LABEL=SM_ROOT rootflags=subvol=@system-2.5.0\n")["ready"], "post-update done but root not resolvable: not ready")
     ok(info(f"root=UUID={UUID} rootflags=subvol=snapshot-x\n") is None, "a non-@system subvolume is not an update")
 
     # 2. shell markers
@@ -90,18 +91,25 @@ with tempfile.TemporaryDirectory() as tmp:
     marker = home / ".local" / "state" / "pifinder_stellarmate" / "smos_steps" / "@system-2.6.0.post_update"
     ok(marker.is_file() and marker.read_text().startswith("rc=0 at="), "shell: marker written while a new system is staged")
     shutil.rmtree(home / ".local")
-    sh("pfsm_mark_smos_step restore 0", running="@system-2.6.0")
+    sh("pfsm_mark_smos_step post_update 0", running="@system-2.6.0")
     ok(not (home / ".local").exists(), "shell: no marker when the next boot is the running system")
     ok(sh("PFSM_CMDLINE=/nonexistent pfsm_mark_smos_step restore 0; echo rc=$?").stdout.strip() == "rc=0", "shell: no cmdline.txt (x86): nothing, no error")
 
 # 3. run detection and route
 ok({"smos-post-update.sh", "smos_before_reboot.sh"} <= set(run_detect.SCRIPTS), "run_detect knows post-update and the wrapper")
-ok(run_detect.describe({"script": "smos_before_reboot.sh", "started_at": 0, "pid": 1}).startswith("Post-update and restore is running"), "run_detect describes the wrapper")
+ok(run_detect.describe({"script": "smos_before_reboot.sh", "started_at": 0, "pid": 1}).startswith("Post-update before the reboot is running"), "run_detect describes the wrapper")
 src = (REPO / "gui_installer" / "server.py").read_text()
 ok('"/api/smos_before_reboot"' in src and 'action == "before_reboot"' in src, "the Control Center serves /api/smos_before_reboot")
 wrapper = (REPO / "bin" / "smos_before_reboot.sh").read_text()
-ok(wrapper.index("smos-post-update.sh") < wrapper.index("restore_after_smos_update.sh") and "restore was not started" in wrapper,
-   "wrapper: post-update first, no restore after a failed post-update")
+ok("smos-post-update.sh" in wrapper and not re.search(r"^[^#\n]*bash[^#\n]*restore_after_smos_update", wrapper, re.M),
+   "wrapper: runs the post-update only, never the restore (that writes into the old system)")
+restore = (REPO / "bin" / "restore_after_smos_update.sh").read_text()
+ok("pfsm_extra_packages" in restore.split("restore_x86()")[1] or restore.count("pfsm_extra_packages") >= 2,
+   "restore installs the extra packages on a Pi too (into the new system)")
+post = (REPO / "bin" / "smos-post-update.sh").read_text()
+ok("Extra packages: after the reboot" in post, "post-update leaves the extra packages to the restore while a new system is staged")
+unit = (REPO / "pi_config_files" / "smos-pre-reboot-fix.service").read_text()
+ok("TimeoutStopSec=300" in unit and "[timing]" in post, "hook: TimeoutStopSec=300, timing in the journal")
 
 # 4. the card under node
 r = subprocess.run(["node", str(REPO / "test_tools" / "smos_staged_card_test.js")], capture_output=True, text=True)
