@@ -5,3 +5,4 @@ rclone
 tree
 github-cli
 tmux
+uv
