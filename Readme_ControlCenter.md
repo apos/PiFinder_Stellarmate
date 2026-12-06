@@ -329,7 +329,7 @@ reboot** until it is turned on again. Turning it off is refused while an install
 
 | | Turn off | Turn on |
 |---|---|---|
-| Control Center page | Simulation, Test and Power › Service and power actions › Control Center › **Turn off** (asks first) | — (the page is off) |
+| Control Center page | Device, Data and Service › Service and power actions › Control Center › **Turn off** (asks first) | — (the page is off) |
 | PiFinder's own menu | **Tools › Control Center › Off** | **Tools › Control Center › On** (the check mark shows whether it runs) |
 | Terminal (SSH) | `bash ~/PiFinder_Stellarmate/gui_installer/launch_setup_gui.sh --shutdown-webserver` | `bash ~/PiFinder_Stellarmate/gui_installer/launch_setup_gui.sh` |
 
@@ -374,7 +374,7 @@ not a project secret (change it if you haven't already).
 <tr>
 <td align="center">
 <a href="docs/images/readme/cc_full_page.png"><img src="docs/images/readme/cc_full_page.png" width="500"></a><br>
-<sub>The whole page (Full Simulation shown here). Top to bottom: the <strong>PiFinder</strong> tile (OLED mirror, quick keys, the Mount Bridge badges with the small <strong>Sky</strong> picture beside them and the status lines under it, of mount, PiFinder and targets, the Cam/Solve/IMU/GPS badge row, and — directly under it — the Mount Bridge connection diagram), the <strong>INDI Mount Bridge</strong> tile, <strong>Simulation, Test and Power</strong>, and <strong>Install or Update</strong> at the bottom. Every tile heading collapses; the state is remembered per browser.</sub>
+<sub>The whole page (Full Simulation shown here). Top to bottom: the <strong>PiFinder</strong> tile (OLED mirror, quick keys, the Mount Bridge badges with the small <strong>Sky</strong> picture beside them and the status lines under it, of mount, PiFinder and targets, the Cam/Solve/IMU/GPS badge row, and — directly under it — the Mount Bridge connection diagram), the <strong>INDI Mount Bridge</strong> tile, <strong>Device, Data and Service</strong> (screenshot: still <strong>Simulation, Test and Power</strong>quot;Simulation, Test and Power<strong>Simulation, Test and Power</strong>quot;), and <strong>Install or Update</strong> at the bottom. Every tile heading collapses; the state is remembered per browser.</sub>
 </td>
 </tr>
 </table>
@@ -677,7 +677,7 @@ Both feed PiFinder a position it didn't plate-solve, for exercising everything d
 <tr>
 <td align="center">
 <a href="docs/images/readme/cc_synthetic_solve.png"><img src="docs/images/readme/cc_synthetic_solve.png" width="480"></a><br>
-<sub>Synthetic Solve (in <em>Simulation, Test and Power</em>): one toggle, kept alive by a background watchdog.</sub>
+<sub>Synthetic Solve (the tile <em>Full Simulation</em> in the INDI Mount Bridge tile, <em>Hardware mode</em> &rsaquo; <em>Other test modes</em>): one toggle, kept alive by a background watchdog.</sub>
 </td>
 </tr>
 </table>
@@ -691,12 +691,12 @@ Simulation "there is a sky" switch. It drives the green `Injected` badge in the 
 <tr>
 <td align="center">
 <a href="docs/images/readme/cc_mount_bridge_manual_seed.png"><img src="docs/images/readme/cc_mount_bridge_manual_seed.png" width="620"></a><br>
-<sub>Manual one-shot seed (Full Simulation): <code>Sync PiFinder from mount</code>, <code>Set PiFinder position</code>, and a direct RA/Dec entry. It now lives in <em>Simulation, Test and Power</em>; the screenshot shows the earlier layout.</sub>
+<sub>Manual one-shot seed (Full Simulation): <code>Sync PiFinder from mount</code>, <code>Set PiFinder position</code>, and a direct RA/Dec entry. It now lives in the INDI Mount Bridge tile, <em>Hardware mode</em> &rsaquo; <em>Other test modes</em>; the screenshot shows the earlier layout.</sub>
 </td>
 </tr>
 </table>
 
-**Manual one-shot seed** (collapsed, in *Simulation, Test and Power*) injects a *single* position
+**Manual one-shot seed** (collapsed, in the INDI Mount Bridge tile under *Hardware mode* › *Other test modes*) injects a *single* position
 and stops: **Sync PiFinder from mount** reads the mount's current position once, **Set PiFinder
 position** takes a literal RA/Dec (JNow, degrees), and either turns the injection on if it wasn't.
 PiFinder's normal IMU dead-reckoning tracks from that anchor exactly as it would from a real solve.

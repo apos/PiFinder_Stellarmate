@@ -4,16 +4,20 @@
 
 ![PiFinder mounted on a telescope under the night sky](docs/images/readme/PiFinder.jpg)
 
-> ### 🚀 **Release note — v3.4.2**
+> ### 🚀 **Release note — v3.5.0**
 >
-> One fix in the update. **Still not stable** and not tested under the real sky - please read
-> [Status of 3.4.2](#status-of-342-not-stable-yet) first.
+> PiFinder's object images in the Control Center, and StellarMate OS 2.5.0 on x86. **Still not stable** and not tested under
+> the real sky - please read [Status of 3.5.0](#status-of-350-not-stable-yet) first.
 >
-> * **Ekos stays connected after an update:** after rebuilding the drivers the update restarts the StellarMate Web Manager,
->   which then starts an autostart profile by itself. The update sent its own start request at the same time, which was never
->   answered; on a Pi 4 and a Pi 5 it ended with "Ekos did not connect again after the INDI profile restart". The update now
->   waits for the profile to come back by itself and starts it only when it does not.
+> * **Object images:** the pictures PiFinder shows in an object's details (SQUARE key; without them it shows "No Image") can
+>   now be fetched from the Control Center. A yellow notice at the top offers the download (about 4.2 GB, progress bar, Pause
+>   and Resume, keeps running in the background). Without the internet: copy them from a USB drive or the SMB share
+>   "Pictures"; to hand them on: copy them to a USB stick, the SMB share or any folder. Under
+>   **Device, Data and Service › Object images**.
+> * **Tile renamed:** "Simulation, Test and Power" is now **Device, Data and Service**.
+> * **StellarMate OS 2.5.0** on two x86 machines: SMOS update, restore, the full regression run and the object images.
 >
+> New in 3.4.2: Ekos stays connected after an update.
 > New in 3.4.1: Mount Bridge starts without a saved mount, self-heal with KStars from Flatpak, the update no longer hangs.
 > New in 3.4.0: *The telescope points at …* below the horizon, Push-To kept after a move by hand, no refusal near the pole.
 > New in 3.3.3: GoTo stays on target with the Telescope Simulator.
@@ -80,15 +84,15 @@ astrophotography, EAA, and full equipment control. The setup script automates th
 
 ---
 
-## Status of 3.4.2: not stable yet
+## Status of 3.5.0: not stable yet
 
-3.4.2 is a release for people who want to help testing. It has **not been tested under the real sky**.
+3.5.0 is a release for people who want to help testing. It has **not been tested under the real sky**.
 
 | Area | State |
 |---|---|
 | Tested so far | Raspberry Pi 5 with the simulated sky ("Real Hardware + GSC Simulation") and the INDI simulators; a real OnStep controller driven indoors with a simulated PiFinder sky; automated regression run (`test_tools/run_regression.sh`) |
-| x86 (stellarmate-vm, QEMU/KVM) | 3.4.0 installed with the setup's update (`--action=update`, `dev` d9efd5e, the content of this release), then the full regression run (`run_regression.sh all --move`: offline, driver and live groups) with the simulated sky and the INDI simulators, KStars and the StellarMate app running: **68 passed, 0 failed**, including `bridge_set_position_test`, `live_goto_refine` and `live_alignment`; `onstep_controller_test`, which failed in 3.3.3, passed. *The telescope points at …*: works with a stand-in mount that takes a plain Sync (`bridge_set_position_test`), not yet tried on a real mount; the Telescope Simulator often does not take the spot (see *Simulated sky*). Earlier: 3.3.0 also updated through the Control Center; a fresh installation on x86 not tested |
-| x86 (stellarmate-lk, thin client, StellarMate OS 2.5.0) | 3.4.0 after the update to SMOS 2.5.0 (libindi 2.2.6, KStars Flatpak 3.8.6): full regression run **67 passed, 1 failed** (`bridge_set_position_test`, passed 7 of 7 when run again). The 3.4.1 fixes were found there; with them: offline regression **50 passed, 0 failed**, the new tests pass and fail with the code before, and a live profile restart without a saved Bridge setup ends with the Bridge connected in *Verify/Alert only*. The full regression run with the live groups was not repeated for 3.4.1; the real mount of that machine was not used |
+| x86 (stellarmate-vm, QEMU/KVM, StellarMate OS 2.5.0) | SMOS update 2.4.0 → 2.5.0 through StellarMate Tools, reboot (boot entry, kernel and the new system checked before it), restore through the Control Center ("No critical warnings", all packages of `bin/package.list` back). Then the content of this release (`dev` ca8421e): full regression run (`run_regression.sh all --move`: offline, driver and live groups) with the simulated sky and the INDI simulators, KStars running: **74 passed, 1 failed** - `live_goto_refine` failed because a video recording drove the same Telescope Simulator and KStars at the same time (a second slew after the stop that the test had not sent); run again alone after a fresh sky: all 14 checks passed, the stop case also 3 of 3. `bridge_set_position_test`, `onstep_controller_test` and `live_alignment` passed. Object images: download with Pause/Resume, copy from the SMB share "Pictures" (identical to the source) and to a folder, all 16,047 objects with pictures. Earlier: 3.4.0 on SMOS 2.4.0 68 passed, 0 failed; a fresh installation on x86 not tested |
+| x86 (stellarmate-lk, thin client, StellarMate OS 2.5.0) | the content of this release (`dev` 4aa9882, plus the SD card fix checked against its mounts): update RC 0, offline regression **54 passed, 0 failed**; object images: download without WDS with Pause/Resume (16,047 objects in about 10 min), copy into the SMB share "Pictures" with Pause/Resume and back (identical). There the built-in SD card with a second StellarMate OS showed up as "USB drive" with Eject (fixed). Earlier: 3.4.0 full regression run 67 passed, 1 failed (passed when run again). The real mount of that machine was not used |
 | Raspberry Pi 4 / Pi 5 (StellarMate OS 2.4.0) | update to 3.4.1 through the Control Center: both ended with "Ekos did not connect again" (fixed in 3.4.2). Offline regression with 3.4.1 51 passed, 0 failed on both; with the 3.4.2 fix 52 passed, 0 failed on both and on stellarmate-lk. Update with the fix on the Pi 5 (profile with autostart): the profile came back by itself after 8 s, no start request, Ekos connected, no critical warning. A fresh installation with 3.x on a Pi 4 not tested |
 | Standard PiFinder (own SD card) as **PiFinder Client** | not tested |
 | **Control Host / Client** combination | works in basic form, not tested thoroughly |
@@ -109,7 +113,7 @@ Everything else that is open: [issues](https://github.com/apos/PiFinder_Stellarm
 
 ## Table of Contents
 
-1. [Status of 3.4.2](#status-of-342-not-stable-yet)
+1. [Status of 3.5.0](#status-of-350-not-stable-yet)
 2. [Quick Start](#quick-start)
 3. [Key Features & Changes](#key-features--changes)
 4. [Use Cases and HowTo Videos](#use-cases-and-howto-videos)
@@ -367,7 +371,7 @@ Or copy/symlink `PiFinder Setup.desktop` into `~/Desktop/` for a clickable icon.
 </td>
 <td align="center" width="50%">
 <a href="docs/images/readme/cc_mode_tile.png"><img src="docs/images/readme/cc_mode_tile.png" width="380"></a><br>
-<sub>Simulation, Test and Power: Synthetic Solve, the direct-against-hardware checklist, and collapsible service/power actions</sub>
+<sub>Device, Data and Service (until 3.4.2 &quot;Simulation, Test and Power&quot;; older screenshot): Synthetic Solve, the direct-against-hardware checklist, and collapsible service/power actions</sub>
 </td>
 </tr>
 <tr>
@@ -537,6 +541,7 @@ project has been tested against. Other docs in this repo link here rather than r
 
 | PiFinder | SMOS | Pi 4 | Pi 5 | UTM x86 (dev / simulator) |
 |---|---|---|---|---|
+| 2.6.4 | 2.5.0 | — (update pending) | — | ✅ PFSM 3.5.0: SMOS update 2.4.0 → 2.5.0 and restore, full regression run, object images; also on a thin client (stellarmate-lk) |
 | 2.6.4 | 2.4.0 | — (3.x not tested yet) | ✅ PFSM 3.2.1 with the simulated sky and the INDI simulators, automated regression run, a real OnStep driven indoors; no camera or sky test; keypad column lost with the UPS shield (see above) | ✅ PFSM 3.3.0: update through the Control Center and the full regression run (offline, driver and live groups) with the simulated sky and the INDI simulators |
 | 2.6.3 | 2.4.0 | ✅ tested — real 2.3.0 → 2.4.0 update, restore, reboot from NVMe (see the NVMe note in "SMOS Updates"); camera hardware test pending | ⚠️ not verified on 2.4.0 (unreachable since the update) | ✅ tested — real 2.3.0 → 2.4.0 update and restore, Control Center, Mount Bridge vs. the PiFinder Simulator |
 | 2.6.3 | 2.3.0 | ✅ fully tested | ✅ fully tested | ✅ tested — install, Control Center, Mount Bridge vs. the PiFinder Simulator (no real plate-solving; see [Readme_UTM_dev_X86.md](Readme_UTM_dev_X86.md)) |
