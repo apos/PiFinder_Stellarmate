@@ -68,7 +68,7 @@ def setup(tmp):
     conn = sqlite3.connect(ci.PF_OBJECTS_DB)
     conn.execute("CREATE TABLE object_images (object_id INTEGER, image_name TEXT)")
     conn.executemany("INSERT INTO object_images VALUES (?, ?)",
-                     [(i, f"img_{i}") for i in range(10)] + [(99, ""), (100, "img_3")])
+                     [(i, f"img_{i}") for i in range(10)] + [(99, ""), (100, "img_3"), (101, "WDS12345"), (102, "WDS99")])
     conn.commit()
     conn.close()
     ci.IMAGE_DIR = tmp / "catalog_images"
@@ -91,7 +91,7 @@ def put(name, data, age=0.0):
 with tempfile.TemporaryDirectory() as tmp:
     setup(tmp)
     print("-- 1. counting")
-    ok(ci.total_images() == 10, "total: 10 distinct, non-empty image names")
+    ok(ci.total_images() == 10, "total: 10 distinct, non-empty image names; WDS double stars (no pictures on the server) not counted")
     put("img_0_POSS.jpg", JPEG); put("img_0_SDSS.jpg", JPEG); put("img_1_POSS.jpg", JPEG)
     ok(ci.present_images(max_age=0) == 2, "present: 2 POSS pictures (the SDSS one is not counted)")
     ok(ci.images_size(max_age=0) == 3 * len(JPEG), "size: all three pictures")
@@ -127,8 +127,8 @@ with tempfile.TemporaryDirectory() as tmp:
     r = ci.start(run=run, reachable=lambda: True)
     sr = [c for c in run.calls if c[0] == "systemd-run"]
     ok(r["success"] and len(sr) == 1, "starts one unit")
-    ok(f"--unit={ci.UNIT}" in sr[0] and "-m PiFinder.get_images" in sr[0][-1] and "RC=$?" in sr[0][-1],
-       "the unit runs PiFinder's get_images and appends its RC to the log")
+    ok(f"--unit={ci.UNIT}" in sr[0] and "from PiFinder import get_images" in sr[0][-1] and "download_images_concurrent" in sr[0][-1]
+       and "'WDS'" in sr[0][-1] and "RC=$?" in sr[0][-1], "the unit runs PiFinder's own download functions without WDS and appends its RC")
     ok(ci._load_state().get("phase") == "running", "state: running")
     r = ci.start(run=run, reachable=lambda: True)
     ok(r.get("already_running") and len([c for c in run.calls if c[0] == "systemd-run"]) == 1, "a second start does not start a second unit")
@@ -252,6 +252,29 @@ with tempfile.TemporaryDirectory() as tmp:
     ok(r["success"] and ci.present_images(stick / "PiFinder_catalog_images", max_age=0) == 10, "export: the stick now has all 10")
     s = ci.status(run=run)
     ok(s["job"] == "export" and s["job_count"] == 10 and s["job_goal"] == 10, "status: export counts the stick against this device")
+
+    print("-- 10. copy to the SMB share or any folder (Axel 2026-12-06)")
+    tg = {x["kind"]: x for x in ci.find_targets()}
+    ok(tg["smb"]["ok"] and tg["smb"]["path"] == str(ci.SMB_PICTURES), 'targets: the SMB share "Pictures" is offered')
+    order = [x["kind"] for x in ci.find_targets()]
+    ok(order == ["usb", "usb", "smb"], "targets: the USB drives first, then the SMB share")
+    r = ci.start_export(str(tmp / "does_not_exist"), run=run)
+    ok(not r["success"] and "does not exist" in r["error"], "a folder that does not exist is refused")
+    r = ci.start_export(str(fat / "sub") if (fat / "sub").mkdir() is None else "", run=run)
+    ok(not r["success"] and "FAT32" in r["error"], "a folder on a FAT32 drive is refused")
+    r = ci.start_export(str(ci.IMAGE_DIR.parent), run=run)
+    ok(not r["success"] and "own image folder" in r["error"], "the folder that holds this device's own images is refused")
+    r = ci.start_export(str(ci.SMB_PICTURES), run=run)
+    ok(r["success"] and ci.present_images(ci.SMB_PICTURES / "PiFinder_catalog_images", max_age=0) == 10, 'copy to the SMB share: all 10 there')
+    other = tmp / "elsewhere"
+    other.mkdir()
+    r = ci.start_export(str(other), run=run)
+    ok(r["success"] and ci.present_images(other / "PiFinder_catalog_images", max_age=0) == 10 and ci.status(run=run)["job_label"] == str(other),
+       "copy to any existing folder: all 10 there, labelled with the path")
+    ci.SMB_PICTURES = tmp / "no_pictures"
+    tg = {x["kind"]: x for x in ci.find_targets()}
+    ok(not tg["smb"]["ok"] and "does not exist" in tg["smb"]["reason"], "no ~/Pictures: the SMB share is listed as not possible")
+    ci.SMB_PICTURES = tmp / "Pictures"
 
     run2 = FakeRun()
     ci.start_import(str(stick), run=run2)

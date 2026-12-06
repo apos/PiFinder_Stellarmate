@@ -6,7 +6,8 @@ they are missing until they are fetched.
 
 Three ways, one at a time, all as the same transient user unit (systemd-run --user), so they keep running when the browser or the
 Control Center closes; Pause is a plain stop of that unit, Resume starts it again and only what is missing is fetched or copied:
-- download: PiFinder's own downloader (python -m PiFinder.get_images) from PiFinder's image server;
+- download: PiFinder's own download functions (PiFinder.get_images) from PiFinder's image server, without the WDS double stars
+            the server has no pictures for (see SKIP_PREFIXES);
 - import:   copy from a folder on this device - a USB stick (/media, /run/media) or the SMOS SMB share "Pictures" (~/Pictures),
             where a Mac or PC can drop the folder (2026-12-06, Axel: "Wenn die Daten bereits lokal vorhanden sind, sollte man
             anbieten, diese davon zu laden");
@@ -14,7 +15,7 @@ Control Center closes; Pause is a plain stop of that unit, Resume starts it agai
             refused: about 29,400 files per folder with long names need about 88,000 directory entries, FAT32 holds 65,536.
 
 Progress is counted from the files on disk (one POSS picture per image name), not parsed from the tools' output. Free space is
-checked before a start (the whole set is about 31-37 GB, not the 5 GB PiFinder's docs give, see EST_BYTES_PER_IMAGE).
+checked before a start (the set is about 4 GB, see SKIP_PREFIXES and EST_BYTES_PER_IMAGE).
 PiFinder's script writes each picture in one go, but a stop during a write can leave a cut-off file that would then count as
 present; rsync writes through hidden temporary files that a stop leaves behind. After every stop, and before every start,
 pictures written since the run began are checked for the JPEG end marker, and rsync's temporary files are removed.
@@ -42,10 +43,15 @@ LOG_PATH = HOME / ".pfsm" / "catalog_images.log"
 UNIT = "pfsm-catalog-images"
 # The server PiFinder's get_images.py loads from (get_images.py builds the same URL per picture).
 IMAGE_HOST_URL = "https://ddbeeedxfpnp0.cloudfront.net/catalog_images/"
-# Size of one object's pictures (POSS + SDSS). PiFinder's docs say "about 5 GB" for the set, but that dates from ~13,000 images;
-# measured 2026-12-06 on stellarmate-vm: 372,853,685 bytes for the first 1,766 objects, about 211 KB each (about 250 KB after
-# 14,700), so 31-37 GB for 146,602. Once enough pictures are on disk the estimate uses their own average instead.
-EST_BYTES_PER_IMAGE = 215_000
+# Catalogs PiFinder's image server has no pictures for. Measured 2026-12-06 on stellarmate-vm: PiFinder's object database names
+# 146,602 objects, 129,547 of them WDS double stars; 200 of 200 sampled WDS objects answer 403, and of all other objects only
+# 17,055 exist, of which about 16,050 have pictures. PiFinder's get_images still asks for every one of them (hours of 403s), so
+# the download skips these catalogs and progress is counted against the rest. PiFinder's docs ("13,000+ images, about 5 GB")
+# match that rest.
+SKIP_PREFIXES = ("WDS",)
+# Size of one object's pictures (POSS + SDSS): about 211-250 KB measured on stellarmate-vm (4.1 GB for 16,042 objects). Once
+# enough pictures are on disk the estimate uses their own average instead.
+EST_BYTES_PER_IMAGE = 250_000
 EST_MIN_SAMPLE = 200
 # Kept free for the system on top of what the rest of the download still needs.
 FREE_RESERVE_BYTES = 2 * 1024 ** 3
@@ -87,7 +93,8 @@ def _save_state(state):
 
 
 def total_images(db_path=None):
-    """How many image names PiFinder's object database knows (the same query get_images.py uses), or None without a database."""
+    """How many objects PiFinder's object database has pictures for: the image names get_images.py asks for, without the catalogs
+    in SKIP_PREFIXES (the image server has none for them). None without a database."""
     if _cache["total"] is not None and db_path is None:
         return _cache["total"]
     path = Path(db_path or PF_OBJECTS_DB)
@@ -96,7 +103,8 @@ def total_images(db_path=None):
     try:
         conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
         try:
-            n = conn.execute("SELECT COUNT(DISTINCT image_name) FROM object_images WHERE image_name != ''").fetchone()[0]
+            names = [r[0] for r in conn.execute("SELECT DISTINCT image_name FROM object_images WHERE image_name != ''")]
+            n = sum(1 for name in names if not name.startswith(SKIP_PREFIXES))
         finally:
             conn.close()
     except Exception:
@@ -260,6 +268,61 @@ def find_sources(force=False, mounts_path=None, max_age=30.0):
     return sources
 
 
+def fs_type_of(path, mounts_path=None):
+    """Filesystem type of the mount a path lies on (longest mount point that contains it), or ''."""
+    try:
+        lines = Path(mounts_path or MOUNTS_PATH).read_text().splitlines()
+        real = os.path.realpath(path)
+    except OSError:
+        return ""
+    best, fstype = "", ""
+    for line in lines:
+        parts = line.split()
+        if len(parts) < 3:
+            continue
+        mount = _unescape_mount(parts[1])
+        prefix = mount.rstrip("/") + "/"
+        if (real == mount or real.startswith(prefix) or mount == "/") and len(mount) > len(best):
+            best, fstype = mount, parts[2]
+    return fstype
+
+
+def check_target_folder(path, mounts_path=None):
+    """Why a folder cannot take the copy ('' if it can): it must exist, be writable, not be FAT32, not be this device's own."""
+    p = Path(path) if path else None
+    if p is None or not p.is_dir():
+        return f"the folder {path} does not exist"
+    if not os.access(p, os.W_OK):
+        return f"the folder {path} is not writable"
+    if fs_type_of(p, mounts_path) in FAT_TYPES:
+        return ("it is on FAT32, which holds too few files per folder (about 88,000 entries are needed, FAT32 has 65,536). "
+                "Use exFAT, NTFS or ext4.")
+    try:
+        if Path(p).resolve() == IMAGE_DIR.resolve() or IMAGE_DIR.resolve() in Path(p).resolve().parents \
+                or Path(p).resolve() in IMAGE_DIR.resolve().parents:
+            return "it is this device's own image folder or contains it"
+    except OSError:
+        pass
+    return ""
+
+
+def find_targets(mounts_path=None):
+    """Where to copy this device's pictures to (2026-12-06, Axel: also the SMB share "Pictures", reachable from outside, or any
+    folder): USB drives, then the SMB share. [{path, kind, label, fstype, free_bytes, ok, reason, count}]; the copy goes into
+    <path>/PiFinder_catalog_images."""
+    targets = []
+    for s in find_sticks(mounts_path):
+        targets.append({"path": s["mount"], "kind": "usb", "label": f"USB drive {s['label']} ({s['fstype']})", "fstype": s["fstype"],
+                        "free_bytes": s["free_bytes"], "ok": s["ok"], "reason": s["reason"], "count": s["count"]})
+    reason = check_target_folder(SMB_PICTURES, mounts_path)
+    free = shutil.disk_usage(SMB_PICTURES).free if SMB_PICTURES.is_dir() else 0
+    target = SMB_PICTURES / EXPORT_FOLDER
+    targets.append({"path": str(SMB_PICTURES), "kind": "smb", "label": 'SMB share "Pictures"', "fstype": fs_type_of(SMB_PICTURES, mounts_path),
+                    "free_bytes": free, "ok": not reason, "reason": reason,
+                    "count": present_images(target, max_age=0) if target.is_dir() else 0})
+    return targets
+
+
 def find_sticks(mounts_path=None):
     """USB drives to copy to: [{mount, label, fstype, free_bytes, ok, reason, count}]."""
     sticks = []
@@ -407,7 +470,7 @@ def status(run=subprocess.run, scan=False):
     }
     if scan:
         out["sources"] = find_sources()
-        out["sticks"] = find_sticks()
+        out["sticks"] = find_targets()
     return out
 
 
@@ -469,7 +532,14 @@ def start(run=subprocess.run, reachable=server_reachable):
         return {"success": False, "error": err}
     if not reachable():
         return {"success": False, "error": "PiFinder's image server cannot be reached. Check this device's internet connection."}
-    cmd = f"cd {shlex.quote(str(PF_PYTHON_DIR))} && {shlex.quote(str(PF_PYTHON))} -m PiFinder.get_images"
+    # PiFinder's own download functions, with the catalogs the server has no pictures for left out (see SKIP_PREFIXES).
+    script = ("from PiFinder import get_images as g, cat_images\n"
+              "cat_images.create_catalog_image_dirs()\n"
+              f"skip = {SKIP_PREFIXES!r}\n"
+              "names = [n for n in g.check_missing_images() if not n.startswith(skip)]\n"
+              "print(f'{len(names)} objects to fetch; skipped: {skip} (the image server has no pictures for them)', flush=True)\n"
+              "if names:\n    g.download_images_concurrent(names, max_workers=10)\n")
+    cmd = f"cd {shlex.quote(str(PF_PYTHON_DIR))} && {shlex.quote(str(PF_PYTHON))} -c {shlex.quote(script)}"
     return _start_unit("download", cmd, {"label": "internet"}, run)
 
 
@@ -502,31 +572,35 @@ def start_import(path, run=subprocess.run):
     return _start_unit("import", cmd, {"source": str(folder), "source_count": count, "label": label}, run)
 
 
-def start_export(mount, run=subprocess.run, mounts_path=None):
-    """Copy this device's pictures to a USB drive (folder PiFinder_catalog_images on it); only what is missing there."""
+def start_export(path, run=subprocess.run, mounts_path=None):
+    """Copy this device's pictures into <path>/PiFinder_catalog_images - a USB drive's mount point, the SMB share "Pictures" or
+    any other folder; only what is missing there."""
     busy = _busy("export", run)
     if busy:
         return busy
-    stick = next((s for s in find_sticks(mounts_path) if s["mount"] == mount), None)
-    if stick is None:
-        return {"success": False, "error": f"No USB drive mounted at {mount}."}
-    if not stick["ok"]:
-        return {"success": False, "error": f"{stick['label']}: {stick['reason']}"}
+    known = next((x for x in find_targets(mounts_path) if x["path"] == path), None)
+    label = known["label"] if known else str(path)
+    reason = known["reason"] if known else check_target_folder(path, mounts_path)
+    if reason:
+        return {"success": False, "error": f"{label}: {reason}"}
     present = present_images(max_age=0)
     if not present:
         return {"success": False, "error": "There are no object images on this device yet."}
+    target = Path(path) / EXPORT_FOLDER
+    already = present_images(target, max_age=0) if target.is_dir() else 0
+    free = shutil.disk_usage(path).free
     size = images_size(max_age=0)
-    need = int(size * max(0, present - stick["count"]) / present) + STICK_RESERVE_BYTES
-    if stick["free_bytes"] < need:
-        return {"success": False, "error": f"{stick['label']} has {stick['free_bytes'] / 1024 ** 3:.1f} GB free; the copy needs "
-                                           f"about {need / 1024 ** 3:.1f} GB."}
-    target = Path(mount) / EXPORT_FOLDER
+    need = int(size * max(0, present - already) / present) + STICK_RESERVE_BYTES
+    if os.stat(path).st_dev == os.stat(HOME).st_dev:
+        need += FREE_RESERVE_BYTES             # the same disk as this device's own data: keep the system's reserve too
+    if free < need:
+        return {"success": False, "error": f"{label} has {free / 1024 ** 3:.1f} GB free; the copy needs about {need / 1024 ** 3:.1f} GB."}
     try:
         target.mkdir(exist_ok=True)
     except OSError as e:
-        return {"success": False, "error": f"Cannot write to {stick['label']}: {e}"}
+        return {"success": False, "error": f"Cannot write to {label}: {e}"}
     cmd = (f"rsync -r --ignore-existing --exclude='.*' {shlex.quote(str(IMAGE_DIR))}/ {shlex.quote(str(target))}/ && sync")
-    return _start_unit("export", cmd, {"target": str(target), "mount": mount, "label": f"USB drive {stick['label']}"}, run)
+    return _start_unit("export", cmd, {"target": str(target), "mount": str(path), "label": label}, run)
 
 
 def stop(run=subprocess.run):

@@ -7897,9 +7897,10 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if parsed.path == "/api/catalog_images_export":
-            # Copy this device's pictures to a USB drive (mount=...), folder PiFinder_catalog_images on it.
-            mount = parse_qs(parsed.query).get("mount", [""])[0]
-            self._send_json(catalog_images.start_export(mount))
+            # Copy this device's pictures into <path>/PiFinder_catalog_images: a USB drive, the SMB share "Pictures" or any folder
+            # (path=...; mount=... still accepted).
+            qs = parse_qs(parsed.query)
+            self._send_json(catalog_images.start_export(qs.get("path", qs.get("mount", [""]))[0]))
             return
 
         if parsed.path == "/api/catalog_images_eject":
