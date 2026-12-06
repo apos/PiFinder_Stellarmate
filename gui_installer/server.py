@@ -34,6 +34,7 @@ from urllib.parse import urlparse, parse_qs, urlencode
 import pam_auth
 import clock_status
 import catalog_images
+import run_detect
 import gsc_sim
 import indi_client
 import webmanager_client
@@ -4980,7 +4981,21 @@ def _smos_update_info() -> dict:
         "recorded": recorded,
         "pending": bool(current and recorded and current != recorded),
         "nvme": _nvme_system_info(),
+        "running": _running_run_info(),
     }
+
+
+def _running_run_info():
+    """The restore/setup run going on right now, also one started outside the Control Center (shell, systemd-run, the
+    post-update notice), or None. Lets the page show it instead of a button (2026-12-06, Axel: the restore must not be
+    started a second time by accident)."""
+    managed = _process.pid if _process is not None and _process.poll() is None else None
+    runs = run_detect.running_runs()
+    if not runs:
+        return None
+    run = runs[0]
+    return {"pid": run["pid"], "script": run["script"], "log": run["log"], "managed": run["pid"] == managed,
+            "text": run_detect.describe(run, managed)}
 
 
 def _start_run(action, branch=None, mode=None):
@@ -4988,6 +5003,10 @@ def _start_run(action, branch=None, mode=None):
     with _lock:
         if _running:
             return False, "A run is already in progress."
+        other = run_detect.running_runs()
+        if other:
+            return False, (f"{run_detect.describe(other[0])} - PID {other[0]['pid']}"
+                           + (f", log {other[0]['log']}" if other[0]["log"] else "") + ". Wait until it has finished.")
         if _mode_action_running:
             return False, "A PiFinder mode switch is still in progress - wait for it to finish first."
         if _hwtest_running:
@@ -6187,7 +6206,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json({"started": False, "error": "No SMOS update is pending."}, status=409)
                 return
             started, error = _start_run("restore")
-            self._send_json({"started": started, "error": error})
+            self._send_json({"started": started, "error": error}, status=200 if started else 409)
             return
 
         if parsed.path == "/start":

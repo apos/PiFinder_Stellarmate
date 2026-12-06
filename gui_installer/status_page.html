@@ -1782,6 +1782,8 @@
   .showstopper-card svg { flex-shrink: 0; width: 20px; height: 20px; color: #e0a030; margin-top: 0.1rem; }
   .showstopper-card.showstopper-bad { background: #2a1414; border-color: #e53935; }
   .showstopper-card.showstopper-bad svg { color: #e53935; }
+  .showstopper-card.showstopper-info { background: #1e2a33; border-color: #4a7fa5; }
+  .showstopper-card.showstopper-info svg, .showstopper-card.showstopper-info .mb-drift-banner-title { color: #8fc6ff; }
   .showstopper-card .mb-drift-banner-body { flex: 1; min-width: 0; }
   .showstopper-card .mb-drift-banner-title { color: #f5c877; font-weight: 700; font-size: 0.85rem; margin-bottom: 0.25rem; }
   .showstopper-card .mb-drift-banner-text { color: #ddd0b0; font-size: 0.76rem; line-height: 1.45; margin-bottom: 0.55rem; }
@@ -5011,20 +5013,11 @@ function collectActiveShowstoppers() {
   }
   // SMOS was updated since the last completed setup/restore: the update
   // resets the root filesystem (services, INDI drivers, hardware groups,
-  // GSC catalog), so offer the post-update restore.
+  // GSC catalog), so offer the restore. Two steps, and no button at all while
+  // a restore or setup runs anywhere on the device - also one started from the
+  // shell (2026-12-06, Axel: it must not be started a second time by accident).
   if (smosUpdateInfo && smosUpdateInfo.pending) {
-    items.push({
-      id: 'smos-update',
-      category: 'pifinder',
-      title: `SMOS was updated (${smosUpdateInfo.recorded} \u2192 ${smosUpdateInfo.current})`,
-      text: 'A SMOS update resets the root filesystem and removes parts of the PiFinder setup (Control Center service, INDI drivers, hardware groups, star catalog). Run the post-update restore to put them back - it takes a few minutes and restarts the Control Center.',
-      // Disabled while any install/update/restore run is in progress - a
-      // second click would only be refused by the server (409) anyway.
-      buttons: [{
-        label: polling ? 'Restore running\u2026' : 'Run post-update restore',
-        onclick: 'startSmosPostUpdate()', action: 'smos-post-update', disabled: polling,
-      }],
-    });
+    items.push(smosRestoreCard(smosUpdateInfo, smosRestoreConfirm, polling));
   }
   return items;
 }
@@ -5065,7 +5058,7 @@ function renderShowstopperGroup(wrapId, items) {
         ).join('')}</div>`
       : '';
     const extraHtml = item.extraHtml || '';
-    return `<div class="showstopper-card${item.tone === 'bad' ? ' showstopper-bad' : ''}" data-showstopper="${item.id}">${warnIconSvg}<div class="mb-drift-banner-body"><div class="mb-drift-banner-title">${item.title}</div><div class="mb-drift-banner-text">${item.text}</div>${extraHtml}${buttonsHtml}${item.afterHtml || ''}</div></div>`;
+    return `<div class="showstopper-card${item.tone === 'bad' ? ' showstopper-bad' : ''}${item.tone === 'info' ? ' showstopper-info' : ''}" data-showstopper="${item.id}">${warnIconSvg}<div class="mb-drift-banner-body"><div class="mb-drift-banner-title">${item.title}</div><div class="mb-drift-banner-text">${item.text}</div>${extraHtml}${buttonsHtml}${item.afterHtml || ''}</div></div>`;
   }).join('');
 }
 
@@ -11772,13 +11765,15 @@ let wmKnownGaps = [];
 // this Control Center itself was wiped by the update). Polled separately from
 // the Web Manager status so it still works when the Web Manager is down.
 let smosUpdateInfo = null;
-async function refreshSmosUpdateInfo() {
+async function refreshSmosUpdateInfo(force) {
   try {
     const r = await fetch('/api/smos_update_status', { cache: 'no-store' });
     if (r.ok) {
       const next = await r.json();
-      const changed = !smosUpdateInfo || smosUpdateInfo.pending !== next.pending
-        || smosUpdateInfo.current !== next.current || smosUpdateInfo.recorded !== next.recorded;
+      const runKey = (i) => (i && i.running ? i.running.pid + ':' + i.running.text : '');
+      const changed = force || !smosUpdateInfo || smosUpdateInfo.pending !== next.pending
+        || smosUpdateInfo.current !== next.current || smosUpdateInfo.recorded !== next.recorded
+        || runKey(smosUpdateInfo) !== runKey(next);
       smosUpdateInfo = next;
       // The cards otherwise only re-render on a Mount Bridge status poll,
       // which never happens on a device without a Mount Bridge (e.g. right
@@ -11790,7 +11785,10 @@ async function refreshSmosUpdateInfo() {
 // Not a window 'load' listener: observed live (2026-10-10) not to fire for
 // this late-evaluated script, leaving the first poll to the 30s interval.
 setTimeout(refreshSmosUpdateInfo, 1000);
-setInterval(refreshSmosUpdateInfo, 30000);
+// Every 5 s while a SMOS update is pending (so a restore started from the shell shows up as running), else every 30 s.
+(function smosInfoLoop() {
+  setTimeout(async () => { await refreshSmosUpdateInfo(); smosInfoLoop(); }, smosUpdateInfo && smosUpdateInfo.pending ? 5000 : 30000);
+})();
 // NVMe/USB boot warning (issue #561): a SMOS update can rewrite the boot
 // configuration to labels this disk does not have, so the device never boots
 // again unless bin/smos-post-update.sh runs before the reboot. Hideable per
@@ -11802,18 +11800,49 @@ function dismissNvmeWarning() {
   try { localStorage.setItem('nvmeBootWarningDismissed', '1'); } catch (e) { /* storage blocked */ }
   renderNoSolveBanner();
 }
+// ---- SMOS restore card (begin) ----
+let smosRestoreConfirm = false;
+let smosRestoreError = '';
+function smosRestoreCard(info, confirm, polling) {
+  const esc = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const title = `SMOS was updated (${esc(info.recorded)} \u2192 ${esc(info.current)})`;
+  const run = info.running;
+  if (run || polling) {
+    const text = run ? esc(run.text) : 'Restore is running (started from the Control Center)';
+    return { id: 'smos-update', category: 'pifinder', tone: 'info', title: text,
+      text: (run ? `PID ${run.pid}` + (run.log ? ` \u00b7 log <code>${esc(run.log)}</code>` : '') + '. ' : '') +
+        'A second run is refused. This card disappears when it is done.',
+      buttons: [] };
+  }
+  const err = smosRestoreError ? ` <b>${esc(smosRestoreError)}</b>` : '';
+  if (confirm) {
+    return { id: 'smos-update', category: 'pifinder', title,
+      text: 'Run <code>restore_after_smos_update.sh</code> now? It takes a few minutes, rebuilds the INDI drivers and restarts the Control Center.' + err,
+      buttons: [
+        { label: 'Yes, run restore', onclick: 'startSmosPostUpdate()', action: 'smos-restore-confirm' },
+        { label: 'Cancel', onclick: 'smosRestoreCancel()', action: 'smos-restore-cancel', secondary: true },
+      ] };
+  }
+  return { id: 'smos-update', category: 'pifinder', title,
+    text: 'The update reset the root filesystem. The restore (<code>restore_after_smos_update.sh</code>) puts back packages, services, INDI drivers and the Control Center. ' +
+      'On a Pi run <code>smos-post-update.sh</code> before the reboot first (boot configuration).' + err,
+    buttons: [{ label: 'Start restore\u2026', onclick: 'smosRestoreAsk()', action: 'smos-restore-ask' }] };
+}
+function smosRestoreAsk() { smosRestoreConfirm = true; smosRestoreError = ''; renderNoSolveBanner(); }
+function smosRestoreCancel() { smosRestoreConfirm = false; smosRestoreError = ''; renderNoSolveBanner(); }
 async function startSmosPostUpdate() {
+  smosRestoreConfirm = false;
   try {
     const r = await fetch('/api/smos_post_update_restore', { method: 'POST' });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.started) {
-      console.warn('SMOS post-update restore not started:', j.error || r.status);
-    }
+    smosRestoreError = (!r.ok || !j.started) ? (j.error || ('not started (' + r.status + ')')) : '';
   } catch (e) {
-    console.warn('SMOS post-update restore request failed:', e);
+    smosRestoreError = 'request failed';
   }
-  refreshSmosUpdateInfo();
+  await refreshSmosUpdateInfo(true);
+  renderNoSolveBanner();
 }
+// ---- SMOS restore card (end) ----
 let wmServerRunning = false;
 let wmLastActiveProfile = null;
 let wmLastRunning = false;
