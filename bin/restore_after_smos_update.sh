@@ -75,12 +75,12 @@ restore_x86() {
     echo "    (ARM repos, config.txt overlays, swapfile, picamera2 patch)."
     echo ""
 
-    # The extra programs (bin/package.list - the same list smos-post-update.sh installs on a Pi - plus
-    # spice-vdagent in a VM): wiped by the update; none is a runtime dependency, so best effort and
-    # non-fatal - same unlock/keyring/install/relock window the setup uses for its own packages
-    # (bin/os_detect.sh). Before 2026-11-30 only github-cli and rclone were restored here.
+    # The extra programs (bin/package.list - the same list smos-post-update.sh installs on a Pi - with
+    # the user's extra list it @includes, plus spice-vdagent in a VM): wiped by the update; best effort
+    # and non-fatal - same unlock/keyring/install/relock window the setup uses for its own packages
+    # (bin/os_detect.sh). Before 2026-11-30 only github-cli and rclone were restored here; until 3.5.0
+    # a device-local ~/bin/package.list replaced the repo list (no longer read, see pfsm_extra_packages).
     local list="$(dirname "$(realpath "$0")")/package.list"
-    [ -f "/home/stellarmate/bin/package.list" ] && list="/home/stellarmate/bin/package.list"
     local where=""
     systemd-detect-virt --vm --quiet 2>/dev/null && where="vm"
     local dev_pkgs=() pkg

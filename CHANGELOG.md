@@ -5,6 +5,14 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Added
+
+- Control Center, Device, Data and Service: **Extra packages** (Axel 2026-12-06, mockup variant 1 with the hint of variant 2). Pick any file on the device as your own package list (vim, tmux, wireguard-tools ...); the Control Center links it as `~/.config/pifinder_stellarmate/package.list.local`, and `bin/package.list` includes that link in its first entry (`@include`). After every SMOS update `smos-post-update.sh` (Pi) and `restore_after_smos_update.sh` (x86) install both lists. The row shows the packages and marks the ones not in this device's package lists; "Remove link" never deletes your file. While no list is chosen, the list is empty or the link points to nothing (for example basic-memory not synced yet), Install or Update shows a warning and the SMOS restore card says which programs come back. Empty on first delivery.
+
+### Changed
+
+- `bin/package.list` lists only what PFSM needs to run (dosfstools, rclone, tree, github-cli); vim, tmux, uv and wireguard-tools moved to the user's own list. A device-local `~/bin/package.list` no longer replaces the repo list (on the Pi 4 an April list had hidden tree, tmux and uv after the SMOS 2.5.0 update); the Control Center offers to take it over as the extra list, and the update scripts log that it is no longer read.
+
 ### Fixed
 
 - After a StellarMate OS update the Control Center did not start when the post-update restore was run from the shell (as the README says): the restore reinstalled it, but it failed with "Address already in use" because the post-update notice on port 8777 (`bin/smos_update_guard.py`) let go only when its own button was pressed (Pi 4, SMOS 2.4.0 -> 2.5.0, 2026-12-06). The notice now leaves by itself within a second once the Control Center unit is back or no restore is pending any more, without starting a restore; the setup waits up to 15 s for the port before it starts the Control Center. Test: `test_tools/smos_update_guard_test.py` (the old guard still held the port 3 s after the unit was back)

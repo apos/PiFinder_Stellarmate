@@ -432,21 +432,59 @@ install_smos_update_guard() {
 }
 
 # The extra programs a SMOS update wipes and the post-update restore installs again: one name per line of
-# bin/package.list (a device-local ~/bin/package.list wins, as in smos-post-update.sh), blank lines and
-# # comments skipped. In a virtual machine (the UTM) also spice-vdagent: without it the clipboard between
-# the Mac and the VM window does not work (2026-11-30). Prints one name per line. $1: the list file,
-# $2: "vm" when running in a virtual machine.
+# bin/package.list, blank lines and # comments (also after a name) skipped. A line "@include PATH" reads a
+# second list, one level deep (an @include inside it is ignored): bin/package.list includes
+# ~/.config/pifinder_stellarmate/package.list.local, a symlink the Control Center sets to the user's own
+# file (Device, Data and Service > Extra packages; empty on first delivery). A missing or broken include
+# is skipped with a warning on stderr. "~" is the stellarmate home, also when the caller runs as root
+# (smos-pre-reboot-fix.service). Until 3.5.0 a device-local ~/bin/package.list replaced the repo list
+# instead; it is no longer read (the Control Center offers to link it). In a virtual machine (the UTM)
+# also spice-vdagent: without it the clipboard between the Mac and the VM window does not work
+# (2026-11-30). Prints one name per line. $1: the list file, $2: "vm" when running in a virtual machine.
 pfsm_extra_packages() {
-  local list="$1" where="$2" pkg
-  if [ -f "${list}" ]; then
-    while IFS= read -r pkg || [ -n "${pkg}" ]; do
-      pkg="${pkg%%#*}"
-      pkg="${pkg//[[:space:]]/}"
-      [ -n "${pkg}" ] && echo "${pkg}"
-    done < "${list}"
+  local list="$1" where="$2"
+  {
+    if [ -f "${list}" ]; then
+      _pfsm_read_package_list "${list}" 1
+    fi
+    [ "${where}" = "vm" ] && echo "spice-vdagent"
+  } | awk '!seen[$0]++'
+  if [ -f "$(pfsm_user_home)/bin/package.list" ]; then
+    echo "!! $(pfsm_user_home)/bin/package.list is no longer read; link it as your extra list in the Control Center (Device, Data and Service > Extra packages)." >&2
   fi
-  [ "${where}" = "vm" ] && echo "spice-vdagent"
   return 0
+}
+
+# The stellarmate home, also under sudo or as root (pifinder_home would then be /home/root).
+pfsm_user_home() {
+  if [ -d "${pifinder_home}/PiFinder_Stellarmate" ]; then echo "${pifinder_home}"; else echo "/home/stellarmate"; fi
+}
+
+# $1: list file, $2: 1 to follow @include lines (only for the top-level list).
+_pfsm_read_package_list() {
+  local list="$1" follow="$2" pkg inc count
+  while IFS= read -r pkg || [ -n "${pkg}" ]; do
+    pkg="${pkg%%#*}"
+    if [[ "${pkg}" =~ ^[[:space:]]*@include[[:space:]]+(.*[^[:space:]])[[:space:]]*$ ]]; then
+      inc="${BASH_REMATCH[1]}"
+      [ "${follow}" = 1 ] || { echo "!! ${list}: nested @include ${inc} ignored." >&2; continue; }
+      [[ "${inc}" == "~/"* ]] && inc="$(pfsm_user_home)/${inc#\~/}"
+      if [ -f "${inc}" ]; then
+        local names
+        names="$(_pfsm_read_package_list "${inc}" 0)"
+        [ -n "${names}" ] && echo "${names}"
+        count="$(printf '%s' "${names}" | grep -c .)"
+        echo ">> Extra package list ${inc}$( [ -L "${inc}" ] && echo " -> $(readlink "${inc}")"): ${count} package(s)." >&2
+      elif [ -L "${inc}" ]; then
+        echo "!! Extra package list ${inc} -> $(readlink "${inc}") not found (moved, or not synced yet) - skipped." >&2
+      else
+        echo ">> No extra package list (${inc}); set one in the Control Center if you want your own programs back." >&2
+      fi
+      continue
+    fi
+    pkg="${pkg//[[:space:]]/}"
+    [ -n "${pkg}" ] && echo "${pkg}"
+  done < "${list}"
 }
 
 # One canonical smos-post-update.sh: ~/bin/smos-post-update.sh used to be an independent copy

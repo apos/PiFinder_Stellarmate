@@ -34,6 +34,7 @@ from urllib.parse import urlparse, parse_qs, urlencode
 import pam_auth
 import clock_status
 import catalog_images
+import extra_packages
 import run_detect
 import gsc_sim
 import indi_client
@@ -5707,6 +5708,18 @@ class Handler(BaseHTTPRequestHandler):
                                          local_only=query.get("local", ["0"])[0] == "1"))
             return
 
+        if parsed.path == "/api/extra_packages_status":
+            # The user's extra package list (extra_packages.py): the link bin/package.list @includes, its packages, the
+            # former ~/bin/package.list. check=1 also marks packages not in this device's package databases.
+            check = parse_qs(parsed.query).get("check", ["0"])[0] == "1"
+            self._send_json(extra_packages.status(check=check))
+            return
+
+        if parsed.path == "/api/extra_packages_browse":
+            # File picker for the extra package list: one folder on this device (path=...; empty: where the list lies).
+            self._send_json(extra_packages.browse(parse_qs(parsed.query).get("path", [""])[0]))
+            return
+
         if parsed.path == "/api/catalog_images_status":
             # PiFinder's object images (catalog_images.py): how many are on disk, which copy runs, its progress. scan=1 also lists
             # folders to copy from (USB drives, the SMB share "Pictures") and USB drives to copy to.
@@ -7902,6 +7915,16 @@ class Handler(BaseHTTPRequestHandler):
                 return
             _mb_log("  done.")
             self._send_json({"success": True})
+            return
+
+        if parsed.path == "/api/extra_packages_link":
+            # Link ~/.config/pifinder_stellarmate/package.list.local to the chosen file (path=...); checked first.
+            self._send_json(extra_packages.link(parse_qs(parsed.query).get("path", [""])[0]))
+            return
+
+        if parsed.path == "/api/extra_packages_unlink":
+            # Remove that link; the user's file stays.
+            self._send_json(extra_packages.unlink())
             return
 
         if parsed.path == "/api/catalog_images_start":
