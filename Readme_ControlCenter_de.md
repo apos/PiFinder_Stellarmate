@@ -341,7 +341,7 @@ abgelehnt.
 
 | | Ausschalten | Einschalten |
 |---|---|---|
-| Control-Center-Seite | Simulation, Test and Power › Service and power actions › Control Center › **Turn off** (mit Rückfrage) | — (die Seite ist aus) |
+| Control-Center-Seite | Device, Data and Service › Service and power actions › Control Center › **Turn off** (mit Rückfrage) | — (die Seite ist aus) |
 | PiFinders eigenes Menü | **Tools › Control Center › Off** | **Tools › Control Center › On** (der Haken zeigt, ob es läuft) |
 | Terminal (SSH) | `bash ~/PiFinder_Stellarmate/gui_installer/launch_setup_gui.sh --shutdown-webserver` | `bash ~/PiFinder_Stellarmate/gui_installer/launch_setup_gui.sh` |
 
@@ -387,7 +387,7 @@ geschehen).
 <tr>
 <td align="center">
 <a href="docs/images/readme/cc_full_page.png"><img src="docs/images/readme/cc_full_page.png" width="500"></a><br>
-<sub>Die ganze Seite (hier im Full-Simulation-Modus). Von oben nach unten: die <strong>PiFinder</strong>-Kachel (OLED-Spiegel, Quick Keys, das kleine <strong>Sky</strong>-Himmelsbild mit Mount, PiFinder und Zielen, die Cam/Solve/IMU/GPS-Badge-Zeile und direkt darunter das Mount-Bridge-Verbindungsdiagramm), die <strong>INDI Mount Bridge</strong>-Kachel, <strong>Simulation, Test and Power</strong> und ganz unten <strong>Install or Update</strong>. Jede Kachelüberschrift klappt ein; der Zustand wird pro Browser gemerkt.</sub>
+<sub>Die ganze Seite (hier im Full-Simulation-Modus). Von oben nach unten: die <strong>PiFinder</strong>-Kachel (OLED-Spiegel, Quick Keys, das kleine <strong>Sky</strong>-Himmelsbild mit Mount, PiFinder und Zielen, die Cam/Solve/IMU/GPS-Badge-Zeile und direkt darunter das Mount-Bridge-Verbindungsdiagramm), die <strong>INDI Mount Bridge</strong>-Kachel, <strong>Device, Data and Service</strong> (Screenshot: noch <strong>Simulation, Test and Power</strong>quot;Simulation, Test and Power<strong>Simulation, Test and Power</strong>quot;) und ganz unten <strong>Install or Update</strong>. Jede Kachelüberschrift klappt ein; der Zustand wird pro Browser gemerkt.</sub>
 </td>
 </tr>
 </table>
@@ -702,7 +702,7 @@ Beide füttern PiFinder eine Position, die er nicht plate-gesolvt hat, um alles 
 <tr>
 <td align="center">
 <a href="docs/images/readme/cc_synthetic_solve.png"><img src="docs/images/readme/cc_synthetic_solve.png" width="480"></a><br>
-<sub>Synthetic Solve (in <em>Simulation, Test and Power</em>): ein Toggle, von einem Hintergrund-Watchdog am Leben gehalten.</sub>
+<sub>Synthetic Solve (die Kachel <em>Full Simulation</em> in der Kachel INDI Mount Bridge, <em>Hardware mode</em> &rsaquo; <em>Other test modes</em>): ein Toggle, von einem Hintergrund-Watchdog am Leben gehalten.</sub>
 </td>
 </tr>
 </table>
@@ -717,12 +717,12 @@ das grüne `Injected`-Badge in der PiFinder-Kachel.
 <tr>
 <td align="center">
 <a href="docs/images/readme/cc_mount_bridge_manual_seed.png"><img src="docs/images/readme/cc_mount_bridge_manual_seed.png" width="620"></a><br>
-<sub>Manueller Einmal-Seed (Full Simulation): <code>Sync PiFinder from mount</code>, <code>Set PiFinder position</code> und eine direkte RA/Dec-Eingabe. Er sitzt jetzt in <em>Simulation, Test and Power</em>; der Screenshot zeigt das frühere Layout.</sub>
+<sub>Manueller Einmal-Seed (Full Simulation): <code>Sync PiFinder from mount</code>, <code>Set PiFinder position</code> und eine direkte RA/Dec-Eingabe. Er sitzt jetzt in der Kachel INDI Mount Bridge, <em>Hardware mode</em> &rsaquo; <em>Other test modes</em>; der Screenshot zeigt das frühere Layout.</sub>
 </td>
 </tr>
 </table>
 
-**Manueller Einmal-Seed** (eingeklappt, in *Simulation, Test and Power*) injiziert *eine einzelne*
+**Manueller Einmal-Seed** (eingeklappt, in der Kachel INDI Mount Bridge unter *Hardware mode* › *Other test modes*) injiziert *eine einzelne*
 Position und hört dann auf: **Sync PiFinder from mount** liest die aktuelle Position der Montierung
 einmal, **Set PiFinder position** nimmt eine wörtliche RA/Dec (JNow, Grad), und beide schalten die
 Injektion ein, falls sie aus war. PiFinders normales IMU-Dead-Reckoning trackt von diesem Anker aus

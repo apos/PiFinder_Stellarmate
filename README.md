@@ -367,7 +367,7 @@ Or copy/symlink `PiFinder Setup.desktop` into `~/Desktop/` for a clickable icon.
 </td>
 <td align="center" width="50%">
 <a href="docs/images/readme/cc_mode_tile.png"><img src="docs/images/readme/cc_mode_tile.png" width="380"></a><br>
-<sub>Simulation, Test and Power: Synthetic Solve, the direct-against-hardware checklist, and collapsible service/power actions</sub>
+<sub>Device, Data and Service (until 3.4.2 &quot;Simulation, Test and Power&quot;; older screenshot): Synthetic Solve, the direct-against-hardware checklist, and collapsible service/power actions</sub>
 </td>
 </tr>
 <tr>

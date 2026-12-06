@@ -9,7 +9,10 @@ runner, the image server check by a stub. Checks:
   4. stop stops the unit and removes cut-off pictures
   5. status settles a run that ended on its own (RC from the log) and removes its cut-off pictures
   6. "Don't ask again" is remembered
-  7. the Control Center serves the four routes
+  7. the Control Center serves the routes
+  8. folders to copy from: USB drives and the SMB share "Pictures" are found, this device's own folder is not
+  9. copy here (import) and copy to a stick (export) with a real rsync; FAT32 refused; one job at a time; temporary files
+     of a stopped rsync removed; eject unmounts the right device and refuses during a copy to that stick
     python3 test_tools/catalog_images_test.py
 """
 import os
@@ -167,8 +170,113 @@ with tempfile.TemporaryDirectory() as tmp:
 
 print("-- 7. Control Center routes")
 server = (REPO / "gui_installer" / "server.py").read_text()
-for route in ("catalog_images_status", "catalog_images_start", "catalog_images_stop", "catalog_images_dont_ask"):
+for route in ("catalog_images_status", "catalog_images_start", "catalog_images_stop", "catalog_images_dont_ask",
+              "catalog_images_import", "catalog_images_export", "catalog_images_eject"):
     ok(f'"/api/{route}"' in server, f"server.py serves /api/{route}")
+
+
+
+class ExecRun(FakeRun):
+    """Like FakeRun, but runs what systemd-run would run, right away: the real rsync."""
+    def __call__(self, cmd, **kw):
+        if cmd[0] == "systemd-run":
+            self.calls.append(cmd)
+            import subprocess
+            subprocess.run(["bash", "-c", cmd[-1]], timeout=60)
+            self.active = False
+            return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+        if cmd[0] in ("sync", "lsblk", "udisksctl"):
+            self.calls.append(cmd)
+            out = "sdz\n" if cmd[0] == "lsblk" else ""
+            return types.SimpleNamespace(returncode=0, stdout=out, stderr="")
+        return super().__call__(cmd, **kw)
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    setup(tmp)
+    tmp = Path(tmp)
+    media = tmp / "media"
+    stick = media / "PFSM_IMG"
+    fat = media / "OLDSTICK"
+    ci.MOUNT_ROOTS = (str(media) + "/",)
+    ci.SMB_PICTURES = tmp / "Pictures"
+    mounts = tmp / "mounts"
+    for m in (stick, fat):
+        m.mkdir(parents=True)
+    mounts.write_text(f"/dev/sdz1 {stick} exfat rw 0 0\n/dev/sdy1 {fat} vfat rw 0 0\n/dev/vda2 / ext4 rw 0 0\n"
+                      f"tmpfs {media}/tmp tmpfs rw 0 0\n")
+    ci.MOUNTS_PATH = str(mounts)
+
+    print("-- 8. folders to copy from")
+    def fill(root, names):
+        for n in names:
+            d = root / n[-1]
+            d.mkdir(parents=True, exist_ok=True)
+            (d / f"{n}_POSS.jpg").write_bytes(JPEG)
+            (d / f"{n}_SDSS.jpg").write_bytes(JPEG)
+    fill(stick / "PiFinder_catalog_images", [f"img_{i}" for i in range(8)])
+    fill(ci.SMB_PICTURES / "catalog_images", [f"img_{i}" for i in range(3)])
+    fill(ci.IMAGE_DIR, ["img_0"])
+    drives = ci.mounted_drives()
+    ok(sorted(d["label"] for d in drives) == ["OLDSTICK", "PFSM_IMG"], "USB drives: the two under /media, not / or tmpfs")
+    src = ci.find_sources(force=True)
+    ok([(s["kind"], s["count"]) for s in src] == [("usb", 8), ("smb", 3)], "sources: the stick (8) before the SMB share (3)")
+    ok(src[0]["label"] == "USB drive PFSM_IMG (exfat)" and src[0]["path"].endswith("PFSM_IMG/PiFinder_catalog_images"), "source label and folder")
+    ci.SMB_PICTURES = ci.IMAGE_DIR.parent          # a share that is this device's own data folder must not be offered
+    (ci.IMAGE_DIR.parent / "catalog_images").exists()
+    ok(all(not ci._is_own_image_dir(s["path"]) for s in ci.find_sources(force=True)), "this device's own folder is never a source")
+    ci.SMB_PICTURES = tmp / "Pictures"
+    sticks = {s["label"]: s for s in ci.find_sticks()}
+    ok(sticks["PFSM_IMG"]["ok"] and sticks["PFSM_IMG"]["count"] == 8, "stick PFSM_IMG usable, 8 images already on it")
+    ok(not sticks["OLDSTICK"]["ok"] and "FAT32" in sticks["OLDSTICK"]["reason"], "FAT32 stick refused with the reason")
+
+    print("-- 9. copy here, copy to a stick, eject")
+    run = ExecRun()
+    r = ci.start_import(str(tmp / "nowhere"), run=run)
+    ok(not r["success"] and "not found" in r["error"], "import: a missing folder is refused")
+    (tmp / "empty").mkdir()
+    r = ci.start_import(str(tmp / "empty"), run=run)
+    ok(not r["success"] and "No object images" in r["error"], "import: a folder without images is refused, says what is expected")
+    r = ci.start_import(str(stick), run=run)          # the drive's root: its PiFinder_catalog_images is found
+    ok(r["success"], "import from the stick's root starts")
+    ok(ci.present_images(max_age=0) == 8, "after the real rsync: 8 images here (1 was already there)")
+    ok(not any(p.name.startswith(".") for p in ci.IMAGE_DIR.rglob("*")), "no temporary files left")
+    s = ci.status(run=run)
+    print("   status:", {k: s[k] for k in ("job", "phase", "rc", "job_label")})
+    ok(s["job"] == "import" and s["phase"] == "finished" and s["rc"] == 0 and s["job_label"].startswith("USB drive PFSM_IMG"),
+       "status: import finished, RC 0, labelled with the stick")
+    fill(ci.IMAGE_DIR, ["img_8", "img_9"])
+    r = ci.start_export(str(fat), run=run)
+    ok(not r["success"] and "FAT32" in r["error"], "export to FAT32 refused")
+    r = ci.start_export(str(stick), run=run)
+    ok(r["success"] and ci.present_images(stick / "PiFinder_catalog_images", max_age=0) == 10, "export: the stick now has all 10")
+    s = ci.status(run=run)
+    ok(s["job"] == "export" and s["job_count"] == 10 and s["job_goal"] == 10, "status: export counts the stick against this device")
+
+    run2 = FakeRun()
+    ci.start_import(str(stick), run=run2)
+    run2.active = True
+    r = ci.start_import(str(stick), run=run2)
+    ok(r.get("already_running"), "the same job again: already running")
+    r = ci.start_export(str(stick), run=run2)
+    ok(not r["success"] and "Another copy is running (folder)" in r["error"], "another job while one runs: refused")
+    r = ci.start(run=run2, reachable=lambda: True)
+    ok(not r["success"] and "Pause it first" in r["error"], "the download while a copy runs: refused")
+    tmpfile = ci.IMAGE_DIR / "3" / ".img_3_POSS.jpg.AbC123"
+    tmpfile.write_bytes(CUT)
+    r = ci.stop(run=run2)
+    ok(r["success"] and not tmpfile.exists(), "stop removes rsync's temporary file")
+
+    run3 = ExecRun()
+    st = ci._load_state(); st.update(job="export", mount=str(stick), target=str(stick / "PiFinder_catalog_images")); ci._save_state(st)
+    run3.active = True
+    r = ci.eject(str(stick), run=run3)
+    ok(not r["success"] and "still running" in r["error"], "eject refused while copying to that stick")
+    run3.active = False
+    r = ci.eject(str(stick), run=run3)
+    um = [c for c in run3.calls if c[:2] == ["udisksctl", "unmount"]]
+    po = [c for c in run3.calls if c[:2] == ["udisksctl", "power-off"]]
+    ok(r["success"] and um and um[0][-1] == "/dev/sdz1" and po and po[0][-1] == "/dev/sdz", "eject: unmounts /dev/sdz1, powers off /dev/sdz")
 
 print(f"\n{'FAILED' if failed else 'PASSED'}: {failed} failure(s)")
 sys.exit(1 if failed else 0)

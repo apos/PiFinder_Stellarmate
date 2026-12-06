@@ -2288,6 +2288,14 @@
   .ci-bar-text { font-size: 0.75rem; color: #ddd0b0; margin-bottom: 0.45rem; }
   #ci-row .ci-bar { background: #2c3038; }
   #ci-row .ci-bar-text { color: #aab; }
+  #cc-catalog-images-banner .ci-text a, #ci-row a.ci-link { color: #f5c877; text-decoration: underline; cursor: pointer; }
+  /* The three ways in the row (2026-12-06, Axel: copy from a USB stick or the SMB share, copy to a USB stick to hand them on). */
+  .ci-card { border: 1px solid #2c3038; border-radius: 6px; padding: 0.5rem 0.65rem; margin-top: 0.5rem; }
+  .ci-card-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .ci-card-head b { font-weight: 600; }
+  .ci-card-sub { color: #8a8f98; font-size: 0.78rem; }
+  .ci-card select, .ci-card input { width: 100%; margin-top: 0.4rem; font-size: 0.8rem; box-sizing: border-box; }
+  .ci-card-note { color: #8a8f98; font-size: 0.72rem; margin-top: 0.3rem; line-height: 1.4; }
   /* Clock strip (the mount's clock differs from the Pi's): same colours as the notices above. */
   #cc-clock-mount-banner {
     background: #2a2214; color: #e0a030; border-top: 1px solid #e0a030;
@@ -2622,11 +2630,14 @@
   <div class="ci-body">
     <div class="ci-title" id="ci-banner-title">PiFinder object images are missing</div>
     <div class="ci-text" id="ci-banner-text"></div>
+    <!-- 2026-12-06, Axel: the notice must say that it goes on in the background and where it is found again. -->
+    <div class="ci-text" id="ci-banner-hint">Runs in the background: you can close this page or the browser. You find it again under <a onclick="catalogImagesShowRow()">Device, Data and Service &rsaquo; Object images</a>.</div>
     <div id="ci-banner-progress" style="display:none;"><div class="ci-bar" id="ci-banner-bar-wrap"><div id="ci-banner-bar"></div></div><div class="ci-bar-text" id="ci-banner-bar-text"></div></div>
     <div class="ci-buttons">
-      <button class="ql-small-btn ci-btn-go" id="ci-banner-go" onclick="toggleCatalogImagesDownload()">Download images</button>
-      <button class="ql-small-btn" id="ci-banner-later" onclick="catalogImagesLater()" title="Hide this notice until the Control Center is opened again. The download keeps running if it was started.">Later</button>
-      <button class="ql-small-btn" id="ci-banner-never" onclick="catalogImagesDontAsk()" title="Never show this notice again. The download stays available in Simulation, Test and Power > Object images.">Don't ask again</button>
+      <button class="ql-small-btn ci-btn-go" id="ci-banner-go" onclick="catalogImagesBannerAction('primary')">Download images</button>
+      <button class="ql-small-btn" id="ci-banner-alt" onclick="catalogImagesBannerAction('alt')" style="display:none;">Download from the internet</button>
+      <button class="ql-small-btn" id="ci-banner-later" onclick="catalogImagesLater()" title="Hide this notice until the Control Center is opened again. A copy that runs keeps running.">Later</button>
+      <button class="ql-small-btn" id="ci-banner-never" onclick="catalogImagesDontAsk()" title="Never show this notice again. Everything stays available in Device, Data and Service > Object images.">Don't ask again</button>
     </div>
   </div>
 </div>
@@ -2820,7 +2831,7 @@
           <div id="local-pifinder-status-line" style="display:none;" title="This device's own local PiFinder service, independent of the remote PiFinder shown below - a Control host normally has none of its own, which is expected, not a problem."><span class="status-dot dot-white" id="local-pifinder-status-dot"></span><span id="local-pifinder-status-text">checking…</span></div>
           <div id="system-load-line" title="CPU load average relative to core count - not an error, just a heads-up: a genuinely busy Pi can make PiFinder's own position server briefly slow to answer (see the LX200/Mount Bridge docs for details)."><span class="status-dot dot-white" id="system-load-dot"></span><span id="system-load-text">Checking system load…</span></div>
           <div class="group-label" id="ch-group-label-remote" style="display:none;">PiFinder Client</div>
-          <div id="pifinder-status-line" title="Reflects the web server/OLED mirror answering - PiFinder can be &quot;running&quot; on the software side even with hardware missing (see Simulation, Test and Power below)."><span class="status-dot dot-white" id="pifinder-status-dot"></span><span id="pifinder-status-text">PiFinder not detected yet</span> <button id="pifinder-status-change-address-btn" class="ql-small-btn" style="display:none;" onclick="showCtrlRemoteInputPrompt()">Change address</button></div>
+          <div id="pifinder-status-line" title="Reflects the web server/OLED mirror answering - PiFinder can be &quot;running&quot; on the software side even with hardware missing (see Device, Data and Service below)."><span class="status-dot dot-white" id="pifinder-status-dot"></span><span id="pifinder-status-text">PiFinder not detected yet</span> <button id="pifinder-status-change-address-btn" class="ql-small-btn" style="display:none;" onclick="showCtrlRemoteInputPrompt()">Change address</button></div>
           <div id="remote-system-load-line" style="display:none;" title="The remote PiFinder device's own CPU load/temperature, via its Control Center (docs/concepts/control_host_hardware_badges_mirroring.md category 2b)."><span class="status-dot dot-white" id="remote-system-load-dot"></span><span id="remote-system-load-text">checking…</span></div>
         </div>
         <!-- Showstopper banners (2026-09-09) - see .showstopper-card's CSS
@@ -3359,7 +3370,7 @@
     </div>
     <div id="mode-tile">
         <div class="tile-heading-row" onclick="toggleTileBody('mode-tile-body', 'mode-tile-chevron')">
-          <h3 class="tile-heading" title="Real Mode uses actual PiFinder hardware (camera/IMU/GPS). Fake Mode runs a separate headless instance with everything simulated, for testing without hardware.">Simulation, Test and Power<a class="help-link" href="/help.html#mode-power" target="_blank" rel="noopener" title="Help" onclick="event.stopPropagation()">i</a></h3>
+          <h3 class="tile-heading" title="This device: PiFinder's object images, hardware checks, optional external hardware, services and power. Called Simulation, Test and Power until 3.4.2.">Device, Data and Service<a class="help-link" href="/help.html#mode-power" target="_blank" rel="noopener" title="Help" onclick="event.stopPropagation()">i</a></h3>
           <span class="tile-chevron" id="mode-tile-chevron">&#9650;</span>
         </div>
         <div id="mode-tile-body">
@@ -3370,12 +3381,29 @@
           <span id="ci-row-chevron">&#9660; show</span>
         </div>
         <div id="ci-row" style="display:none;">
-          <div class="hw-row" title="Sky-survey pictures PiFinder shows in the object details (SQUARE key), downloaded by PiFinder's own get_images script from PiFinder's image server. Runs in the background as its own service: closing this page does not stop it. Pause stops it; Resume fetches only what is still missing.">
+          <div class="hw-row" title="Sky-survey pictures PiFinder shows in the object details (SQUARE key). Every way below runs in the background as its own service: closing this page does not stop it. Pause stops it; Resume fetches or copies only what is still missing. One at a time.">
             <span class="status-dot dot-white" id="ci-row-dot"></span><span id="ci-row-text">checking&hellip;</span>
-            <button id="ci-row-btn" class="ql-small-btn" onclick="toggleCatalogImagesDownload()" disabled>Download</button>
           </div>
           <div class="ci-bar" id="ci-row-bar-wrap"><div id="ci-row-bar"></div></div>
           <div class="ci-bar-text" id="ci-row-bar-text"></div>
+          <div class="ci-card">
+            <div class="ci-card-head"><span><b>Get from the internet</b> <span class="ci-card-sub" id="ci-dl-sub">PiFinder's image server, hours</span></span>
+              <button id="ci-dl-btn" class="ql-small-btn" onclick="catalogImagesCardAction('download')" disabled>Download</button></div>
+          </div>
+          <div class="ci-card">
+            <div class="ci-card-head"><span><b>Copy from a folder on this device</b> <span class="ci-card-sub">USB stick or SMB share, minutes</span></span>
+              <button id="ci-imp-btn" class="ql-small-btn" onclick="catalogImagesCardAction('import')" disabled>Copy here</button></div>
+            <select id="ci-imp-select" onchange="catalogImagesSelectChanged()"><option value="">searching&hellip;</option></select>
+            <input id="ci-imp-other" type="text" placeholder="/home/stellarmate/Pictures/PiFinder_catalog_images" style="display:none;" oninput="catalogImagesSelectChanged()">
+            <div class="ci-card-note">Found automatically: USB drives and the SMB share &quot;Pictures&quot; (from a Mac or PC: smb://<span class="ci-host-name">this-device</span>/Pictures, put the folder PiFinder_catalog_images there). Only missing images are copied. <a class="ci-link" onclick="refreshCatalogImages(true, true)">Search again</a></div>
+          </div>
+          <div class="ci-card">
+            <div class="ci-card-head"><span><b>Copy to a USB stick</b> <span class="ci-card-sub">to hand them on to other devices</span></span>
+              <span><button id="ci-exp-btn" class="ql-small-btn" onclick="catalogImagesCardAction('export')" disabled>Copy to stick</button>
+              <button id="ci-eject-btn" class="ql-small-btn" onclick="catalogImagesEject()" disabled title="Unmount and power off the selected USB drive so it can be pulled.">Eject stick</button></span></div>
+            <select id="ci-exp-select" onchange="catalogImagesSelectChanged()"><option value="">searching&hellip;</option></select>
+            <div class="ci-card-note">Writes the folder PiFinder_catalog_images on the stick; only what is missing there. The stick needs exFAT, NTFS or ext4 (FAT32 holds too few files per folder).</div>
+          </div>
         </div>
         <div class="collapsible-toggle" onclick="toggleCollapsibleSection('legacy-builtin-details', 'legacy-builtin-chevron')">
           <span>PiFinder built-in test tools (legacy)</span>
@@ -4205,7 +4233,7 @@ function updatePiFinderStatusAndWizardLink() {
       // (same known upstream issue the mode tile already accounts for).
       // Mirror that tile's wording here instead of contradicting it.
       dotEl.className = 'status-dot dot-yellow';
-      const hint = isControlHostRole() ? '' : ' - see Simulation, Test and Power';
+      const hint = isControlHostRole() ? '' : ' - see Device, Data and Service > Hardware test and details';
       textEl.textContent = `PiFinder is running, but not functional (${missingHardwareLabel()} missing${hint})`;
     } else {
       dotEl.className = 'status-dot dot-green';
@@ -6999,105 +7027,241 @@ async function pollPifinderServiceNotice() {
 setInterval(pollPifinderServiceNotice, 10000);
 
 // ---- PiFinder object images (begin) ----
-// The download of PiFinder's object images (gui_installer/catalog_images.py). One status feeds the notice at the top and the row in
-// Simulation, Test and Power. catalogImagesView() is pure so it is tested under node (test_tools/catalog_images_view_test.js).
+// Object images for PiFinder (gui_installer/catalog_images.py): download from PiFinder's image server, copy from a folder on this
+// device (USB drive, SMB share "Pictures"), copy to a USB drive. One status feeds the notice at the top and the row in Device, Data
+// and Service. catalogImagesView() and catalogImagesCards() are pure so they are tested under node
+// (test_tools/catalog_images_view_test.js).
 function catalogImagesView(s, laterClicked) {
   const fmtInt = (n) => Number(n || 0).toLocaleString('en');
   const gb = (b) => (Number(b || 0) / 1073741824).toFixed(1) + ' GB';
-  const v = { known: !!(s && s.available), bannerVisible: false, title: '', text: '', pct: 0, barText: '', rowText: '',
-              summary: '', dot: 'dot-white', button: 'Download', buttonKind: 'go', buttonEnabled: false, showBar: false, barRunning: false };
+  const v = { known: !!(s && s.available), bannerVisible: false, title: '', text: '', hint: false, pct: 0, barText: '', rowText: '',
+              summary: '', dot: 'dot-white', showBar: false, barRunning: false,
+              primary: { label: 'Download images', kind: 'go', action: 'download', arg: '' }, alt: null };
   if (!s) { v.rowText = 'status unknown'; v.summary = 'unknown'; return v; }
   if (!s.available) {
     v.rowText = 'PiFinder is not installed here (its Python environment or object database is missing).';
     v.summary = 'not available'; return v;
   }
   const total = s.total || 0, present = Math.min(s.present || 0, total);
-  v.pct = total ? Math.floor(present * 1000 / total) / 10 : 0;
-  const complete = total > 0 && (present >= total || (s.phase === 'finished' && s.rc === 0));
+  const pctOf = (c, g) => (g ? Math.floor(Math.min(c, g) * 1000 / g) / 10 : 0);
+  const job = s.job || 'download', label = s.job_label || 'internet';
+  const complete = total > 0 && (present >= total || (job === 'download' && s.phase === 'finished' && s.rc === 0));
   const eta = s.eta_sec == null ? '' : (s.eta_sec >= 3600 ? ', about ' + (s.eta_sec / 3600).toFixed(1) + ' h left'
                                          : ', about ' + Math.max(1, Math.round(s.eta_sec / 60)) + ' min left');
-  v.barText = fmtInt(present) + ' of ' + fmtInt(total) + ' images (' + v.pct + ' %), ' + gb(s.bytes) + (s.running ? eta : '');
-  v.buttonEnabled = true;
-  v.showBar = present > 0 || s.running;
+  const sources = (s.sources || []).filter((x) => x.count > present);
+  v.showBar = present > 0 || !!s.running;
+  if (s.running && job === 'export') {
+    v.pct = pctOf(s.job_count || 0, s.job_goal || 0);
+    v.barText = fmtInt(s.job_count) + ' of ' + fmtInt(s.job_goal) + ' images on ' + label + ' (' + v.pct + ' %)' + eta;
+  } else {
+    v.pct = pctOf(present, total);
+    v.barText = fmtInt(present) + ' of ' + fmtInt(total) + ' images (' + v.pct + ' %), ' + gb(s.bytes) + (s.running ? eta + ' · from ' + label : '');
+  }
   if (s.running) {
-    v.button = 'Pause'; v.buttonKind = 'pause'; v.barRunning = true; v.dot = 'dot-yellow'; v.summary = 'downloading ' + v.pct + ' %';
-    v.rowText = 'Downloading in the background.';
-    v.title = 'Downloading PiFinder object images';
-    v.text = 'The download runs in the background and goes on when you close this page. Pause stops it; Resume fetches only what is still missing.';
+    v.barRunning = true; v.dot = 'dot-yellow'; v.hint = true;
+    v.primary = { label: 'Pause', kind: 'pause', action: 'pause', arg: '' };
+    v.summary = { download: 'downloading ', import: 'copying here ', export: 'copying to stick ' }[job] + v.pct + ' %';
+    v.title = { download: 'Downloading PiFinder object images', import: 'Copying PiFinder object images from ' + label,
+                export: 'Copying PiFinder object images to ' + label }[job];
+    v.rowText = { download: 'Downloading from the internet.', import: 'Copying from ' + label + '.', export: 'Copying to ' + label + '.' }[job];
   } else if (complete) {
-    v.button = 'Check again'; v.buttonKind = 'plain'; v.dot = 'dot-green'; v.summary = 'complete';
+    v.dot = 'dot-green'; v.summary = 'complete';
     v.rowText = present >= total ? 'All images are on this device.'
       : 'Download finished. ' + fmtInt(total - present) + ' images are not offered by the image server; PiFinder shows "No Image" for them.';
   } else {
     v.dot = present > 0 ? 'dot-yellow' : 'dot-white';
-    v.button = present > 0 ? 'Resume' : 'Download';
     v.summary = present > 0 ? ({ paused: 'paused at ', interrupted: 'interrupted at ' }[s.phase] || 'incomplete, ') + v.pct + ' %' : 'not downloaded';
     const failed = s.phase === 'finished' && s.rc != null && s.rc !== 0;
-    v.rowText = (failed ? 'The last download stopped with an error (code ' + s.rc + '), see ~/.pfsm/catalog_images.log. ' : '')
-      + (s.phase === 'interrupted' ? 'The last download was stopped unexpectedly (restart, power loss or killed); Resume continues it. ' : '')
+    v.rowText = (failed ? 'The last ' + (job === 'download' ? 'download' : 'copy') + ' stopped with an error (code ' + s.rc + '), see ~/.pfsm/catalog_images.log. ' : '')
+      + (s.phase === 'interrupted' ? 'The last ' + (job === 'download' ? 'download' : 'copy') + ' was stopped unexpectedly (restart, power loss or killed); Resume continues it. ' : '')
       + 'Whole set about ' + Math.round((s.est_total_bytes || 0) / 1073741824) + ' GB, free space: ' + gb(s.free_bytes) + '.';
     v.title = present > 0 ? 'PiFinder object images are incomplete' : 'PiFinder object images are missing';
     v.text = 'PiFinder shows a sky-survey picture of each object (SQUARE in the object details). ' + fmtInt(present) + ' of '
       + fmtInt(total) + ' images are on this device. The download needs internet, about ' + Math.round((s.est_total_bytes || 0) / 1073741824)
       + ' GB and a few hours; it can be paused and resumed. Free space: ' + gb(s.free_bytes)
       + (s.free_bytes < s.needed_free_bytes ? ' - not enough, about ' + Math.ceil(s.needed_free_bytes / 1073741824) + ' GB are needed.' : '.');
+    const pausedCopy = (s.phase === 'paused' || s.phase === 'interrupted') && job === 'import' && s.source;
+    if (pausedCopy) {
+      v.primary = { label: 'Resume copy from ' + label, kind: 'go', action: 'import', arg: s.source };
+      v.alt = { label: 'Download from the internet', action: 'download', arg: '' };
+    } else if (sources.length) {
+      const best = sources[0];
+      v.text += ' Found ' + fmtInt(best.count) + ' images on ' + best.label + ': copying them takes minutes instead of hours.';
+      v.primary = { label: 'Copy from ' + best.label + ' (' + fmtInt(best.count) + ' images)', kind: 'go', action: 'import', arg: best.path };
+      v.alt = { label: 'Download from the internet', action: 'download', arg: '' };
+    } else {
+      v.primary = { label: present > 0 ? 'Resume' : 'Download images', kind: 'go', action: 'download', arg: '' };
+    }
   }
-  v.bannerVisible = !complete && !s.dont_ask && !laterClicked;
+  v.bannerVisible = !s.dont_ask && !laterClicked && (!!s.running || !complete);
   return v;
 }
+// The three cards in the row. sel: {source: path | '__other' | '', other: typed path, stick: mount | ''}.
+function catalogImagesCards(s, sel) {
+  const off = { label: '', kind: 'plain', enabled: false, action: 'none' };
+  if (!s || !s.available) return { download: Object.assign({}, off, { label: 'Download' }), import: Object.assign({}, off, { label: 'Copy here' }),
+                                   export: Object.assign({}, off, { label: 'Copy to stick' }), eject: false };
+  sel = sel || {};
+  const job = s.job || 'download', running = !!s.running, present = s.present || 0;
+  const paused = s.phase === 'paused' || s.phase === 'interrupted';
+  const pause = { label: 'Pause', kind: 'pause', enabled: true, action: 'pause' };
+  const path = sel.source === '__other' ? (sel.other || '').trim() : (sel.source || '');
+  const stick = (s.sticks || []).find((x) => x.mount === sel.stick);
+  const c = {};
+  if (running && job === 'download') c.download = pause;
+  else c.download = { label: present > 0 ? 'Resume' : 'Download', kind: 'go', enabled: !running, action: 'download' };
+  if (running && job === 'import') c.import = pause;
+  else c.import = { label: paused && job === 'import' && path && path === s.source ? 'Resume' : 'Copy here', kind: 'go',
+                    enabled: !running && !!path, action: 'import' };
+  const exportingHere = running && job === 'export';
+  if (exportingHere) c.export = pause;
+  else c.export = { label: paused && job === 'export' && stick && s.target && s.target.indexOf(stick.mount) === 0 ? 'Resume' : 'Copy to stick',
+                    kind: 'go', enabled: !running && !!stick && stick.ok && present > 0, action: 'export' };
+  c.eject = !!stick && !(exportingHere && s.target && s.target.indexOf(stick.mount) === 0);
+  return c;
+}
 let catalogImagesLast = null, catalogImagesBusy = false, catalogImagesLaterClicked = false, catalogImagesTick = 0;
+let catalogImagesSources = null, catalogImagesSticks = null;
+function catalogImagesSel() {
+  return { source: document.getElementById('ci-imp-select').value, other: document.getElementById('ci-imp-other').value,
+           stick: document.getElementById('ci-exp-select').value };
+}
+function catalogImagesFillSelects() {
+  const fmtInt = (n) => Number(n || 0).toLocaleString('en');
+  const imp = document.getElementById('ci-imp-select'), exp = document.getElementById('ci-exp-select');
+  if (catalogImagesSources && document.activeElement !== imp) {
+    const keep = imp.value;
+    imp.innerHTML = '';
+    if (!catalogImagesSources.length) imp.add(new Option('No folder with object images found on USB drives or in the SMB share "Pictures"', ''));
+    for (const src of catalogImagesSources) imp.add(new Option(src.label + ' – ' + src.path + ': ' + fmtInt(src.count) + ' images', src.path));
+    imp.add(new Option('Other folder…', '__other'));
+    imp.value = [...imp.options].some((o) => o.value === keep) && keep ? keep : imp.options[0].value;
+  }
+  if (catalogImagesSticks && document.activeElement !== exp) {
+    const keep = exp.value;
+    exp.innerHTML = '';
+    if (!catalogImagesSticks.length) exp.add(new Option('No USB drive found - plug one in and click Search again', ''));
+    for (const st of catalogImagesSticks) {
+      const o = new Option(st.label + ' (' + st.fstype + ', ' + (st.free_bytes / 1073741824).toFixed(0) + ' GB free'
+        + (st.count ? ', ' + fmtInt(st.count) + ' images on it' : '') + ')' + (st.ok ? '' : ' – not possible: ' + st.reason), st.mount);
+      o.disabled = !st.ok;
+      exp.add(o);
+    }
+    const okKeep = catalogImagesSticks.some((st) => st.mount === keep && st.ok);
+    const firstOk = catalogImagesSticks.find((st) => st.ok);
+    exp.value = okKeep ? keep : (firstOk ? firstOk.mount : '');
+  }
+  document.getElementById('ci-imp-other').style.display = imp.value === '__other' ? '' : 'none';
+}
+function catalogImagesSetButton(el, b) {
+  const icon = { go: '▶ ', pause: '❚❚ ', plain: '' }[b.kind] || '';
+  const cls = { go: 'ci-btn-go', pause: 'ci-btn-pause' }[b.kind] || '';
+  el.textContent = icon + b.label;
+  el.className = ('ql-small-btn ' + (b.enabled === false ? '' : cls)).trim();
+  el.disabled = b.enabled === false || catalogImagesBusy;
+}
 function applyCatalogImages(s) {
   catalogImagesLast = s;
-  const v = catalogImagesView(s, catalogImagesLaterClicked);
-  const banner = document.getElementById('cc-catalog-images-banner');
-  banner.style.display = v.bannerVisible ? 'flex' : 'none';
+  if (s && s.sources) catalogImagesSources = s.sources;
+  if (s && s.sticks) catalogImagesSticks = s.sticks;
+  const merged = Object.assign({}, s || {}, { sources: catalogImagesSources || [], sticks: catalogImagesSticks || [] });
+  const v = catalogImagesView(s ? merged : null, catalogImagesLaterClicked);
+  document.getElementById('cc-catalog-images-banner').style.display = v.bannerVisible ? 'flex' : 'none';
   document.getElementById('ci-banner-title').textContent = v.title;
   document.getElementById('ci-banner-text').textContent = v.text;
+  document.getElementById('ci-banner-text').style.display = v.text ? '' : 'none';
+  document.getElementById('ci-banner-hint').style.display = v.hint ? '' : 'none';
   document.getElementById('ci-banner-progress').style.display = v.showBar ? '' : 'none';
   document.getElementById('ci-banner-bar').style.width = v.pct + '%';
   document.getElementById('ci-banner-bar-text').textContent = v.barText;
-  const icon = { go: '\u25B6 ', pause: '\u275A\u275A ', plain: '' }[v.buttonKind];
-  const kindClass = { go: 'ci-btn-go', pause: 'ci-btn-pause', plain: '' }[v.buttonKind];
-  const go = document.getElementById('ci-banner-go');
-  go.textContent = icon + (v.button === 'Download' ? 'Download images' : v.button);
-  go.className = ('ql-small-btn ' + kindClass).trim();
-  go.disabled = catalogImagesBusy;
+  catalogImagesSetButton(document.getElementById('ci-banner-go'), v.primary);
+  const alt = document.getElementById('ci-banner-alt');
+  alt.style.display = v.alt ? '' : 'none';
+  if (v.alt) alt.textContent = v.alt.label;
+  alt.disabled = catalogImagesBusy;
   for (const id of ['ci-banner-bar-wrap', 'ci-row-bar-wrap']) document.getElementById(id).classList.toggle('ci-bar-running', v.barRunning);
   document.getElementById('ci-row-summary').textContent = v.summary;
   document.getElementById('ci-row-text').textContent = v.rowText;
   setHwDot(document.getElementById('ci-row-dot'), 'status-dot ' + v.dot);
-  const btn = document.getElementById('ci-row-btn');
-  btn.textContent = icon + v.button; btn.className = ('ql-small-btn ' + kindClass).trim();
-  btn.disabled = !v.buttonEnabled || catalogImagesBusy;
   document.getElementById('ci-row-bar').style.width = v.pct + '%';
   document.getElementById('ci-row-bar-text').textContent = v.known ? v.barText : '';
+  if (s && s.available) document.getElementById('ci-dl-sub').textContent = "PiFinder's image server, about "
+    + Math.round((s.est_total_bytes || 0) / 1073741824) + ' GB, hours';
+  catalogImagesFillSelects();
+  const c = catalogImagesCards(s ? merged : null, catalogImagesSel());
+  catalogImagesSetButton(document.getElementById('ci-dl-btn'), c.download);
+  catalogImagesSetButton(document.getElementById('ci-imp-btn'), c.import);
+  catalogImagesSetButton(document.getElementById('ci-exp-btn'), c.export);
+  document.getElementById('ci-eject-btn').disabled = !c.eject || catalogImagesBusy;
 }
-async function refreshCatalogImages(force) {
+function catalogImagesSelectChanged() {
+  if (catalogImagesLast) applyCatalogImages(catalogImagesLast);
+}
+async function refreshCatalogImages(force, scan) {
   if (catalogImagesBusy) return;
   if (typeof ccIsHost !== 'undefined' && !ccIsHost) return;
-  // Every 3 s while a download runs; otherwise every 15 s (the status counts the files on disk).
+  // Every 3 s while a copy runs; otherwise every 15 s (the status counts the files on disk). Folders and USB drives are looked
+  // for on the first poll, every minute while nothing runs, and on "Search again".
   catalogImagesTick++;
-  if (!force && !(catalogImagesLast && catalogImagesLast.running) && catalogImagesTick % 5 !== 1) return;
+  const running = catalogImagesLast && catalogImagesLast.running;
+  if (!force && !running && catalogImagesTick % 5 !== 1) return;
+  const wantScan = scan || catalogImagesSources === null || (!running && catalogImagesTick % 20 === 1);
   try {
-    const resp = await fetch('/api/catalog_images_status', { cache: 'no-store' });
+    const resp = await fetch('/api/catalog_images_status' + (wantScan ? '?scan=1' : ''), { cache: 'no-store' });
     applyCatalogImages(await resp.json());
   } catch (e) { /* best effort: the next poll tries again */ }
 }
-async function toggleCatalogImagesDownload() {
+async function catalogImagesPost(url, what) {
   if (catalogImagesBusy) return;
-  const running = catalogImagesLast && catalogImagesLast.running;
   catalogImagesBusy = true;
   if (catalogImagesLast) applyCatalogImages(catalogImagesLast);
   try {
-    const resp = await fetch(running ? '/api/catalog_images_stop' : '/api/catalog_images_start', { method: 'POST' });
+    const resp = await fetch(url, { method: 'POST' });
     const data = await resp.json();
-    if (!data.success) await ccNoticeBanner((running ? 'The download was not paused: ' : 'The download did not start: ') + (data.error || 'unknown error'));
+    if (!data.success) await ccNoticeBanner(what + ': ' + (data.error || 'unknown error'));
+    else if (data.warning) await ccNoticeBanner(data.warning);
   } catch (e) {
-    await ccNoticeBanner((running ? 'The download was not paused: ' : 'The download did not start: ') + e);
+    await ccNoticeBanner(what + ': ' + e);
   } finally {
     catalogImagesBusy = false;
-    refreshCatalogImages(true);
+    refreshCatalogImages(true, true);
   }
+}
+function catalogImagesRun(action, arg) {
+  if (action === 'pause') return catalogImagesPost('/api/catalog_images_stop', 'Not paused');
+  if (action === 'download') return catalogImagesPost('/api/catalog_images_start', 'The download did not start');
+  if (action === 'import') return catalogImagesPost('/api/catalog_images_import?path=' + encodeURIComponent(arg), 'The copy did not start');
+  if (action === 'export') return catalogImagesPost('/api/catalog_images_export?mount=' + encodeURIComponent(arg), 'The copy to the stick did not start');
+}
+function catalogImagesBannerAction(which) {
+  const s = catalogImagesLast;
+  if (!s) return;
+  const merged = Object.assign({}, s, { sources: catalogImagesSources || [], sticks: catalogImagesSticks || [] });
+  const v = catalogImagesView(merged, false);
+  const b = which === 'alt' ? v.alt : v.primary;
+  if (b) catalogImagesRun(b.action, b.arg);
+}
+function catalogImagesCardAction(card) {
+  const s = catalogImagesLast;
+  if (!s) return;
+  const sel = catalogImagesSel();
+  const merged = Object.assign({}, s, { sources: catalogImagesSources || [], sticks: catalogImagesSticks || [] });
+  const b = catalogImagesCards(merged, sel)[card];
+  if (!b || !b.enabled) return;
+  if (b.action === 'pause') return catalogImagesRun('pause');
+  if (card === 'download') return catalogImagesRun('download');
+  if (card === 'import') return catalogImagesRun('import', sel.source === '__other' ? sel.other.trim() : sel.source);
+  if (card === 'export') return catalogImagesRun('export', sel.stick);
+}
+async function catalogImagesEject() {
+  const mount = document.getElementById('ci-exp-select').value;
+  if (mount) await catalogImagesPost('/api/catalog_images_eject?mount=' + encodeURIComponent(mount), 'The stick was not ejected');
+}
+function catalogImagesShowRow() {
+  const body = document.getElementById('mode-tile-body');
+  if (body.style.display === 'none') toggleTileBody('mode-tile-body', 'mode-tile-chevron');
+  if (document.getElementById('ci-row').style.display === 'none') toggleCollapsibleSection('ci-row', 'ci-row-chevron');
+  document.getElementById('ci-row').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 function catalogImagesLater() {
   catalogImagesLaterClicked = true;
@@ -7107,8 +7271,9 @@ async function catalogImagesDontAsk() {
   try { await fetch('/api/catalog_images_dont_ask', { method: 'POST' }); } catch (e) { /* the notice is hidden below anyway */ }
   if (catalogImagesLast) { catalogImagesLast.dont_ask = true; applyCatalogImages(catalogImagesLast); }
 }
+for (const el of document.querySelectorAll('.ci-host-name')) el.textContent = location.hostname || 'this-device';
 setInterval(refreshCatalogImages, 3000);
-setTimeout(() => refreshCatalogImages(true), 1200);
+setTimeout(() => refreshCatalogImages(true, true), 1200);
 // ---- PiFinder object images (end) ----
 
 // ---- Clock warnings (begin) ----
@@ -11001,7 +11166,7 @@ async function triggerSyncPiFinderFromMount(prefix) {
         } else if (d.reason === 'timeout') {
           setSyncFeedback('warn', 'Not aligned', 'the solver gave no alignment pixel within 2 s. Retry.');
         } else if (d.reason === 'fake_solve_active') {
-          setSyncFeedback('warn', 'Not aligned', 'an injected position is active. Stop it in Simulation, Test and Power, then retry.');
+          setSyncFeedback('warn', 'Not aligned', 'an injected position is active. Stop it in INDI Mount Bridge > Hardware mode > Manual one-shot seed, then retry.');
         } else if (d.reason === 'busy') {
           setSyncFeedback('warn', 'Not aligned', 'another align is still running');
         } else {

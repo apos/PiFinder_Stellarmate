@@ -159,7 +159,7 @@ sudo systemctl disable --now pifinder-numpad-bridge.service  # aus, übersteht R
 <tr>
 <td align="center">
 <a href="docs/images/readme/cc_numpad_row.png"><img src="docs/images/readme/cc_numpad_row.png" width="620"></a><br>
-<sub>Der <strong>Turn Numpad On/Off</strong>-Schalter im Control Center — in der Kachel <em>Simulation, Test and Power</em>, unter <em>Hardware test and details → Optional external hardware</em>. Kein Reboot; funktioniert gegen Real- oder Fake-Mode.</sub>
+<sub>Der <strong>Turn Numpad On/Off</strong>-Schalter im Control Center — in der Kachel <em>Device, Data and Service</em>, unter <em>Hardware test and details → Optional external hardware</em>. Kein Reboot; funktioniert gegen Real- oder Fake-Mode.</sub>
 </td>
 </tr>
 </table>

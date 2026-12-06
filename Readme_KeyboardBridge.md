@@ -153,7 +153,7 @@ sudo systemctl disable --now pifinder-numpad-bridge.service  # off, persists acr
 <tr>
 <td align="center">
 <a href="docs/images/readme/cc_numpad_row.png"><img src="docs/images/readme/cc_numpad_row.png" width="620"></a><br>
-<sub>The Control Center's <strong>Turn Numpad On/Off</strong> control — in the <em>Simulation, Test and Power</em> tile, under <em>Hardware test and details → Optional external hardware</em>. No reboot; works against Real or Fake Mode.</sub>
+<sub>The Control Center's <strong>Turn Numpad On/Off</strong> control — in the <em>Device, Data and Service</em> tile, under <em>Hardware test and details → Optional external hardware</em>. No reboot; works against Real or Fake Mode.</sub>
 </td>
 </tr>
 </table>

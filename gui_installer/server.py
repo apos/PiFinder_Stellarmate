@@ -5689,8 +5689,10 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if parsed.path == "/api/catalog_images_status":
-            # PiFinder's object images (catalog_images.py): how many are on disk, whether the download runs, its progress.
-            self._send_json(catalog_images.status())
+            # PiFinder's object images (catalog_images.py): how many are on disk, which copy runs, its progress. scan=1 also lists
+            # folders to copy from (USB drives, the SMB share "Pictures") and USB drives to copy to.
+            scan = parse_qs(parsed.query).get("scan", ["0"])[0] == "1"
+            self._send_json(catalog_images.status(scan=scan))
             return
 
         if parsed.path == "/api/gsc_sim_status":
@@ -7888,13 +7890,31 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(catalog_images.start())
             return
 
+        if parsed.path == "/api/catalog_images_import":
+            # Copy the missing pictures from a folder on this device (path=...: a USB drive, the SMB share "Pictures", any folder).
+            path = parse_qs(parsed.query).get("path", [""])[0]
+            self._send_json(catalog_images.start_import(path))
+            return
+
+        if parsed.path == "/api/catalog_images_export":
+            # Copy this device's pictures to a USB drive (mount=...), folder PiFinder_catalog_images on it.
+            mount = parse_qs(parsed.query).get("mount", [""])[0]
+            self._send_json(catalog_images.start_export(mount))
+            return
+
+        if parsed.path == "/api/catalog_images_eject":
+            # Unmount and power off a USB drive (mount=...) so it can be pulled.
+            mount = parse_qs(parsed.query).get("mount", [""])[0]
+            self._send_json(catalog_images.eject(mount))
+            return
+
         if parsed.path == "/api/catalog_images_stop":
             # Pause the download; pictures cut off by the stop are removed so the next run fetches them again.
             self._send_json(catalog_images.stop())
             return
 
         if parsed.path == "/api/catalog_images_dont_ask":
-            # "Don't ask again" on the banner at the top: the banner stays hidden; the row in Simulation, Test and Power remains.
+            # "Don't ask again" on the banner at the top: the banner stays hidden; the row in Device, Data and Service remains.
             self._send_json(catalog_images.set_dont_ask(True))
             return
 
