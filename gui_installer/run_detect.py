@@ -10,7 +10,10 @@ from pathlib import Path
 
 RESTORE = "restore_after_smos_update.sh"
 SETUP = "pifinder_stellarmate_setup.sh"
-SCRIPTS = (RESTORE, SETUP)
+POST_UPDATE = "smos-post-update.sh"
+BEFORE_REBOOT = "smos_before_reboot.sh"
+SCRIPTS = (RESTORE, SETUP, POST_UPDATE, BEFORE_REBOOT)
+_WHAT = {RESTORE: "Restore", SETUP: "Setup/update", POST_UPDATE: "Post-update", BEFORE_REBOOT: "Post-update and restore"}
 
 
 def _boot_time(proc: Path):
@@ -75,7 +78,8 @@ def running_runs(proc_root="/proc", own_pids=()):
         if started is None:
             continue
         found.append({"pid": pid, "script": script, "started_at": started, "log": _log_of(pid_dir)})
-    found.sort(key=lambda r: (r["script"] != RESTORE, r["started_at"]))
+    # the wrapper first (it names both steps), then the restore, oldest first
+    found.sort(key=lambda r: (r["script"] != BEFORE_REBOOT, r["script"] != RESTORE, r["started_at"]))
     return found
 
 
@@ -83,5 +87,5 @@ def describe(run, managed_pid=None):
     """One line for a page: what runs, since when, started where."""
     when = time.strftime("%H:%M", time.localtime(run["started_at"]))
     where = "from the Control Center" if managed_pid and run["pid"] == managed_pid else "outside the Control Center"
-    what = "Restore" if run["script"] == RESTORE else "Setup/update"
+    what = _WHAT.get(run["script"], "Setup/update")
     return f"{what} is running (started {when}, {where})"

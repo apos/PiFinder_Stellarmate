@@ -43,7 +43,7 @@ c = T.smosRestoreCard(info({}), false, false);
 ok(/PID 4711\. Wait until it has finished\./.test(c.text), 'a refused start shows the server\'s reason');
 
 ok(/\.showstopper-card\.showstopper-info \{/.test(html) && /item\.tone === 'info' \? ' showstopper-info'/.test(html), 'blue info style for the running card');
-ok(/smosUpdateInfo && smosUpdateInfo\.pending \? 5000 : 30000/.test(html), 'status every 5 s while an update is pending');
+ok(/smosUpdateInfo && \(smosUpdateInfo\.pending \|\| smosUpdateInfo\.staged\) \? 5000 : 30000/.test(html), 'status every 5 s while an update is pending or staged');
 
 console.log(failed ? `\nFAILED: ${failed}` : '\nPASSED');
 process.exit(failed ? 1 : 0);
