@@ -79,7 +79,8 @@ class SetupScripts(unittest.TestCase):
             with open(os.path.join(root, script), encoding="utf-8") as f:
                 text = f.read()
             asked, stopped = text.find("ekos_session_was_connected && "), text.find("api/server/stop")
-            started, again = text.find("api/server/start/"), text.find("reconnect_ekos_session")
+            # since 3.4.2 the start goes through restore_webmanager_profile (bin/functions.sh)
+            started, again = text.find("restore_webmanager_profile "), text.find("reconnect_ekos_session")
             self.assertTrue(0 <= asked < stopped < started < again, script)
 
 

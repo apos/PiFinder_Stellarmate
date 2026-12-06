@@ -353,6 +353,60 @@ reconnect_ekos_session() {
   fi
 }
 
+# Starts the Web Manager profile that ran before a driver rebuild - unless it already runs again. Found 2026-12-05 on Pi 4, Pi 5 and
+# stellarmate-vm (update to 3.4.1): right after `systemctl --user restart stellarmatewebmanager` the Web Manager starts an autostart
+# profile by itself (3 s after the restart on the Pi 5, 38 s on the Pi 4), and a start request sent meanwhile is never answered
+# (curl ran into its 120 s limit, before 3.4.1 it hung for good); Ekos then did not connect again on both Pis.
+#   restore_webmanager_profile <profile> [seconds to wait for its own autostart, default 0]
+webmanager_url="${PFSM_WEBMANAGER_URL:-http://localhost:8624}"
+
+webmanager_profile_running() {
+    curl -s --max-time 15 "${webmanager_url}/api/server/status" 2>/dev/null | python3 -c '
+import json, sys
+d = json.load(sys.stdin)[0]
+sys.exit(0 if str(d.get("status")) == "True" and d.get("active_profile") == sys.argv[1] else 1)' "$1" 2>/dev/null
+}
+
+# Prints yes, no or unknown (Web Manager not answering yet - right after its restart it takes a few seconds, 8 s on the Pi 5).
+webmanager_profile_autostarts() {
+    curl -s --max-time 15 "${webmanager_url}/api/profiles/${1// /%20}" 2>/dev/null | python3 -c '
+import json, sys
+try:
+    print("yes" if str(json.load(sys.stdin).get("autostart")) in ("1", "True", "true") else "no")
+except Exception:
+    print("unknown")' 2>/dev/null || echo unknown
+}
+
+restore_webmanager_profile() {
+    local profile="$1" wait_s="${2:-0}" waited=0
+    if [ "${wait_s}" -gt 0 ]; then
+        # Found live 2026-12-06 on the Pi 5: 2 s after its restart the Web Manager did not answer yet, the profile looked like
+        # "no autostart" and the start request went out anyway. So: keep waiting while the answer is unknown, stop only on "no".
+        echo "-> Waiting up to ${wait_s} s for the Web Manager to start profile '${profile}' itself (autostart) ..."
+        while [ "${waited}" -lt "${wait_s}" ]; do
+            if webmanager_profile_running "${profile}"; then
+                echo "✅ The Web Manager started profile '${profile}' itself (after ${waited} s) - no start request sent."
+                return 0
+            fi
+            if [ "$(webmanager_profile_autostarts "${profile}")" = no ]; then
+                echo "-> Profile '${profile}' has no autostart."
+                break
+            fi
+            sleep 2
+            waited=$((waited + 2))
+        done
+    fi
+    if webmanager_profile_running "${profile}"; then
+        echo "✅ Profile '${profile}' is running - no start request sent."
+        return 0
+    fi
+    echo "-> Starting Web Manager profile '${profile}' ..."
+    if ! curl -s --max-time 120 -X POST "${webmanager_url}/api/server/start/${profile// /%20}" >/dev/null 2>&1; then
+        echo "⚠️  The Web Manager did not confirm the start of profile '${profile}' within 120 s - check the INDI profile in the Control Center."
+        return 1
+    fi
+}
+
 # Records the SMOS version this setup/restore completed against, so the Control
 # Center (and bin/smos_update_guard.py, when the Control Center itself was
 # wiped) can tell that a later SMOS update still needs a post-update restore.
