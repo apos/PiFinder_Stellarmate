@@ -1788,6 +1788,10 @@
   .showstopper-card .mb-drift-banner-title { color: #f5c877; font-weight: 700; font-size: 0.85rem; margin-bottom: 0.25rem; }
   .showstopper-card .mb-drift-banner-text { color: #ddd0b0; font-size: 0.76rem; line-height: 1.45; margin-bottom: 0.55rem; }
   .showstopper-card .mb-drift-banner-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  /* Steps of the SMOS card before the reboot (2026-12-07). */
+  .showstopper-card .smos-step { display: flex; align-items: center; gap: 0.45rem; margin-top: 0.3rem; }
+  .showstopper-card .smos-step .status-dot { flex: none; margin: 0; }
+  .showstopper-card .smos-step-note { margin-top: 0.4rem; opacity: 0.85; }
   .showstopper-card .mb-drift-banner-btn {
     border-radius: 5px; padding: 0.4rem 0.7rem; font-size: 0.78rem; font-weight: 600;
     border: 1px solid #444; text-align: center; cursor: pointer;
@@ -5047,7 +5051,8 @@ function collectActiveShowstoppers() {
   // GSC catalog), so offer the restore. Two steps, and no button at all while
   // a restore or setup runs anywhere on the device - also one started from the
   // shell (2026-12-06, Axel: it must not be started a second time by accident).
-  if (smosUpdateInfo && smosUpdateInfo.pending) {
+  // Also before the reboot: a SMOS update is installed but not booted yet (Pi, info.staged; 2026-12-07).
+  if (smosUpdateInfo && (smosUpdateInfo.pending || smosUpdateInfo.staged)) {
     items.push(smosRestoreCard(smosUpdateInfo, smosRestoreConfirm, polling));
   }
   return items;
@@ -11930,7 +11935,9 @@ async function refreshSmosUpdateInfo(force) {
       const runKey = (i) => (i && i.running ? i.running.pid + ':' + i.running.text : '');
       const changed = force || !smosUpdateInfo || smosUpdateInfo.pending !== next.pending
         || smosUpdateInfo.current !== next.current || smosUpdateInfo.recorded !== next.recorded
-        || runKey(smosUpdateInfo) !== runKey(next);
+        || runKey(smosUpdateInfo) !== runKey(next)
+        || JSON.stringify(smosUpdateInfo.staged || null) !== JSON.stringify(next.staged || null)
+        || JSON.stringify((smosUpdateInfo.running || {}).scripts || []) !== JSON.stringify((next.running || {}).scripts || []);
       smosUpdateInfo = next;
       // The cards otherwise only re-render on a Mount Bridge status poll,
       // which never happens on a device without a Mount Bridge (e.g. right
@@ -11942,9 +11949,10 @@ async function refreshSmosUpdateInfo(force) {
 // Not a window 'load' listener: observed live (2026-10-10) not to fire for
 // this late-evaluated script, leaving the first poll to the 30s interval.
 setTimeout(refreshSmosUpdateInfo, 1000);
-// Every 5 s while a SMOS update is pending (so a restore started from the shell shows up as running), else every 30 s.
+// Every 5 s while a SMOS update is pending or installed but not booted (so a run started from the shell shows up), else
+// every 30 s: a staged update is seen at most 30 s after the updater rewrote /boot/cmdline.txt (2026-12-07).
 (function smosInfoLoop() {
-  setTimeout(async () => { await refreshSmosUpdateInfo(); smosInfoLoop(); }, smosUpdateInfo && smosUpdateInfo.pending ? 5000 : 30000);
+  setTimeout(async () => { await refreshSmosUpdateInfo(); smosInfoLoop(); }, smosUpdateInfo && (smosUpdateInfo.pending || smosUpdateInfo.staged) ? 5000 : 30000);
 })();
 // NVMe/USB boot warning (issue #561): a SMOS update can rewrite the boot
 // configuration to labels this disk does not have, so the device never boots
@@ -11961,6 +11969,7 @@ function dismissNvmeWarning() {
 let smosRestoreConfirm = false;
 let smosRestoreError = '';
 function smosRestoreCard(info, confirm, polling) {
+  if (info.staged) return smosStagedCard(info, confirm, polling);
   const esc = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const title = `SMOS was updated (${esc(info.recorded)} \u2192 ${esc(info.current)})`;
   const run = info.running;
@@ -11986,6 +11995,63 @@ function smosRestoreCard(info, confirm, polling) {
       extraPackagesRestoreLine(typeof extraPackagesLast === 'undefined' ? null : extraPackagesLast) + err,
     buttons: [{ label: 'Start restore\u2026', onclick: 'smosRestoreAsk()', action: 'smos-restore-ask' }] };
 }
+// A SMOS update installed but not booted yet (Pi; server: _smos_staged_info, 2026-12-07, Axel: ask for post-update and
+// restore right after the update). Yellow: do both steps before the reboot. Red: the next boot would fail (issue #561,
+// LABEL= of a disk that is not there). Blue: both steps done and the boot configuration resolves - reboot.
+function smosStagedCard(info, confirm, polling) {
+  const esc = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const s = info.staged;
+  const run = info.running;
+  const scripts = run ? (run.scripts || [run.script]) : (polling ? ['smos_before_reboot.sh'] : []);
+  const busy = scripts.length > 0;
+  const hhmm = (st) => { const d = new Date(st.at * 1000); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  const step = (n, key, name, script, what, runningNow) => {
+    const st = s.steps[key];
+    let dot = 'dot-idle', state = '';
+    if (runningNow) { dot = 'dot-yellow'; state = ': running'; }
+    else if (st && st.rc === 0) { dot = 'dot-green'; state = `: done ${hhmm(st)}`; }
+    else if (st) { dot = 'dot-red'; state = `: failed ${hhmm(st)} (code ${st.rc})`; }
+    return `<div class="smos-step"><span class="status-dot ${dot}"></span>${n}. ${name}${state} (<code>${script}</code>): ${what}</div>`;
+  };
+  // the wrapper runs the post-update first and the restore second
+  const restoreRunning = scripts.includes('restore_after_smos_update.sh');
+  const postRunning = !restoreRunning && (scripts.includes('smos-post-update.sh') || scripts.includes('smos_before_reboot.sh'));
+  const steps = step(1, 'post_update', 'Post-update', 'smos-post-update.sh', 'boot configuration, labels, extra packages, WireGuard', postRunning) +
+    step(2, 'restore', 'Restore', 'restore_after_smos_update.sh', 'packages, services, INDI drivers, Control Center', restoreRunning) +
+    `<div class="smos-step"><span class="status-dot ${s.ready ? 'dot-green' : 'dot-idle'}"></span>3. Reboot: only after both steps are done</div>`;
+  const where = `<div class="smos-step-note">Seen in <code>/boot/cmdline.txt</code>: next boot <code>${esc(s.next)}</code>, running <code>${esc(s.running_subvol)}</code>.</div>`;
+  const xp = extraPackagesRestoreLine(typeof extraPackagesLast === 'undefined' ? null : extraPackagesLast);
+  const err = smosRestoreError ? ` <b>${esc(smosRestoreError)}</b>` : '';
+  if (s.ready && !busy) {
+    return { id: 'smos-update', category: 'pifinder', tone: 'info', title: `Ready to reboot into SMOS ${esc(s.next_version)}`,
+      text: 'Post-update and restore are done and the boot configuration points to a disk that is there. Reboot through StellarMate Tools.' + steps + where,
+      buttons: [] };
+  }
+  const bad = !s.boot_ok;
+  const title = bad ? "Don't reboot: this device would not start again"
+    : `SMOS ${esc(s.next_version)} is installed, not booted yet (running: ${esc(s.running_version)})`;
+  const intro = bad
+    ? `SMOS ${esc(s.next_version)} is installed. The boot is set to ${esc(s.boot_problem)}. The post-update fixes that.`
+    : 'Before you reboot, run the two steps below. They put back the boot settings, packages, services and the Control Center for the new system.';
+  const safety = bad ? '<div class="smos-step-note">If the device shuts down anyway, <code>smos-pre-reboot-fix.service</code> runs the post-update first (when it is installed).</div>' : '';
+  const card = { id: 'smos-update', category: 'pifinder', title, text: intro + xp + steps + where + safety + err, buttons: [] };
+  if (bad) card.tone = 'bad';
+  if (busy) {
+    card.text = (run ? `${esc(run.text)} \u00b7 PID ${run.pid}` + (run.log ? ` \u00b7 log <code>${esc(run.log)}</code>` : '') + '. ' : 'Running (started from the Control Center). ') +
+      'A second run is refused. ' + card.text;
+    return card;
+  }
+  if (confirm) {
+    card.text = 'Run <code>smos-post-update.sh</code> and then <code>restore_after_smos_update.sh</code> now? It takes a few minutes and restarts the Control Center. Do not reboot meanwhile.' + steps + err;
+    card.buttons = [
+      { label: 'Yes, run both', onclick: 'startSmosBeforeReboot()', action: 'smos-before-reboot-confirm' },
+      { label: 'Cancel', onclick: 'smosRestoreCancel()', action: 'smos-restore-cancel', secondary: true },
+    ];
+    return card;
+  }
+  card.buttons = [{ label: 'Start post-update and restore\u2026', onclick: 'smosRestoreAsk()', action: 'smos-before-reboot-ask' }];
+  return card;
+}
 // One line about the extra package list on the restore card (2026-12-06); empty while its state is unknown.
 function extraPackagesRestoreLine(xp) {
   if (!xp || !xp.state) return '';
@@ -12002,6 +12068,18 @@ async function startSmosPostUpdate() {
   smosRestoreConfirm = false;
   try {
     const r = await fetch('/api/smos_post_update_restore', { method: 'POST' });
+    const j = await r.json().catch(() => ({}));
+    smosRestoreError = (!r.ok || !j.started) ? (j.error || ('not started (' + r.status + ')')) : '';
+  } catch (e) {
+    smosRestoreError = 'request failed';
+  }
+  await refreshSmosUpdateInfo(true);
+  renderNoSolveBanner();
+}
+async function startSmosBeforeReboot() {
+  smosRestoreConfirm = false;
+  try {
+    const r = await fetch('/api/smos_before_reboot', { method: 'POST' });
     const j = await r.json().catch(() => ({}));
     smosRestoreError = (!r.ok || !j.started) ? (j.error || ('not started (' + r.status + ')')) : '';
   } catch (e) {

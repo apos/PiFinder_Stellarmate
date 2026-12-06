@@ -29,6 +29,8 @@
 set -e
 
 source "$(dirname "$0")/functions.sh"
+# Before the reboot (a new system staged, Pi): the Control Center's card shows this step as done (or failed).
+trap 'pfsm_mark_smos_step restore $?' EXIT
 
 echo "======================================================"
 echo " PiFinder — Restore after SMOS Update"

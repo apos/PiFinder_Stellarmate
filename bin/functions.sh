@@ -523,6 +523,33 @@ LIST
   return 0
 }
 
+# The root subvolume the NEXT boot takes, as the boot configuration names it (Pi: rootflags=subvol= in
+# /boot/cmdline.txt; $PFSM_CMDLINE for tests). Empty where there is no cmdline.txt (x86). A SMOS update stages a new
+# @system-<version> and points the boot at it while the old system keeps running (2026-12-07, Axel: the Control Center
+# should ask for post-update and restore right after the update, before the reboot).
+pfsm_smos_next_subvol() {
+  local f="${PFSM_CMDLINE:-/boot/cmdline.txt}"
+  [ -r "${f}" ] || return 0
+  grep -o 'rootflags=[^ ]*' "${f}" | head -1 | grep -o 'subvol=[^, ]*' | sed 's/^subvol=//; s|^/||'
+}
+
+# Records that a step before the reboot finished, for the Control Center's card: one file per staged subvolume and step
+# in ~/.local/state/pifinder_stellarmate/smos_steps/<subvolume>.<step> with "rc=<code> at=<epoch>". Nothing is written
+# when no new system is staged. $1: post_update or restore, $2: exit code. Never fails the caller.
+pfsm_mark_smos_step() {
+  local step="$1" rc="$2" next running home dir
+  next="$(pfsm_smos_next_subvol)"
+  running="${PFSM_RUNNING_SUBVOL:-$(findmnt -n -o OPTIONS / 2>/dev/null | grep -o 'subvol=[^,]*' | sed 's/^subvol=//; s|^/||')}"
+  [ -n "${next}" ] && [ "${next}" != "${running}" ] || return 0
+  home="$(pfsm_user_home)"
+  dir="${home}/.local/state/pifinder_stellarmate/smos_steps"
+  mkdir -p "${dir}" 2>/dev/null || return 0
+  printf 'rc=%s at=%s\n' "${rc}" "$(date +%s)" > "${dir}/${next}.${step}" 2>/dev/null || true
+  # written by root (sudo smos-post-update.sh): hand it to the owner of the home folder
+  [ "$(id -u)" -eq 0 ] && chown -R --reference="${home}" "${home}/.local/state/pifinder_stellarmate" 2>/dev/null
+  return 0
+}
+
 # Shutdown hook (smos-pre-reboot-fix.service): only on devices whose root disk carries the
 # dual-boot labels (SM_ROOT_NVM on a Pi 4 USB disk, SM_ROOT_NVE on a Pi 5 NVMe) - everywhere else
 # a SMOS update does not break the boot configuration and the hook would be pointless.

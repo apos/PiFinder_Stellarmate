@@ -854,6 +854,9 @@ else
     echo "=== Done. No reboot needed. ==="
 fi
 
+# for the Control Center's card while a new system is staged (bin/functions.sh, pfsm_mark_smos_step)
+pfsm_mark_smos_step post_update "$SCRIPT_HAD_ERRORS"
+
 if [ "$SCRIPT_HAD_ERRORS" -eq 1 ]; then
     echo "!! At least one step failed (see messages above) - please check."
     exit 1
