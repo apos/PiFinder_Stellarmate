@@ -1169,6 +1169,15 @@ sudo systemctl start pifinder_splash
 # build. `enable` itself is idempotent and safe to run either way.
 sudo systemctl enable pifinder-control-center
 if ! systemctl is-active --quiet pifinder-control-center; then
+    # After a SMOS update the post-update notice (bin/smos_update_guard.py) may still hold the port.
+    # It frees it by itself within a second once the unit file above is back - wait for that, so the
+    # start does not fail with "Address already in use" (seen 2026-12-06 on a Pi 4, restore run from
+    # the shell). Not stopped from here: a restore started with its button runs inside that unit.
+    for _i in $(seq 15); do
+        (exec 3<>/dev/tcp/127.0.0.1/8777) 2>/dev/null || break
+        [ "$_i" -eq 1 ] && echo "-> Port 8777 is still taken (SMOS update notice?) - waiting up to 15 s for it to be freed ..."
+        sleep 1
+    done
     echo "🔧 Starting PiFinder Control Center ..."
     sudo systemctl start pifinder-control-center
 fi

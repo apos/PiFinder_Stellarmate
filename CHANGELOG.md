@@ -5,6 +5,11 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Fixed
+
+- After a StellarMate OS update the Control Center did not start when the post-update restore was run from the shell (as the README says): the restore reinstalled it, but it failed with "Address already in use" because the post-update notice on port 8777 (`bin/smos_update_guard.py`) let go only when its own button was pressed (Pi 4, SMOS 2.4.0 -> 2.5.0, 2026-12-06). The notice now leaves by itself within a second once the Control Center unit is back or no restore is pending any more, without starting a restore; the setup waits up to 15 s for the port before it starts the Control Center. Test: `test_tools/smos_update_guard_test.py` (the old guard still held the port 3 s after the unit was back)
+- The restore after a StellarMate OS update could be started a second time next to a running one (Axel 2026-12-06: it must not be possible to start it by accident). The Control Center and the post-update notice only saw runs they had started themselves; one started from the shell or with `systemd-run` was invisible to them. Now both look for a running `restore_after_smos_update.sh` or `pifinder_stellarmate_setup.sh` on the device (`gui_installer/run_detect.py`, reads `/proc`): while one runs, the card shows "Restore is running (started HH:MM, outside the Control Center)" with PID and log and no button, and every start (restore, update, install) is refused with the same reason. With nothing running the start takes two steps: *Start restore…*, then *Yes, run restore* or *Cancel*. The card names both scripts: `restore_after_smos_update.sh` (Pi and x86) and, on a Pi, `smos-post-update.sh` before the reboot. While an update is pending the page checks every 5 s instead of 30 s. Tests: `test_tools/smos_update_guard_test.py` (now 32 checks, also against a fake `/proc` and the Control Center's `_start_run`), `test_tools/smos_restore_card_test.js` (13)
+
 ## [3.5.0] - 2026-12-06
 
 ### Changed
