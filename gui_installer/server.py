@@ -34,6 +34,8 @@ from urllib.parse import urlparse, parse_qs, urlencode
 import pam_auth
 import clock_status
 import catalog_images
+import extra_packages
+import run_detect
 import gsc_sim
 import indi_client
 import webmanager_client
@@ -55,6 +57,7 @@ GUI_DIR = Path(__file__).resolve().parent
 REPO_ROOT = GUI_DIR.parent
 SETUP_SCRIPT = REPO_ROOT / "pifinder_stellarmate_setup.sh"
 RESTORE_SCRIPT = REPO_ROOT / "bin" / "restore_after_smos_update.sh"
+BEFORE_REBOOT_SCRIPT = REPO_ROOT / "bin" / "smos_before_reboot.sh"
 _compat_cache = None  # (time, report) of /api/compat_check
 # SMOS version at the last completed setup/restore (written by
 # bin/functions.sh's record_smos_version()); lives in /home, so it survives a
@@ -4980,7 +4983,88 @@ def _smos_update_info() -> dict:
         "recorded": recorded,
         "pending": bool(current and recorded and current != recorded),
         "nvme": _nvme_system_info(),
+        "running": _running_run_info(),
+        "staged": _smos_staged_info(),
     }
+
+
+SMOS_STEPS_DIR = Path.home() / ".local" / "state" / "pifinder_stellarmate" / "smos_steps"
+
+
+def _running_subvol(mountinfo=Path("/proc/self/mountinfo")):
+    """Subvolume of the running root (field 4 of the "/" line in mountinfo), e.g. "@system-2.5.0"."""
+    try:
+        for line in mountinfo.read_text().splitlines():
+            f = line.split()
+            if len(f) > 4 and f[4] == "/":
+                return f[3].lstrip("/") or None
+    except OSError:
+        pass
+    return None
+
+
+def _root_resolvable(root, dev=Path("/dev")):
+    """(ok, problem): does the root= of the next boot name a device that exists on this machine?"""
+    kinds = {"LABEL": "by-label", "UUID": "by-uuid", "PARTUUID": "by-partuuid", "PARTLABEL": "by-partlabel"}
+    if not root:
+        return False, "no root= in the boot configuration"
+    key, sep, value = root.partition("=")
+    if sep and key in kinds:
+        if (dev / "disk" / kinds[key] / value).exists():
+            return True, ""
+        return False, f"root={root}, but no disk with {key} {value} is attached"
+    if root.startswith("/dev/"):
+        return (True, "") if Path(root).exists() else (False, f"root={root} does not exist")
+    return True, ""
+
+
+def _smos_staged_info(cmdline=Path("/boot/cmdline.txt"), mountinfo=Path("/proc/self/mountinfo"), dev=Path("/dev"),
+                      steps_dir=None):
+    """A SMOS update installed but not booted yet (2026-12-07, Axel: ask for post-update and restore right after the
+    update). Pi only: the next boot's subvolume (rootflags=subvol= in /boot/cmdline.txt) differs from the running one.
+    x86 boots the update cleanly and is handled after the reboot. Read on every poll (one small file); None when there
+    is nothing to show."""
+    steps_dir = steps_dir or SMOS_STEPS_DIR
+    try:
+        text = cmdline.read_text()
+    except OSError:
+        return None
+    m_sub = re.search(r"rootflags=\S*?subvol=/?([^,\s]+)", text)
+    m_root = re.search(r"(?:^|\s)root=(\S+)", text)
+    nxt = m_sub.group(1) if m_sub else None
+    running = _running_subvol(mountinfo)
+    if not nxt or not running or nxt == running or not nxt.startswith("@system-"):
+        return None
+    boot_ok, problem = _root_resolvable(m_root.group(1) if m_root else "", dev)
+    # Only the post-update belongs before the reboot: the restore writes into the running (old) system and runs after
+    # the reboot (2026-12-07, Pi 5).
+    steps = {}
+    for step in ("post_update",):
+        try:
+            fields = dict(kv.split("=", 1) for kv in (steps_dir / f"{nxt}.{step}").read_text().split() if "=" in kv)
+            steps[step] = {"rc": int(fields.get("rc", "1")), "at": int(fields.get("at", "0"))}
+        except (OSError, ValueError):
+            steps[step] = None
+    done = steps["post_update"] is not None and steps["post_update"]["rc"] == 0
+    return {"next": nxt, "running_subvol": running, "next_version": nxt[len("@system-"):],
+            "running_version": running[len("@system-"):] if running.startswith("@system-") else running,
+            "root": m_root.group(1) if m_root else None, "boot_ok": boot_ok, "boot_problem": problem,
+            "steps": steps, "ready": done and boot_ok}
+
+
+def _running_run_info():
+    """The restore/setup run going on right now, also one started outside the Control Center (shell, systemd-run, the
+    post-update notice), or None. Lets the page show it instead of a button (2026-12-06, Axel: the restore must not be
+    started a second time by accident)."""
+    managed = _process.pid if _process is not None and _process.poll() is None else None
+    runs = run_detect.running_runs()
+    if not runs:
+        return None
+    run = runs[0]
+    return {"pid": run["pid"], "script": run["script"], "log": run["log"], "managed": run["pid"] == managed,
+            "text": run_detect.describe(run, managed),
+            # every script running now: which step of the card is going on (post-update, restore)
+            "scripts": sorted({r["script"] for r in runs})}
 
 
 def _start_run(action, branch=None, mode=None):
@@ -4988,6 +5072,10 @@ def _start_run(action, branch=None, mode=None):
     with _lock:
         if _running:
             return False, "A run is already in progress."
+        other = run_detect.running_runs()
+        if other:
+            return False, (f"{run_detect.describe(other[0])} - PID {other[0]['pid']}"
+                           + (f", log {other[0]['log']}" if other[0]["log"] else "") + ". Wait until it has finished.")
         if _mode_action_running:
             return False, "A PiFinder mode switch is still in progress - wait for it to finish first."
         if _hwtest_running:
@@ -5006,6 +5094,8 @@ def _start_run(action, branch=None, mode=None):
         _last_mode = mode or "full"
         if action == "restore":
             cmd = ["bash", str(RESTORE_SCRIPT)]
+        elif action == "before_reboot":
+            cmd = ["bash", str(BEFORE_REBOOT_SCRIPT)]
         else:
             cmd = ["bash", str(SETUP_SCRIPT), f"--action={action}"]
         if action != "restore" and branch:
@@ -5688,6 +5778,18 @@ class Handler(BaseHTTPRequestHandler):
                                          local_only=query.get("local", ["0"])[0] == "1"))
             return
 
+        if parsed.path == "/api/extra_packages_status":
+            # The user's extra package list (extra_packages.py): the link bin/package.list @includes, its packages, the
+            # former ~/bin/package.list. check=1 also marks packages not in this device's package databases.
+            check = parse_qs(parsed.query).get("check", ["0"])[0] == "1"
+            self._send_json(extra_packages.status(check=check))
+            return
+
+        if parsed.path == "/api/extra_packages_browse":
+            # File picker for the extra package list: one folder on this device (path=...; empty: where the list lies).
+            self._send_json(extra_packages.browse(parse_qs(parsed.query).get("path", [""])[0]))
+            return
+
         if parsed.path == "/api/catalog_images_status":
             # PiFinder's object images (catalog_images.py): how many are on disk, which copy runs, its progress. scan=1 also lists
             # folders to copy from (USB drives, the SMB share "Pictures") and USB drives to copy to.
@@ -6179,6 +6281,17 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json({"success": True, "is_host": True})
             return
 
+        if parsed.path == "/api/smos_before_reboot":
+            # A SMOS update is installed but not booted (Pi): the post-update fixes the new system's boot configuration
+            # (bin/smos_before_reboot.sh), only while _smos_staged_info() sees it; the page asks twice before it calls
+            # this. The restore follows after the reboot.
+            if not _smos_staged_info():
+                self._send_json({"started": False, "error": "No new SMOS system is waiting for the reboot."}, status=409)
+                return
+            started, error = _start_run("before_reboot")
+            self._send_json({"started": started, "error": error}, status=200 if started else 409)
+            return
+
         if parsed.path == "/api/smos_post_update_restore":
             # Same run machinery/terminal as Update; only offered while the
             # SMOS version differs from the one recorded at the last
@@ -6187,7 +6300,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json({"started": False, "error": "No SMOS update is pending."}, status=409)
                 return
             started, error = _start_run("restore")
-            self._send_json({"started": started, "error": error})
+            self._send_json({"started": started, "error": error}, status=200 if started else 409)
             return
 
         if parsed.path == "/start":
@@ -7883,6 +7996,16 @@ class Handler(BaseHTTPRequestHandler):
                 return
             _mb_log("  done.")
             self._send_json({"success": True})
+            return
+
+        if parsed.path == "/api/extra_packages_link":
+            # Link ~/.config/pifinder_stellarmate/package.list.local to the chosen file (path=...); checked first.
+            self._send_json(extra_packages.link(parse_qs(parsed.query).get("path", [""])[0]))
+            return
+
+        if parsed.path == "/api/extra_packages_unlink":
+            # Remove that link; the user's file stays.
+            self._send_json(extra_packages.unlink())
             return
 
         if parsed.path == "/api/catalog_images_start":

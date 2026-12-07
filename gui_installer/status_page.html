@@ -1782,10 +1782,16 @@
   .showstopper-card svg { flex-shrink: 0; width: 20px; height: 20px; color: #e0a030; margin-top: 0.1rem; }
   .showstopper-card.showstopper-bad { background: #2a1414; border-color: #e53935; }
   .showstopper-card.showstopper-bad svg { color: #e53935; }
+  .showstopper-card.showstopper-info { background: #1e2a33; border-color: #4a7fa5; }
+  .showstopper-card.showstopper-info svg, .showstopper-card.showstopper-info .mb-drift-banner-title { color: #8fc6ff; }
   .showstopper-card .mb-drift-banner-body { flex: 1; min-width: 0; }
   .showstopper-card .mb-drift-banner-title { color: #f5c877; font-weight: 700; font-size: 0.85rem; margin-bottom: 0.25rem; }
   .showstopper-card .mb-drift-banner-text { color: #ddd0b0; font-size: 0.76rem; line-height: 1.45; margin-bottom: 0.55rem; }
   .showstopper-card .mb-drift-banner-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  /* Steps of the SMOS card before the reboot (2026-12-07). */
+  .showstopper-card .smos-step { display: flex; align-items: center; gap: 0.45rem; margin-top: 0.3rem; }
+  .showstopper-card .smos-step .status-dot { flex: none; margin: 0; }
+  .showstopper-card .smos-step-note { margin-top: 0.4rem; opacity: 0.85; }
   .showstopper-card .mb-drift-banner-btn {
     border-radius: 5px; padding: 0.4rem 0.7rem; font-size: 0.78rem; font-weight: 600;
     border: 1px solid #444; text-align: center; cursor: pointer;
@@ -2296,6 +2302,16 @@
   .ci-card-sub { color: #8a8f98; font-size: 0.78rem; }
   .ci-card select, .ci-card input { width: 100%; margin-top: 0.4rem; font-size: 0.8rem; box-sizing: border-box; }
   .ci-card-note { color: #8a8f98; font-size: 0.72rem; margin-top: 0.3rem; line-height: 1.4; }
+  /* Extra package list (2026-12-06): chips, file picker. */
+  .xp-chip { display: inline-block; background: #222; border: 1px solid #444; border-radius: 4px; padding: 0 0.35rem; margin: 0.35rem 0.25rem 0 0; font-size: 0.74rem; }
+  .xp-chip.xp-unknown { border-color: #e0a030; color: #f5c877; }
+  .xp-browser { background: #151515; border: 1px solid #333; border-radius: 6px; margin-top: 0.5rem; font-size: 0.78rem; }
+  .xp-browser .xp-path { color: #8a8f98; font-family: ui-monospace, Menlo, monospace; padding: 0.3rem 0.6rem; word-break: break-all; }
+  .xp-browser .xp-entry { padding: 0.2rem 0.6rem; border-top: 1px solid #222; cursor: pointer; }
+  .xp-browser .xp-entry:hover { background: #1c1c1c; }
+  .xp-browser .xp-entry.xp-sel { background: #1e2a33; color: #8fc6ff; }
+  .xp-browser .xp-entry .ci-card-sub { margin-left: 0.4rem; }
+  .xp-browser-actions { display: flex; gap: 0.5rem; padding: 0.4rem 0.6rem; border-top: 1px solid #222; flex-wrap: wrap; }
   /* Clock strip (the mount's clock differs from the Pi's): same colours as the notices above. */
   #cc-clock-mount-banner {
     background: #2a2214; color: #e0a030; border-top: 1px solid #e0a030;
@@ -3406,6 +3422,26 @@
             <div class="ci-card-note">Writes the folder PiFinder_catalog_images there; only what is missing. In the SMB share &quot;Pictures&quot; it is reachable from a Mac or PC as smb://<span class="ci-host-name">this-device</span>/Pictures/PiFinder_catalog_images. The folder must exist and be on exFAT, NTFS or ext4 (FAT32 holds too few files per folder).</div>
           </div>
         </div>
+        <!-- Extra package list (2026-12-06, Axel, mockup variant 1): the user's own programs, installed again after every SMOS
+             update; bin/package.list @includes the link set here. -->
+        <div class="collapsible-toggle" onclick="toggleCollapsibleSection('xp-row', 'xp-row-chevron'); extraPackagesRefresh(true)">
+          <span>Extra packages <span id="xp-row-summary" class="mb-row-label" style="margin-right:0;">checking&hellip;</span></span>
+          <span id="xp-row-chevron">&#9660; show</span>
+        </div>
+        <div id="xp-row" style="display:none;">
+          <div class="hw-row" title="A SMOS update resets the system and removes programs you installed yourself. List them in a file of your own; after every SMOS update they are installed again, in addition to the packages PFSM needs.">
+            <span class="status-dot dot-white" id="xp-row-dot"></span><span id="xp-row-text">checking&hellip;</span>
+          </div>
+          <div class="ci-card">
+            <div class="ci-card-head"><span><b>Your list</b> <span class="ci-card-sub" id="xp-target"></span></span>
+              <span><button id="xp-choose-btn" class="ql-small-btn" onclick="extraPackagesBrowse('')">Choose file&hellip;</button>
+              <button id="xp-remove-btn" class="ql-small-btn" onclick="extraPackagesUnlink()" style="display:none;" title="Removes only the link; your file stays.">Remove link</button></span></div>
+            <div id="xp-chips"></div>
+            <div id="xp-old" class="ci-card-note" style="display:none;"></div>
+            <div id="xp-browser" class="xp-browser" style="display:none;"></div>
+            <div class="ci-card-note">One package name per line, <code>#</code> starts a comment. The file can be anywhere on this device; the Control Center links it as <code>~/.config/pifinder_stellarmate/package.list.local</code>, which <code>bin/package.list</code> includes. PFSM's own packages: <span id="xp-required"></span>.</div>
+          </div>
+        </div>
         <div class="collapsible-toggle" onclick="toggleCollapsibleSection('legacy-builtin-details', 'legacy-builtin-chevron')">
           <span>PiFinder built-in test tools (legacy)</span>
           <span id="legacy-builtin-chevron">&#9656; show</span>
@@ -3577,6 +3613,7 @@ sudo systemctl start pifinder</pre>
         </div>
       </div>
 
+      <div id="xp-install-hint" style="display:none;"></div>
       <div id="choices" style="display:none;"></div>
 
       <details id="install-advanced-details" class="advanced">
@@ -5011,20 +5048,12 @@ function collectActiveShowstoppers() {
   }
   // SMOS was updated since the last completed setup/restore: the update
   // resets the root filesystem (services, INDI drivers, hardware groups,
-  // GSC catalog), so offer the post-update restore.
-  if (smosUpdateInfo && smosUpdateInfo.pending) {
-    items.push({
-      id: 'smos-update',
-      category: 'pifinder',
-      title: `SMOS was updated (${smosUpdateInfo.recorded} \u2192 ${smosUpdateInfo.current})`,
-      text: 'A SMOS update resets the root filesystem and removes parts of the PiFinder setup (Control Center service, INDI drivers, hardware groups, star catalog). Run the post-update restore to put them back - it takes a few minutes and restarts the Control Center.',
-      // Disabled while any install/update/restore run is in progress - a
-      // second click would only be refused by the server (409) anyway.
-      buttons: [{
-        label: polling ? 'Restore running\u2026' : 'Run post-update restore',
-        onclick: 'startSmosPostUpdate()', action: 'smos-post-update', disabled: polling,
-      }],
-    });
+  // GSC catalog), so offer the restore. Two steps, and no button at all while
+  // a restore or setup runs anywhere on the device - also one started from the
+  // shell (2026-12-06, Axel: it must not be started a second time by accident).
+  // Also before the reboot: a SMOS update is installed but not booted yet (Pi, info.staged; 2026-12-07).
+  if (smosUpdateInfo && (smosUpdateInfo.pending || smosUpdateInfo.staged)) {
+    items.push(smosRestoreCard(smosUpdateInfo, smosRestoreConfirm, polling));
   }
   return items;
 }
@@ -5065,7 +5094,7 @@ function renderShowstopperGroup(wrapId, items) {
         ).join('')}</div>`
       : '';
     const extraHtml = item.extraHtml || '';
-    return `<div class="showstopper-card${item.tone === 'bad' ? ' showstopper-bad' : ''}" data-showstopper="${item.id}">${warnIconSvg}<div class="mb-drift-banner-body"><div class="mb-drift-banner-title">${item.title}</div><div class="mb-drift-banner-text">${item.text}</div>${extraHtml}${buttonsHtml}${item.afterHtml || ''}</div></div>`;
+    return `<div class="showstopper-card${item.tone === 'bad' ? ' showstopper-bad' : ''}${item.tone === 'info' ? ' showstopper-info' : ''}" data-showstopper="${item.id}">${warnIconSvg}<div class="mb-drift-banner-body"><div class="mb-drift-banner-title">${item.title}</div><div class="mb-drift-banner-text">${item.text}</div>${extraHtml}${buttonsHtml}${item.afterHtml || ''}</div></div>`;
   }).join('');
 }
 
@@ -7283,6 +7312,132 @@ for (const el of document.querySelectorAll('.ci-host-name')) el.textContent = lo
 setInterval(refreshCatalogImages, 3000);
 setTimeout(() => refreshCatalogImages(true, true), 1200);
 // ---- PiFinder object images (end) ----
+// ---- Extra packages (begin) ----
+// The user's extra package list (gui_installer/extra_packages.py, agreed 2026-12-06): a row in Device, Data and Service
+// (mockup variant 1) and, while no usable list is set, a hint in Install or Update (variant 2's warning).
+let extraPackagesLast = null;
+let extraPackagesTick = 0;
+let extraPackagesSel = '';
+// Pure: what the row, the hint and the summary show for a status from /api/extra_packages_status.
+function extraPackagesView(st) {
+  const esc = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const unknown = new Set(st.unknown || []);
+  const v = { chips: (st.packages || []).map((n) => ({ name: n, unknown: unknown.has(n) })),
+    target: st.target || (st.state === 'none' ? 'none chosen' : st.link), remove: !!st.is_symlink,
+    choose: st.state === 'none' ? 'Choose file…' : 'Choose another file…', old: '', hint: null };
+  const n = (st.packages || []).length;
+  if (st.state === 'ok') {
+    v.dot = 'dot-green'; v.summary = `${n} package${n === 1 ? '' : 's'}`;
+    v.text = `${n} package${n === 1 ? '' : 's'} from your list, installed again after every SMOS update.`;
+    if (unknown.size) v.text += ` ${unknown.size} not found in this device's package lists (marked); they would fail to install.`;
+    if (st.nested_includes) v.text += ' An @include inside your list is ignored (one level only).';
+  } else if (st.state === 'empty') {
+    v.dot = 'dot-yellow'; v.summary = 'list is empty';
+    v.text = `Your list <code>${esc(st.target || st.link)}</code> has no packages yet. Nothing extra is installed after a SMOS update.`;
+    v.hint = { tone: 'warn', title: 'Extra package list is empty', text: 'The linked file has no packages. After an SMOS update only the packages PFSM needs come back.' };
+  } else if (st.state === 'missing' || st.state === 'unreadable') {
+    v.dot = 'dot-yellow'; v.summary = 'list not found';
+    v.text = `The link points to ${esc(st.target || st.link)}, which ${st.state === 'missing' ? 'is missing (moved, or not synced yet)' : 'cannot be read'}. The restore skips it and logs a warning.`;
+    v.hint = { tone: 'warn', title: 'Extra package list not found', text: v.text };
+  } else {
+    v.dot = 'dot-white'; v.summary = 'none chosen';
+    v.text = 'No list chosen: only the packages PFSM needs are installed after a SMOS update.';
+    v.hint = { tone: 'warn', title: 'No extra package list chosen',
+      text: 'After an SMOS update only the packages PFSM needs come back. Programs you installed yourself (vim, tmux …) are gone until you install them again.' };
+  }
+  if (st.old_list) {
+    v.old = `Found the former list <code>${esc(st.old_list.path)}</code> (${esc(st.old_list.packages.join(', '))}); it is no longer read. ` +
+      `<a class="ci-link" onclick="extraPackagesLink(${esc(JSON.stringify(st.old_list.path)).replace(/"/g, '&quot;')})">Take it over</a>`;
+  }
+  return v;
+}
+function applyExtraPackages(st) {
+  extraPackagesLast = st;
+  const v = extraPackagesView(st);
+  const esc = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  document.getElementById('xp-row-summary').textContent = v.summary;
+  document.getElementById('xp-row-dot').className = 'status-dot ' + v.dot;
+  document.getElementById('xp-row-text').innerHTML = v.text;
+  document.getElementById('xp-target').textContent = v.target;
+  document.getElementById('xp-choose-btn').textContent = v.choose;
+  document.getElementById('xp-remove-btn').style.display = v.remove ? '' : 'none';
+  document.getElementById('xp-chips').innerHTML = v.chips.map((c) =>
+    `<span class="xp-chip${c.unknown ? ' xp-unknown' : ''}"${c.unknown ? ' title="Not in this device\'s package lists"' : ''}>${esc(c.name)}${c.unknown ? ' — not found' : ''}</span>`).join('');
+  const old = document.getElementById('xp-old');
+  old.innerHTML = v.old; old.style.display = v.old ? '' : 'none';
+  document.getElementById('xp-required').textContent = (st.required || []).join(', ');
+  const hint = document.getElementById('xp-install-hint');
+  if (v.hint) {
+    hint.innerHTML = `<div class="showstopper-card"><div class="mb-drift-banner-body"><div class="mb-drift-banner-title">${v.hint.title}</div>` +
+      `<div class="mb-drift-banner-text">${v.hint.text}</div><div class="mb-drift-banner-actions">` +
+      `<span class="mb-drift-banner-btn mb-drift-banner-btn-primary" onclick="extraPackagesShowRow(true)">Choose list…</span></div></div></div>`;
+    hint.style.display = '';
+  } else { hint.innerHTML = ''; hint.style.display = 'none'; }
+}
+async function extraPackagesRefresh(check) {
+  if (typeof ccIsHost !== 'undefined' && !ccIsHost) return;
+  try {
+    const resp = await fetch('/api/extra_packages_status' + (check ? '?check=1' : ''), { cache: 'no-store' });
+    applyExtraPackages(await resp.json());
+  } catch (e) { /* best effort: the next poll tries again */ }
+}
+function extraPackagesShowRow(browse) {
+  const body = document.getElementById('mode-tile-body');
+  if (body.style.display === 'none') toggleTileBody('mode-tile-body', 'mode-tile-chevron');
+  if (document.getElementById('xp-row').style.display === 'none') toggleCollapsibleSection('xp-row', 'xp-row-chevron');
+  document.getElementById('xp-row').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  if (browse) extraPackagesBrowse('');
+}
+async function extraPackagesBrowse(path) {
+  const box = document.getElementById('xp-browser');
+  const esc = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const arg = (t) => esc(JSON.stringify(t)).replace(/"/g, '&quot;');
+  let d;
+  try {
+    d = await (await fetch('/api/extra_packages_browse?path=' + encodeURIComponent(path), { cache: 'no-store' })).json();
+  } catch (e) { d = { success: false, error: String(e) }; }
+  if (!d.success) { await ccNoticeBanner('Folder not shown: ' + (d.error || 'unknown error')); return; }
+  extraPackagesSel = '';
+  const rows = [];
+  if (d.parent) rows.push(`<div class="xp-entry" onclick="extraPackagesBrowse(${arg(d.parent)})">&#9656; ..</div>`);
+  for (const x of d.dirs) rows.push(`<div class="xp-entry" onclick="extraPackagesBrowse(${arg(x.path)})">&#9656; ${esc(x.name)}/</div>`);
+  for (const f of d.files) {
+    const sub = f.packages !== undefined ? `${f.packages} package${f.packages === 1 ? '' : 's'}` : '';
+    rows.push(`<div class="xp-entry" data-path="${esc(f.path)}" onclick="extraPackagesPick(this)">${esc(f.name)}<span class="ci-card-sub">${sub}</span></div>`);
+  }
+  box.innerHTML = `<div class="xp-path">${esc(d.path)}</div>${rows.join('')}` +
+    '<div class="xp-browser-actions"><button class="ql-small-btn" id="xp-use-btn" onclick="extraPackagesLink(extraPackagesSel)" disabled>Use this file</button>' +
+    '<button class="ql-small-btn" onclick="extraPackagesCloseBrowser()">Cancel</button></div>';
+  box.style.display = '';
+}
+function extraPackagesPick(el) {
+  for (const x of document.querySelectorAll('#xp-browser .xp-entry')) x.classList.remove('xp-sel');
+  el.classList.add('xp-sel');
+  extraPackagesSel = el.getAttribute('data-path');
+  document.getElementById('xp-use-btn').disabled = false;
+}
+function extraPackagesCloseBrowser() {
+  const box = document.getElementById('xp-browser');
+  box.innerHTML = ''; box.style.display = 'none'; extraPackagesSel = '';
+}
+async function extraPackagesPost(url, what) {
+  try {
+    const data = await (await fetch(url, { method: 'POST' })).json();
+    if (!data.success) { await ccNoticeBanner(what + ': ' + (data.error || 'unknown error')); return; }
+    extraPackagesCloseBrowser();
+    applyExtraPackages(data);
+  } catch (e) { await ccNoticeBanner(what + ': ' + e); }
+  extraPackagesRefresh(true);
+}
+function extraPackagesLink(path) {
+  if (path) return extraPackagesPost('/api/extra_packages_link?path=' + encodeURIComponent(path), 'List not linked');
+}
+function extraPackagesUnlink() { return extraPackagesPost('/api/extra_packages_unlink', 'Link not removed'); }
+// Every 60 s (the list can be synced or moved meanwhile); the package check only when the row opens or after a change.
+setInterval(() => { if (++extraPackagesTick % 20 === 0) extraPackagesRefresh(false); }, 3000);
+setTimeout(() => extraPackagesRefresh(false), 1500);
+// ---- Extra packages (end) ----
+
 
 // ---- Clock warnings (begin) ----
 // The Sky is computed from the Pi's clock; the line under it shows that moment so it can be compared with the
@@ -11772,13 +11927,17 @@ let wmKnownGaps = [];
 // this Control Center itself was wiped by the update). Polled separately from
 // the Web Manager status so it still works when the Web Manager is down.
 let smosUpdateInfo = null;
-async function refreshSmosUpdateInfo() {
+async function refreshSmosUpdateInfo(force) {
   try {
     const r = await fetch('/api/smos_update_status', { cache: 'no-store' });
     if (r.ok) {
       const next = await r.json();
-      const changed = !smosUpdateInfo || smosUpdateInfo.pending !== next.pending
-        || smosUpdateInfo.current !== next.current || smosUpdateInfo.recorded !== next.recorded;
+      const runKey = (i) => (i && i.running ? i.running.pid + ':' + i.running.text : '');
+      const changed = force || !smosUpdateInfo || smosUpdateInfo.pending !== next.pending
+        || smosUpdateInfo.current !== next.current || smosUpdateInfo.recorded !== next.recorded
+        || runKey(smosUpdateInfo) !== runKey(next)
+        || JSON.stringify(smosUpdateInfo.staged || null) !== JSON.stringify(next.staged || null)
+        || JSON.stringify((smosUpdateInfo.running || {}).scripts || []) !== JSON.stringify((next.running || {}).scripts || []);
       smosUpdateInfo = next;
       // The cards otherwise only re-render on a Mount Bridge status poll,
       // which never happens on a device without a Mount Bridge (e.g. right
@@ -11790,7 +11949,11 @@ async function refreshSmosUpdateInfo() {
 // Not a window 'load' listener: observed live (2026-10-10) not to fire for
 // this late-evaluated script, leaving the first poll to the 30s interval.
 setTimeout(refreshSmosUpdateInfo, 1000);
-setInterval(refreshSmosUpdateInfo, 30000);
+// Every 5 s while a SMOS update is pending or installed but not booted (so a run started from the shell shows up), else
+// every 30 s: a staged update is seen at most 30 s after the updater rewrote /boot/cmdline.txt (2026-12-07).
+(function smosInfoLoop() {
+  setTimeout(async () => { await refreshSmosUpdateInfo(); smosInfoLoop(); }, smosUpdateInfo && (smosUpdateInfo.pending || smosUpdateInfo.staged) ? 5000 : 30000);
+})();
 // NVMe/USB boot warning (issue #561): a SMOS update can rewrite the boot
 // configuration to labels this disk does not have, so the device never boots
 // again unless bin/smos-post-update.sh runs before the reboot. Hideable per
@@ -11802,18 +11965,127 @@ function dismissNvmeWarning() {
   try { localStorage.setItem('nvmeBootWarningDismissed', '1'); } catch (e) { /* storage blocked */ }
   renderNoSolveBanner();
 }
+// ---- SMOS restore card (begin) ----
+let smosRestoreConfirm = false;
+let smosRestoreError = '';
+function smosRestoreCard(info, confirm, polling) {
+  if (info.staged) return smosStagedCard(info, confirm, polling);
+  const esc = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const title = `SMOS was updated (${esc(info.recorded)} \u2192 ${esc(info.current)})`;
+  const run = info.running;
+  if (run || polling) {
+    const text = run ? esc(run.text) : 'Restore is running (started from the Control Center)';
+    return { id: 'smos-update', category: 'pifinder', tone: 'info', title: text,
+      text: (run ? `PID ${run.pid}` + (run.log ? ` \u00b7 log <code>${esc(run.log)}</code>` : '') + '. ' : '') +
+        'A second run is refused. This card disappears when it is done.',
+      buttons: [] };
+  }
+  const err = smosRestoreError ? ` <b>${esc(smosRestoreError)}</b>` : '';
+  if (confirm) {
+    return { id: 'smos-update', category: 'pifinder', title,
+      text: 'Run <code>restore_after_smos_update.sh</code> now? It takes a few minutes, rebuilds the INDI drivers and restarts the Control Center.' + err,
+      buttons: [
+        { label: 'Yes, run restore', onclick: 'startSmosPostUpdate()', action: 'smos-restore-confirm' },
+        { label: 'Cancel', onclick: 'smosRestoreCancel()', action: 'smos-restore-cancel', secondary: true },
+      ] };
+  }
+  return { id: 'smos-update', category: 'pifinder', title,
+    text: 'The update reset the root filesystem. The restore (<code>restore_after_smos_update.sh</code>) puts back packages, services, INDI drivers and the Control Center. ' +
+      'On a Pi <code>smos-post-update.sh</code> belongs before the reboot (boot configuration); the device is up again, so the restore is the step now.' +
+      extraPackagesRestoreLine(typeof extraPackagesLast === 'undefined' ? null : extraPackagesLast) + err,
+    buttons: [{ label: 'Start restore\u2026', onclick: 'smosRestoreAsk()', action: 'smos-restore-ask' }] };
+}
+// A SMOS update installed but not booted yet (Pi; server: _smos_staged_info, 2026-12-07, Axel: ask right after the
+// update). Only the post-update belongs here: it fixes the boot configuration of the NEW system. The restore writes into
+// the running (old) system, so it runs after the reboot (Axel 2026-12-07, Pi 5: "was soll das vor dem Reboot bringen").
+// Yellow: run the post-update. Red: the next boot would fail (issue #561, LABEL= of a disk that is not there).
+// Blue: post-update done and the boot resolves - reboot, then restore.
+function smosStagedCard(info, confirm, polling) {
+  const esc = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const s = info.staged;
+  const run = info.running;
+  const scripts = run ? (run.scripts || [run.script]) : (polling ? ['smos_before_reboot.sh'] : []);
+  const busy = scripts.length > 0;
+  const hhmm = (st) => { const d = new Date(st.at * 1000); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  const st = s.steps.post_update;
+  const postRunning = scripts.includes('smos-post-update.sh') || scripts.includes('smos_before_reboot.sh');
+  let dot = 'dot-idle', state = '';
+  if (postRunning) { dot = 'dot-yellow'; state = ': running'; }
+  else if (st && st.rc === 0) { dot = 'dot-green'; state = `: done ${hhmm(st)}`; }
+  else if (st) { dot = 'dot-red'; state = `: failed ${hhmm(st)} (code ${st.rc})`; }
+  const steps = `<div class="smos-step"><span class="status-dot ${dot}"></span>1. Post-update${state} (<code>smos-post-update.sh</code>): boot configuration of the new system, WireGuard</div>` +
+    `<div class="smos-step"><span class="status-dot ${s.ready ? 'dot-yellow' : 'dot-idle'}"></span>2. Reboot through StellarMate Tools${s.ready ? ': next' : ''}</div>` +
+    '<div class="smos-step"><span class="status-dot dot-idle"></span>3. After the reboot: restore (<code>restore_after_smos_update.sh</code>): PiFinder, Control Center, INDI drivers, packages</div>';
+  const where = `<div class="smos-step-note">Seen in <code>/boot/cmdline.txt</code>: next boot <code>${esc(s.next)}</code>, running <code>${esc(s.running_subvol)}</code>.</div>`;
+  const err = smosRestoreError ? ` <b>${esc(smosRestoreError)}</b>` : '';
+  const after = 'After the reboot the new system has no PiFinder, Control Center or INDI drivers yet; the page on port 8777 then offers the restore.';
+  if (s.ready && !busy) {
+    return { id: 'smos-update', category: 'pifinder', tone: 'info', title: `Ready to reboot into SMOS ${esc(s.next_version)}`,
+      text: 'The post-update is done and the boot configuration points to a disk that is there. Reboot through StellarMate Tools. ' + after + steps + where,
+      buttons: [] };
+  }
+  const bad = !s.boot_ok;
+  const title = bad ? "Don't reboot: this device would not start again"
+    : `SMOS ${esc(s.next_version)} is installed, not booted yet (running: ${esc(s.running_version)})`;
+  let intro = bad
+    ? `SMOS ${esc(s.next_version)} is installed. The boot is set to ${esc(s.boot_problem)}. The post-update fixes that.`
+    : 'Before you reboot, run the post-update: it sets the boot configuration of the new system so that it starts. ' + after;
+  if (busy) {
+    intro = (run ? `${esc(run.text)} \u00b7 PID ${run.pid}` + (run.log ? ` \u00b7 log <code>${esc(run.log)}</code>` : '') : 'Post-update is running (started from the Control Center)') +
+      '. A second run is refused. Do not reboot until it is done.';
+  }
+  const safety = bad ? '<div class="smos-step-note">If the device shuts down anyway, <code>smos-pre-reboot-fix.service</code> runs the post-update first (when it is installed).</div>' : '';
+  const card = { id: 'smos-update', category: 'pifinder', title, text: intro + steps + where + safety + err, buttons: [] };
+  if (bad) card.tone = 'bad';
+  if (busy) return card;
+  if (confirm) {
+    card.text = 'Run <code>smos-post-update.sh</code> now? It takes a few seconds and changes only the boot configuration of the new system (and WireGuard). Do not reboot meanwhile.' + steps + err;
+    card.buttons = [
+      { label: 'Yes, run post-update', onclick: 'startSmosBeforeReboot()', action: 'smos-before-reboot-confirm' },
+      { label: 'Cancel', onclick: 'smosRestoreCancel()', action: 'smos-restore-cancel', secondary: true },
+    ];
+    return card;
+  }
+  card.buttons = [{ label: 'Run post-update\u2026', onclick: 'smosRestoreAsk()', action: 'smos-before-reboot-ask' }];
+  return card;
+}
+// One line about the extra package list on the restore card (2026-12-06); empty while its state is unknown.
+function extraPackagesRestoreLine(xp) {
+  if (!xp || !xp.state) return '';
+  const esc = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const pick = ' <a class="ci-link" onclick="extraPackagesShowRow()">Choose a list</a>';
+  if (xp.state === 'ok') return `<br>Your extra packages come back too: ${esc(xp.packages.join(', '))}.`;
+  if (xp.state === 'empty') return '<br><b>Your extra package list is empty</b>: only the packages PFSM needs come back.' + pick;
+  if (xp.state === 'missing' || xp.state === 'unreadable') return `<br><b>Your extra package list was not found</b> (${esc(xp.target || xp.link)}): it is skipped, only the packages PFSM needs come back.` + pick;
+  return '<br>No extra package list: programs you installed yourself do not come back.' + pick;
+}
+function smosRestoreAsk() { smosRestoreConfirm = true; smosRestoreError = ''; renderNoSolveBanner(); }
+function smosRestoreCancel() { smosRestoreConfirm = false; smosRestoreError = ''; renderNoSolveBanner(); }
 async function startSmosPostUpdate() {
+  smosRestoreConfirm = false;
   try {
     const r = await fetch('/api/smos_post_update_restore', { method: 'POST' });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.started) {
-      console.warn('SMOS post-update restore not started:', j.error || r.status);
-    }
+    smosRestoreError = (!r.ok || !j.started) ? (j.error || ('not started (' + r.status + ')')) : '';
   } catch (e) {
-    console.warn('SMOS post-update restore request failed:', e);
+    smosRestoreError = 'request failed';
   }
-  refreshSmosUpdateInfo();
+  await refreshSmosUpdateInfo(true);
+  renderNoSolveBanner();
 }
+async function startSmosBeforeReboot() {
+  smosRestoreConfirm = false;
+  try {
+    const r = await fetch('/api/smos_before_reboot', { method: 'POST' });
+    const j = await r.json().catch(() => ({}));
+    smosRestoreError = (!r.ok || !j.started) ? (j.error || ('not started (' + r.status + ')')) : '';
+  } catch (e) {
+    smosRestoreError = 'request failed';
+  }
+  await refreshSmosUpdateInfo(true);
+  renderNoSolveBanner();
+}
+// ---- SMOS restore card (end) ----
 let wmServerRunning = false;
 let wmLastActiveProfile = null;
 let wmLastRunning = false;

@@ -432,21 +432,59 @@ install_smos_update_guard() {
 }
 
 # The extra programs a SMOS update wipes and the post-update restore installs again: one name per line of
-# bin/package.list (a device-local ~/bin/package.list wins, as in smos-post-update.sh), blank lines and
-# # comments skipped. In a virtual machine (the UTM) also spice-vdagent: without it the clipboard between
-# the Mac and the VM window does not work (2026-11-30). Prints one name per line. $1: the list file,
-# $2: "vm" when running in a virtual machine.
+# bin/package.list, blank lines and # comments (also after a name) skipped. A line "@include PATH" reads a
+# second list, one level deep (an @include inside it is ignored): bin/package.list includes
+# ~/.config/pifinder_stellarmate/package.list.local, a symlink the Control Center sets to the user's own
+# file (Device, Data and Service > Extra packages; empty on first delivery). A missing or broken include
+# is skipped with a warning on stderr. "~" is the stellarmate home, also when the caller runs as root
+# (smos-pre-reboot-fix.service). Until 3.5.0 a device-local ~/bin/package.list replaced the repo list
+# instead; it is no longer read (the Control Center offers to link it). In a virtual machine (the UTM)
+# also spice-vdagent: without it the clipboard between the Mac and the VM window does not work
+# (2026-11-30). Prints one name per line. $1: the list file, $2: "vm" when running in a virtual machine.
 pfsm_extra_packages() {
-  local list="$1" where="$2" pkg
-  if [ -f "${list}" ]; then
-    while IFS= read -r pkg || [ -n "${pkg}" ]; do
-      pkg="${pkg%%#*}"
-      pkg="${pkg//[[:space:]]/}"
-      [ -n "${pkg}" ] && echo "${pkg}"
-    done < "${list}"
+  local list="$1" where="$2"
+  {
+    if [ -f "${list}" ]; then
+      _pfsm_read_package_list "${list}" 1
+    fi
+    [ "${where}" = "vm" ] && echo "spice-vdagent"
+  } | awk '!seen[$0]++'
+  if [ -f "$(pfsm_user_home)/bin/package.list" ]; then
+    echo "!! $(pfsm_user_home)/bin/package.list is no longer read; link it as your extra list in the Control Center (Device, Data and Service > Extra packages)." >&2
   fi
-  [ "${where}" = "vm" ] && echo "spice-vdagent"
   return 0
+}
+
+# The stellarmate home, also under sudo or as root (pifinder_home would then be /home/root).
+pfsm_user_home() {
+  if [ -d "${pifinder_home}/PiFinder_Stellarmate" ]; then echo "${pifinder_home}"; else echo "/home/stellarmate"; fi
+}
+
+# $1: list file, $2: 1 to follow @include lines (only for the top-level list).
+_pfsm_read_package_list() {
+  local list="$1" follow="$2" pkg inc count
+  while IFS= read -r pkg || [ -n "${pkg}" ]; do
+    pkg="${pkg%%#*}"
+    if [[ "${pkg}" =~ ^[[:space:]]*@include[[:space:]]+(.*[^[:space:]])[[:space:]]*$ ]]; then
+      inc="${BASH_REMATCH[1]}"
+      [ "${follow}" = 1 ] || { echo "!! ${list}: nested @include ${inc} ignored." >&2; continue; }
+      [[ "${inc}" == "~/"* ]] && inc="$(pfsm_user_home)/${inc#\~/}"
+      if [ -f "${inc}" ]; then
+        local names
+        names="$(_pfsm_read_package_list "${inc}" 0)"
+        [ -n "${names}" ] && echo "${names}"
+        count="$(printf '%s' "${names}" | grep -c .)"
+        echo ">> Extra package list ${inc}$( [ -L "${inc}" ] && echo " -> $(readlink "${inc}")"): ${count} package(s)." >&2
+      elif [ -L "${inc}" ]; then
+        echo "!! Extra package list ${inc} -> $(readlink "${inc}") not found (moved, or not synced yet) - skipped." >&2
+      else
+        echo ">> No extra package list (${inc}); set one in the Control Center if you want your own programs back." >&2
+      fi
+      continue
+    fi
+    pkg="${pkg//[[:space:]]/}"
+    [ -n "${pkg}" ] && echo "${pkg}"
+  done < "${list}"
 }
 
 # One canonical smos-post-update.sh: ~/bin/smos-post-update.sh used to be an independent copy
@@ -461,6 +499,55 @@ install_smos_post_update_link() {
     mv "${link}" "${link}.old-$(date +%Y%m%d)"
   fi
   ln -sfn "${target}" "${link}"
+}
+
+# The user's extra package list (2026-12-06/07, Axel: "ich hätte erwartet, dass du schon eine Datei angelegt hast"):
+# on first install ~/.config/pifinder_stellarmate/my_packages.list (comment header only, no packages) and the link
+# package.list.local -> it, which bin/package.list @includes. Never touches an existing file or link: the user may have
+# filled the file or linked another one in the Control Center (Device, Data and Service > Extra packages).
+install_extra_package_list() {
+  local dir="${HOME}/.config/pifinder_stellarmate"
+  local file="${dir}/my_packages.list" link="${dir}/package.list.local"
+  mkdir -p "${dir}"
+  if [ ! -e "${file}" ]; then
+    cat > "${file}" <<'LIST'
+# Your extra packages: programs you installed yourself that a StellarMate OS update removes.
+# One package name per line, '#' starts a comment. After every SMOS update they are installed
+# again, in addition to the packages PFSM needs (bin/package.list includes this list).
+# Example:
+# vim
+# tmux
+LIST
+  fi
+  [ -e "${link}" ] || [ -L "${link}" ] || ln -s "${file}" "${link}"
+  return 0
+}
+
+# The root subvolume the NEXT boot takes, as the boot configuration names it (Pi: rootflags=subvol= in
+# /boot/cmdline.txt; $PFSM_CMDLINE for tests). Empty where there is no cmdline.txt (x86). A SMOS update stages a new
+# @system-<version> and points the boot at it while the old system keeps running (2026-12-07, Axel: the Control Center
+# should ask for post-update and restore right after the update, before the reboot).
+pfsm_smos_next_subvol() {
+  local f="${PFSM_CMDLINE:-/boot/cmdline.txt}"
+  [ -r "${f}" ] || return 0
+  grep -o 'rootflags=[^ ]*' "${f}" | head -1 | grep -o 'subvol=[^, ]*' | sed 's/^subvol=//; s|^/||'
+}
+
+# Records that a step before the reboot finished, for the Control Center's card: one file per staged subvolume and step
+# in ~/.local/state/pifinder_stellarmate/smos_steps/<subvolume>.<step> with "rc=<code> at=<epoch>". Nothing is written
+# when no new system is staged. $1: post_update or restore, $2: exit code. Never fails the caller.
+pfsm_mark_smos_step() {
+  local step="$1" rc="$2" next running home dir
+  next="$(pfsm_smos_next_subvol)"
+  running="${PFSM_RUNNING_SUBVOL:-$(findmnt -n -o OPTIONS / 2>/dev/null | grep -o 'subvol=[^,]*' | sed 's/^subvol=//; s|^/||')}"
+  [ -n "${next}" ] && [ "${next}" != "${running}" ] || return 0
+  home="$(pfsm_user_home)"
+  dir="${home}/.local/state/pifinder_stellarmate/smos_steps"
+  mkdir -p "${dir}" 2>/dev/null || return 0
+  printf 'rc=%s at=%s\n' "${rc}" "$(date +%s)" > "${dir}/${next}.${step}" 2>/dev/null || true
+  # written by root (sudo smos-post-update.sh): hand it to the owner of the home folder
+  [ "$(id -u)" -eq 0 ] && chown -R --reference="${home}" "${home}/.local/state/pifinder_stellarmate" 2>/dev/null
+  return 0
 }
 
 # Shutdown hook (smos-pre-reboot-fix.service): only on devices whose root disk carries the
