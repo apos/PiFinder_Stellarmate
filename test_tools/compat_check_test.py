@@ -97,9 +97,19 @@ class Drivers(Base):
 class Others(Base):
     def test_libcamera(self):
         self.assertEqual(cc.check_libcamera(self.ctx({}))["status"], cc.UNKNOWN)
-        self.assertEqual(cc.check_libcamera(self.ctx({"pacman -Q libcamera": (0, "libcamera 0.8.0-1\n")}))["status"], cc.WARN)
+        # libcamera without the binding: PiFinder has no camera
+        self.assertEqual(cc.check_libcamera(self.ctx({"pacman -Q libcamera": (0, "libcamera 0.8.0-1\n")}))["status"], cc.FAIL)
         ok = {"pacman -Q libcamera": (0, "libcamera 0.7.2-64\n"), "pacman -Q python-libcamera": (0, "python-libcamera 0.7.0-3\n")}
         self.assertEqual(cc.check_libcamera(self.ctx(ok))["status"], cc.OK)
+        # SMOS 2.5.0 with the old 0.7.0 pin (2026-12-07, Pi 5): the binding asks for libcamera.so.0.7 -> FAIL
+        stale = {"pacman -Q libcamera": (0, "libcamera 0.8.0-64\n"), "pacman -Q python-libcamera": (0, "python-libcamera 0.7.0-3\n")}
+        self.assertEqual(cc.check_libcamera(self.ctx(stale))["status"], cc.FAIL)
+        # SMOS 2.5.0 with this project's 0.8.0 binding: OK
+        new = {"pacman -Q libcamera": (0, "libcamera 0.8.0-64\n"), "pacman -Q python-libcamera": (0, "python-libcamera 0.8.0-1\n")}
+        self.assertEqual(cc.check_libcamera(self.ctx(new))["status"], cc.OK)
+        # a libcamera nobody tested yet, with a fitting binding: only a warning
+        future = {"pacman -Q libcamera": (0, "libcamera 0.9.1-1\n"), "pacman -Q python-libcamera": (0, "python-libcamera 0.9.0-1\n")}
+        self.assertEqual(cc.check_libcamera(self.ctx(future))["status"], cc.WARN)
 
     def test_kstars(self):
         self.assertEqual(cc.check_kstars(self.ctx({"qdbus6": (0, "property\n")}))["status"], cc.OK)

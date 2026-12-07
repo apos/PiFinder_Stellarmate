@@ -431,6 +431,37 @@ install_smos_update_guard() {
   systemctl --user daemon-reload 2>/dev/null || true
 }
 
+# The python-libcamera package that matches the installed libcamera (Pi only). The Python binding links against
+# libcamera.so.<major>.<minor>, so it must come from the same minor version: SMOS 2.4.0 ships libcamera 0.7.x,
+# SMOS 2.5.0 libcamera 0.8.0 (smos repo, without Python binding). Every package in packages/ is built with
+# pybind11 2.x (no smart_holder, which picamera2 from pip cannot handle). Found 2026-12-07 on the Pi 5: after the
+# SMOS 2.5.0 update the pinned 0.7.0 binding asked for libcamera.so.0.7, PiFinder fell back to its debug camera
+# and the restore still said "No critical warnings". Prints the package path, nothing when none fits.
+# $1: the packages/ directory of this repo.
+pfsm_python_libcamera_pkg() {
+  local dir="$1" ver mm f
+  ver=$(pacman -Q libcamera 2>/dev/null | awk '{print $2}')
+  mm=$(echo "${ver}" | cut -d. -f1,2)
+  [ -n "${mm}" ] || return 0
+  for f in "${dir}"/python-libcamera-"${mm}".*-aarch64.pkg.tar.* /var/cache/pacman/pkg/python-libcamera-"${mm}".*-aarch64.pkg.tar.*; do
+    case "${f}" in *.sig) continue ;; esac
+    [ -f "${f}" ] && { echo "${f}"; return 0; }
+  done
+  return 0
+}
+
+# Checks that the Python binding loads against the installed libcamera (the thing PiFinder's camera needs).
+# Adds a critical warning when it does not. Returns 0 when it loads.
+pfsm_check_python_libcamera() {
+  local err
+  if err=$(python3 -c 'import libcamera' 2>&1); then
+    echo "  ✅ python-libcamera loads (libcamera $(pacman -Q libcamera 2>/dev/null | awk '{print $2}'))"
+    return 0
+  fi
+  add_warning "PiFinder cannot use the camera: python-libcamera does not load with libcamera $(pacman -Q libcamera 2>/dev/null | awk '{print $2}') ($(echo "${err}" | tail -1)). PiFinder falls back to its debug camera."
+  return 1
+}
+
 # The extra programs a SMOS update wipes and the post-update restore installs again: one name per line of
 # bin/package.list, blank lines and # comments (also after a name) skipped. A line "@include PATH" reads a
 # second list, one level deep (an @include inside it is ignored): bin/package.list includes

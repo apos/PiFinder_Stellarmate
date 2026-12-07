@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Fixed
+
+- **PiFinder's camera on SMOS 2.5.0** (2026-12-07, Pi 5). SMOS 2.5.0 ships libcamera 0.8.0 without a Python binding; the binding PFSM pinned for SMOS 2.4.0 (python-libcamera 0.7.0) asks for `libcamera.so.0.7`, so PiFinder logged `Real camera init failed (libcamera.so.0.7: ...) - falling back to debug camera` and ran on its debug camera, while `rpicam-still` worked. The restore said "No critical warnings". New package `packages/python-libcamera-0.8.0-1-aarch64.pkg.tar.xz`, built from exactly the installed libcamera source (raspberrypi/libcamera `670581c2`) with pybind11 2.13, so it uses no `smart_holder` (which picamera2 from pip cannot handle); recipe in `packages/python-libcamera-0.8/PKGBUILD`. Setup and restore pick the package that matches the installed libcamera (`pfsm_python_libcamera_pkg`: 0.7 → 0.7.0, 0.8 → 0.8.0) and then check that `import libcamera` works - a **critical warning** if not. The old check compared only the major version (0 for both) and never fired. `compat_check.py`: a python-libcamera that does not fit libcamera, or none at all, is now FAIL; 0.7 and 0.8 count as tested.
+
 ### Changed
 
 - README / README_de, *Status of 3.6.0*: the first night under the real sky is recorded (2026-12-05, M33 on the Raspberry Pi 5 with PFSM 3.4.0, SMOS 2.4.0, OnStep mount, Ekos, StellarMate app and SkySafari; the PiFinder camera solved the real sky all night). The release note no longer says "not tested under the real sky"; the rows *Real mount* and *Camera and sky* say what that night covered and what is still open (Mount Bridge functions on their own, libcamera 0.8.0 under SMOS 2.5.0).
