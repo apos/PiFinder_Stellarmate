@@ -119,6 +119,7 @@ RESULT_FILE = REPO_ROOT / ".gui_setup.result"
 RUN_RC_FILE = REPO_ROOT / ".gui_setup.rc"
 RUN_STATE_FILE = REPO_ROOT / ".gui_setup.run.json"
 RUN_WRAPPER_NAME = "pfsm-cc-run"  # $0 of the wrapper's "bash -c", identifies it in /proc
+# (Live-tested 2026-12-07 on stellarmate-vm: an update that changes this file restarts the Control Center mid-run.)
 STATUS_PAGE = GUI_DIR / "status_page.html"
 HELP_PAGE = GUI_DIR / "help.html"
 # 2026-09-01, basic-memory pifinder-stellarmate/00106, issue #240: unlike
