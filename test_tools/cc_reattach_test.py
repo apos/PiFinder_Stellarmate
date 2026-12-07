@@ -5,7 +5,8 @@ self-update the Control Center must load the new version right away, and the run
 Checks, all with temporary files and a fake setup script (no systemctl, no real setup):
   1. server._start_run: the run writes into the log file (not a pipe), RUN_STATE_FILE names it, the wrapper writes the exit
      code into RUN_RC_FILE; phases, log lines, critical warnings and the exit code arrive as before; the state file is gone
-     at the end; no restart when the checkout is still the code this process loaded, a restart ("after_run") when not
+     at the end; every successful run restarts the Control Center and writes the result file for the "finished
+     successfully" banner (as before 3.6.3 - 3.6.3 dropped that when the code was unchanged, Axel 2026-12-07)
   2. server._reattach_run: a run started by "another" Control Center process is shown again - the log so far, the phase
      reached - and followed to its end; a CC_RESTART marker already in the log is ignored, a new one sets restart_reason
      "mid_run"; a leftover state file of a dead run without exit code is removed
@@ -86,17 +87,13 @@ with tempfile.TemporaryDirectory() as tmp:
 
     fake.write_text("#!/usr/bin/env bash\necho done\nexit 0\n")
     server._start_run("update")
-    ok(wait_until(lambda: not server._running), "successful run ended")
-    ok(server._exit_code == 0 and not restarts, "same code as loaded: no restart after the run")
-
-    server._CC_CODE_HEAD = "0" * 40
-    server._start_run("update")
-    ok(wait_until(lambda: not server._running) and wait_until(lambda: restarts), "other code than loaded: restart after the run")
-    ok(server._cc_restart_reason == "after_run" and server.RESULT_FILE.exists(), "reason after_run, result file written")
+    ok(wait_until(lambda: not server._running) and wait_until(lambda: restarts), "successful run, code unchanged: restart after the run")
+    ok(server._cc_restart_reason == "after_run" and server.RESULT_FILE.exists(), "reason after_run, result file written (banner)")
+    summary = server._consume_result_file()
+    ok(summary["available"] and "done" in summary["log_tail"], "banner data: available, log tail")
     restarts.clear()
     server._cc_restart_pending = False
     server._cc_restart_reason = None
-    server._CC_CODE_HEAD = server._git_head()
 
     # 2. a run that "another" Control Center process started
     fake.write_text(
@@ -131,7 +128,7 @@ with tempfile.TemporaryDirectory() as tmp:
     ok(wait_until(lambda: server._cc_restart_pending) and server._cc_restart_reason == "mid_run", "new restart marker: mid_run")
     ok(wait_until(lambda: not server._running), "reattached run ended")
     ok(server._exit_code == 0, f"exit code from the exit code file (got {server._exit_code})")
-    ok(not restarts, "no restart after a run whose code this process already runs")
+    ok(wait_until(lambda: restarts) and server.RESULT_FILE.exists(), "after a mid-run restart too: restart after the run, banner data")
     ok(any("restarted with the new version" in l for l in server._lines), "log says the Control Center was restarted")
     other.wait()
     server._cc_restart_pending = False

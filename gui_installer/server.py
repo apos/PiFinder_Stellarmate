@@ -395,22 +395,8 @@ def _git_head():
 
 
 # The PiFinder_Stellarmate commit whose code this process loaded. A run gets it (PFSM_CC_CODE_HEAD), so the setup can tell
-# whether its self-update or branch switch changed the Control Center; at the end of a run this process restarts only when
-# the checkout is no longer this commit.
+# whether its self-update or branch switch changed the Control Center.
 _CC_CODE_HEAD = _git_head()
-_CC_STARTED_AT = time.time()
-
-
-def _cc_code_stale():
-    """Does the checkout hold other Control Center code than this process loaded? Another commit, or (development on the
-    device, uncommitted edits) a file of gui_installer/ changed on disk since this process started."""
-    head = _git_head()
-    if head is None or head != _CC_CODE_HEAD:
-        return True
-    try:
-        return any(f.stat().st_mtime > _CC_STARTED_AT for f in GUI_DIR.iterdir() if f.suffix in (".py", ".html"))
-    except OSError:
-        return True
 
 _mode_action_running = False  # True while fake_mode.sh start/stop is in flight
 _mode_lines = []  # fake_mode.sh's own stdout/stderr, shown in the shared Terminal tile
@@ -4991,9 +4977,12 @@ def _follow_run(pid, proc=None, reattached=False):
         restart = False
         with _lock:
             _running = False
-            # The run may have landed on different PiFinder_Stellarmate code (branch switch, self-update): restart to load it,
-            # unless this process already runs that code (it was restarted in the middle of the run, or nothing changed).
-            if _exit_code == 0 and _cc_code_stale():
+            # Every successful run restarts this process, as before 3.6.3: the run may have landed on different
+            # PiFinder_Stellarmate code (branch switch, self-update), and the restart is what shows the user the
+            # "finished successfully" banner with the log tail (RESULT_FILE -> /last_run_summary). 3.6.3 restarted only when
+            # the code was stale, which silently dropped that banner (Axel 2026-12-07: "Du kannst nicht einfach Features
+            # wegoptimieren") - so: always, also after a restart in the middle of the run.
+            if _exit_code == 0:
                 _cc_restart_pending = True
                 _cc_restart_reason = "after_run"
                 _write_result_file(had_critical_warnings=_had_critical_warnings)
