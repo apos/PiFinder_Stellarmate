@@ -2682,8 +2682,8 @@
 <div id="cc-restart-overlay">
   <div id="cc-restart-overlay-box">
     <div class="spinner"></div>
-    <p><strong>Update complete.</strong></p>
-    <p>Restarting the Control Center to load the new version&hellip;</p>
+    <p><strong id="cc-restart-title">Update complete.</strong></p>
+    <p id="cc-restart-text">Restarting the Control Center to load the new version&hellip;</p>
     <p class="cc-restart-detail">This page will reload automatically once it's back.</p>
   </div>
 </div>
@@ -6841,9 +6841,15 @@ async function watchForServerLoss() {
 // actually answers.
 let ccRestarting = false;
 
-function enterCcRestartingState() {
+function enterCcRestartingState(reason) {
   if (ccRestarting) return;
   ccRestarting = true;
+  if (reason === 'mid_run') {
+    // The setup updated the Control Center's own code and restarts it while the run goes on (bin/cc_restart.sh); the new
+    // process picks the run up, and after the reload this page shows it again.
+    document.getElementById('cc-restart-title').textContent = 'The Control Center was updated.';
+    document.getElementById('cc-restart-text').textContent = 'Restarting it to load the new version - the run continues and shows again after the reload\u2026';
+  }
   document.getElementById('cc-restart-overlay').style.display = 'flex';
   waitForControlCenterRestart();
 }
@@ -6883,7 +6889,7 @@ async function watchForNewRun() {
         // tab was idle when it finished), but the restart is happening
         // regardless, so hand off here too instead of leaving the idle
         // watcher to just keep silently failing against a dead process.
-        enterCcRestartingState();
+        enterCcRestartingState(data.restart_reason);
         return;
       }
       if (data.running) {
@@ -8100,7 +8106,7 @@ async function pollLog() {
     // success screen, which would be showing stale-by-the-time-you-read-it
     // buttons for a process that's about to die anyway.
     setPolling(false);
-    enterCcRestartingState();
+    enterCcRestartingState(data.restart_reason);
     return;
   }
   if (data.lines.length > 0) {
