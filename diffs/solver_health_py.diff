@@ -1,0 +1,14 @@
+--- python/PiFinder/solver.py.orig
++++ python/PiFinder/solver.py
+@@ -1083,6 +1083,11 @@
+                         "File %s, extracted %d centroids in %.2fms"
+                         % ("camera", len(centroids), t_extract)
+                     )
++                    # PiFinder_Stellarmate: how many stars the picture held, for the Control Center's reason why nothing solves
++                    try:
++                        shared_state.note_star_extraction(last_solve_attempt, len(centroids))
++                    except Exception as e:
++                        logger.debug("star count not recorded: %s", e)
+ 
+                     solution: dict = {}
+ 

@@ -89,11 +89,15 @@ with tempfile.TemporaryDirectory() as tmp:
     server._start_run("update")
     ok(wait_until(lambda: not server._running) and wait_until(lambda: restarts), "successful run, code unchanged: restart after the run")
     ok(server._cc_restart_reason == "after_run" and server.RESULT_FILE.exists(), "reason after_run, result file written (banner)")
+    # the page reloads while this (old) process still runs: it must not take the banner away from the new one
+    early = server._consume_result_file()
+    ok(not early["available"] and server.RESULT_FILE.exists(), "restart pending: old process keeps the banner data")
+    restarts.clear()
+    server._cc_restart_pending = False   # = the new process
+    server._cc_restart_reason = None
     summary = server._consume_result_file()
     ok(summary["available"] and "done" in summary["log_tail"], "banner data: available, log tail")
-    restarts.clear()
-    server._cc_restart_pending = False
-    server._cc_restart_reason = None
+    ok(not server._consume_result_file()["available"] and not server.RESULT_FILE.exists(), "banner data is read once")
 
     # 2. a run that "another" Control Center process started
     fake.write_text(

@@ -37,6 +37,11 @@ m = T.gscSimTileModel(running({ state: 'waiting', test_mode: null, solve_source:
 ok(!m.on && m.pending && m.sub === 'waiting for PiFinder' && /not answering/.test(m.note), 'PiFinder not answering: waiting, pending');
 m = T.gscSimTileModel(running({ state: undefined, solve_source: 'CAM' }));
 ok(!m.on && m.pending, 'an older server without a state: running counts as starting, never as on');
+m = T.gscSimTileModel(running({ state: 'stalled', solve_age: 47.4 }));
+ok(!m.on && m.pending && m.dot === 'dot-yellow' && m.sub === 'no solve for 47 s', 'last solve too old: yellow, says how long, not on');
+ok(m.chips.length === 4 && m.chips[2].text === 'Solving: stalled' && !m.chips[2].ok && m.chips[2].mark === '\u2717', 'stalled: the solving mark is crossed');
+ok(m.chips.filter((c) => c.ok).length === 3 && /stopped solving/.test(m.note), 'stalled: the other three stay, one sentence says what is wrong');
+ok(/holds no stars/.test(T.gscSimTileModel(running({ state: 'stalled', solve_problem: 'no_stars' })).note), 'stalled with a cause: the note names it');
 for (const st of ['starting', 'restoring', 'waiting']) {
   const x = T.gscSimTileModel(running({ state: st }));
   ok(!x.chips.some((c) => /off/.test(c.text)), 'state ' + st + ': no chip says off');

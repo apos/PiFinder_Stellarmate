@@ -5,6 +5,17 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+## [3.6.5] - 2026-12-08
+
+### Changed
+
+- Control Center: the card "No solve active" came far too early and said nothing about the reason (2026-12-07, Axel). It now appears after 45 s and names the cause: "No stars in the picture", "No picture from the camera" (also when PiFinder could not open a camera and shows test pictures) or "Solver is not responding" (with "Restart PiFinder"). Stars in the picture without a match show no card, as before. The Solve badge follows the same judgement every 2 s (it was up to 20 s behind) and is yellow, not red, while PiFinder is still at work. The drift badge turns to "waiting for solve" at the same moment the Solve badge stops being green, also while the Mount Bridge still reports a value (before: "Reconnecting…", and only once the Mount Bridge itself had stopped). The GSC simulation tile names the cause too, and the card no longer offers "Start GSC simulation" (a toggle) while the simulation runs. For this PiFinder reports in `/api/status` the age of the last picture and solve attempt, the stars found and a replaced camera (`solve_health`; `diffs/`, new `solver_health_py.diff`) - an update is needed; a PiFinder without the report behaves as before.
+
+### Fixed
+
+- Control Center: the green banner "The run you were watching ... finished successfully" was still missing after an update (2026-12-07, Axel). The page reloads about half a second after a run ends, but the old Control Center process lives 2 s longer: it handed out the result for a moment and deleted it, and the restarted one had nothing to show. A process that is about to restart now leaves the result alone.
+- Control Center: the tile "Real Hardware + GSC Simulation" stayed green, "running, solving the simulated sky", although nothing had been solved for a long time (the rest of #386). After 45 s without a solve it turns yellow, "no solve for N s", with "Solving: stalled". 45 s, because a sleeping PiFinder takes a picture every 30 s only.
+
 ## [3.6.4] - 2026-12-07
 
 ### Fixed
