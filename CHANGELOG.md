@@ -5,6 +5,8 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+## [3.6.0] - 2026-12-07
+
 ### Added
 
 - Control Center: a SMOS update is recognized **before the reboot** (Axel 2026-12-07). On a Pi the updater points `/boot/cmdline.txt` (`rootflags=subvol=@system-<version>`) at the new system while the old one keeps running; the Control Center reads that file on its existing poll (every 30 s, every 5 s while something is pending) and shows a card: yellow "SMOS 2.5.0 is installed, not booted yet" with post-update, reboot and - after the reboot - restore; red "Don't reboot" when the boot would name a disk that is not there (`root=LABEL=SM_ROOT` on a `_NVE`/`_NVM` disk, issue #561); blue "Ready to reboot" once the post-update is done. **Run post-update...** asks twice and runs the new `bin/smos_before_reboot.sh`. The post-update records its result per staged system in `~/.local/state/pifinder_stellarmate/smos_steps/`. x86 boots the update cleanly and keeps the card after the reboot.
