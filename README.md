@@ -4,14 +4,15 @@
 
 ![PiFinder mounted on a telescope under the night sky](docs/images/readme/PiFinder.jpg)
 
-> ### 🚀 **Release note — v3.6.2**
+> ### 🚀 **Release note — v3.6.3**
 >
-> **v3.6.2:** the setup no longer warns "SMOS 2.5.0 is NEWER than tested version" - SMOS 2.5.0 and 2.4.0 both count
+> **v3.6.3:** when an update changes the Control Center itself, it restarts right after the self-update and the running
+> update shows again by itself (from the next update on). **v3.6.2:** the setup no longer warns "SMOS 2.5.0 is NEWER than tested version" - SMOS 2.5.0 and 2.4.0 both count
 > as tested. **v3.6.1:** fix for PiFinder's camera on StellarMate OS 2.5.0 on a Raspberry Pi.** Since SMOS 2.5.0 (libcamera 0.8.0) PiFinder
 > could not open the camera and ran on its debug camera, without a warning. 3.6.1 installs a fitting camera library
 > (python-libcamera 0.8.0) and warns when the camera library does not load. **If your Pi runs SMOS 2.5.0: run Update in
 > the Control Center.** **Still not stable** (one night under the real sky so far) - please read
-> [Status of 3.6.2](#status-of-362-not-stable-yet) first.
+> [Status of 3.6.3](#status-of-363-not-stable-yet) first.
 >
 > **Supported StellarMate OS:** 2.5.0 and 2.4.0 (Pi 4, Pi 5, x86). Do not update to a newer StellarMate OS before this page
 > lists it: an OS update can change libraries PiFinder depends on (as libcamera did with 2.5.0).
@@ -96,9 +97,9 @@ astrophotography, EAA, and full equipment control. The setup script automates th
 
 ---
 
-## Status of 3.6.2: not stable yet
+## Status of 3.6.3: not stable yet
 
-3.6.2 is a release for people who want to help testing. It has been used for **one night under the real sky** (see below); more nights, a fresh installation and other setups are still missing.
+3.6.3 is a release for people who want to help testing. It has been used for **one night under the real sky** (see below); more nights, a fresh installation and other setups are still missing.
 
 | Area | State |
 |---|---|
@@ -128,7 +129,7 @@ Everything else that is open: [issues](https://github.com/apos/PiFinder_Stellarm
 
 ## Table of Contents
 
-1. [Status of 3.6.2](#status-of-362-not-stable-yet)
+1. [Status of 3.6.3](#status-of-363-not-stable-yet)
 2. [Quick Start](#quick-start)
 3. [Key Features & Changes](#key-features--changes)
 4. [Use Cases and HowTo Videos](#use-cases-and-howto-videos)

@@ -5,6 +5,8 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+## [3.6.3] - 2026-12-07
+
 ### Changed
 
 - Control Center: when a setup / update run changes the Control Center's own code (self-update or branch switch, something under `gui_installer/` differs), the setup restarts the Control Center **right after the self-update**, not only after the run (2026-12-07, Axel: only then does the run use the new version). The run goes on; the page shows "The Control Center was updated - the run continues", reloads, and shows the run again by itself - log so far, step reached, warnings - until its end. For that the run writes its output into `.gui_setup.log` instead of a pipe to the Control Center (a restart broke the pipe), a small wrapper writes the exit code into `.gui_setup.rc`, and `.gui_setup.run.json` names the run so that the new process picks it up (`_reattach_run`). New `bin/cc_restart.sh` (only for a run started by a Control Center that can do this, once per run). After a run the Control Center restarts only when its code is no longer the code it loaded (another commit, or a changed file of `gui_installer/`). The first update from 3.6.2 still restarts after the run, as before. Test: `test_tools/cc_reattach_test.py` (offline regression).
