@@ -22,8 +22,10 @@ from pathlib import Path
 OK, WARN, FAIL, UNKNOWN = "ok", "warn", "fail", "unknown"
 SEVERITY = {OK: 0, UNKNOWN: 1, WARN: 2, FAIL: 3}
 
-# libcamera major.minor the camera setup was tested with (restore_after_smos_update.sh pins python-libcamera 0.7.0 as well).
-EXPECTED_LIBCAMERA = "0.7"
+# libcamera major.minor versions the camera setup was tested with: 0.7 (SMOS 2.4.0, python-libcamera 0.7.0) and 0.8
+# (SMOS 2.5.0, python-libcamera 0.8.0 built by this project, packages/python-libcamera-0.8). The Python binding must
+# come from the same major.minor as libcamera itself, else PiFinder falls back to its debug camera (2026-12-07, Pi 5).
+TESTED_LIBCAMERA = ("0.7", "0.8")
 PFSM_DRIVERS = ["indi_pifinder_lx200", "indi_pifinder_mount_bridge", "indi_pifinder_simulator", "indi_lx200_OnStep"]
 KSTARS_CLOCK_ACTION = "/kstars/MainWindow_1/actions/clock_realtime"
 REINSTALL = "Run Install or Update in the Control Center."
@@ -128,11 +130,18 @@ def check_libcamera(ctx: Context):
     py = _installed_version(ctx, "python-libcamera")
     if not lib and not py:
         return result("libcamera", title, UNKNOWN, "libcamera is not installed (no camera on this device).")
-    wrong = [f"{n} {v}" for n, v in (("libcamera", lib), ("python-libcamera", py)) if v and _mm(v) != EXPECTED_LIBCAMERA]
-    if wrong:
+    if lib and not py:
+        return result("libcamera", title, FAIL,
+                      f"libcamera {lib} without python-libcamera: PiFinder cannot use the camera (it falls back to its debug camera).",
+                      REINSTALL)
+    if lib and py and _mm(py) != _mm(lib):
+        return result("libcamera", title, FAIL,
+                      f"python-libcamera {py} does not fit libcamera {lib}: PiFinder cannot use the camera (it falls back to its debug camera).",
+                      REINSTALL + " It installs the matching python-libcamera from packages/.")
+    if lib and _mm(lib) not in TESTED_LIBCAMERA:
         return result("libcamera", title, WARN,
-                      f"{', '.join(wrong)}; the camera was tested with {EXPECTED_LIBCAMERA}.x. A changed major version can stop PiFinder's camera.",
-                      "Check the camera with Test Hardware before an observing night; see the libcamera notes in bin/restore_after_smos_update.sh.")
+                      f"libcamera {lib}; the camera was tested with {' and '.join(v + '.x' for v in TESTED_LIBCAMERA)}.",
+                      "Check the camera with Test Hardware before an observing night; see packages/README.md.")
     return result("libcamera", title, OK, f"libcamera {lib}, python-libcamera {py}.")
 
 
