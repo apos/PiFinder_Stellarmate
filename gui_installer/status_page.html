@@ -11991,7 +11991,7 @@ function smosRestoreCard(info, confirm, polling) {
   }
   return { id: 'smos-update', category: 'pifinder', title,
     text: 'The update reset the root filesystem. The restore (<code>restore_after_smos_update.sh</code>) puts back packages, services, INDI drivers and the Control Center. ' +
-      'On a Pi run <code>smos-post-update.sh</code> before the reboot first (boot configuration).' +
+      'On a Pi <code>smos-post-update.sh</code> belongs before the reboot (boot configuration); the device is up again, so the restore is the step now.' +
       extraPackagesRestoreLine(typeof extraPackagesLast === 'undefined' ? null : extraPackagesLast) + err,
     buttons: [{ label: 'Start restore\u2026', onclick: 'smosRestoreAsk()', action: 'smos-restore-ask' }] };
 }
@@ -12014,7 +12014,7 @@ function smosStagedCard(info, confirm, polling) {
   else if (st && st.rc === 0) { dot = 'dot-green'; state = `: done ${hhmm(st)}`; }
   else if (st) { dot = 'dot-red'; state = `: failed ${hhmm(st)} (code ${st.rc})`; }
   const steps = `<div class="smos-step"><span class="status-dot ${dot}"></span>1. Post-update${state} (<code>smos-post-update.sh</code>): boot configuration of the new system, WireGuard</div>` +
-    `<div class="smos-step"><span class="status-dot ${s.ready ? 'dot-green' : 'dot-idle'}"></span>2. Reboot through StellarMate Tools</div>` +
+    `<div class="smos-step"><span class="status-dot ${s.ready ? 'dot-yellow' : 'dot-idle'}"></span>2. Reboot through StellarMate Tools${s.ready ? ': next' : ''}</div>` +
     '<div class="smos-step"><span class="status-dot dot-idle"></span>3. After the reboot: restore (<code>restore_after_smos_update.sh</code>): PiFinder, Control Center, INDI drivers, packages</div>';
   const where = `<div class="smos-step-note">Seen in <code>/boot/cmdline.txt</code>: next boot <code>${esc(s.next)}</code>, running <code>${esc(s.running_subvol)}</code>.</div>`;
   const err = smosRestoreError ? ` <b>${esc(smosRestoreError)}</b>` : '';

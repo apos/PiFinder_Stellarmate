@@ -39,8 +39,12 @@ ok(/dot-red"><\/span>1\. Post-update: failed/.test(c.text) && /code 1/.test(c.te
 c = T.smosRestoreCard(info(staged({ ready: true, steps: { post_update: { rc: 0, at: 1765000000 } } })), false, false);
 ok(c.tone === 'info' && c.title === 'Ready to reboot into SMOS 2.5.0' && c.buttons.length === 0 && /StellarMate Tools/.test(c.text) && /offers the restore/.test(c.text),
    'post-update done: blue, Ready to reboot, restore after it');
+ok(/dot-yellow"><\/span>2\. Reboot through StellarMate Tools: next/.test(c.text) && !/dot-green"><\/span>2\./.test(c.text),
+   'post-update done: the reboot step is next (yellow), not done (green)');
 c = T.smosRestoreCard(info(null, { pending: true, current: '2.5.0', recorded: '2.4.0' }), false, false);
 ok(c.title === 'SMOS was updated (2.4.0 → 2.5.0)' && /restore_after_smos_update\.sh/.test(c.text), 'after the reboot: the restore card');
+ok(!/run <code>smos-post-update\.sh<\/code> before the reboot first/.test(c.text) && /the restore is the step now/.test(c.text),
+   'after the reboot: no "run the post-update first", the restore is the step');
 
 console.log(`\n${failed ? 'FAILED' : 'PASSED'}: ${failed} failure(s)`);
 process.exit(failed ? 1 : 0);

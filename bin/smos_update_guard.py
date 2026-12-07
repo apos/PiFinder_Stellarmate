@@ -113,7 +113,7 @@ BODY_OFFER = """<div class="card">
  <h1>&#9888; SMOS was updated (%(recorded)s &rarr; %(current)s)</h1>
  <p>The update reset the root filesystem, which removed the PiFinder Control Center, the INDI drivers and related system
  setup. The restore (<code>restore_after_smos_update.sh</code>) puts them back; it takes a few minutes and this page switches
- to the Control Center when it is done. On a Pi run <code>smos-post-update.sh</code> before the reboot first (boot configuration).</p>
+ to the Control Center when it is done. On a Pi <code>smos-post-update.sh</code> belongs before the reboot (boot configuration); the device is up again, so the restore is the step now.</p>
  <p><button id="ask">Start restore&hellip;</button></p>
  <div id="confirm">
   <p>Run <code>restore_after_smos_update.sh</code> now? It rebuilds the INDI drivers and restarts the Control Center.</p>
