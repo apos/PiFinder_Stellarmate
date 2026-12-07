@@ -8312,7 +8312,7 @@ def main():
     global _server, _hwtest_running
     _server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
     if _reattach_run():
-        print("Picked up a setup/restore run that a previous Control Center process started.")
+        print("Picked up a setup/restore run that a previous Control Center process started.", flush=True)
     print(f"PiFinder setup GUI listening on http://0.0.0.0:{PORT}/ (all interfaces)")
     # Run Test Hardware once automatically on every Control Center start
     # (not just on a manual button click) - the tile would otherwise sit on
