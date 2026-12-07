@@ -3983,6 +3983,8 @@ let lastKnownDriftArcmin = null;
 // last poll that carried it - replaces every Date.now()-based computation
 // below, which mixed the VIEWING DEVICE's clock into a Pi-stamped timestamp.
 let lastSolveSuccessAgeSec = null;
+let lastSolveFake = false;
+let _lastDriftArgs = null;     // so that the drift badge changes together with the Solve badge
 let lastSolveProblem = null;   // why nothing gets solved, from PiFinder's own report (gui_installer/solve_health.py), or null
 // pifinder.service's raw systemd state (from refreshMode()'s own poll,
 // every 5s) - read by updatePiFinderStatusAndWizardLink()'s wait overlay
@@ -4561,7 +4563,9 @@ function applySolveStatus(data) {
     if (typeof data.last_solve_success === 'number') lastSolveSuccessTime = data.last_solve_success;
     if (typeof data.last_solve_success_age_sec === 'number') lastSolveSuccessAgeSec = data.last_solve_success_age_sec;
     lastSolveProblem = data.solve_problem || null;
+    lastSolveFake = data.fake_solve_active === true;
     updateSimReadinessLine(); // only here does lastSolveSource change
+    if (_lastDriftArgs) updateDriftBadge(..._lastDriftArgs);
   }
   // While Injected Solve is active, solve_source still reports "CAM" (the
   // injection is applied as a solve internally) or drifts to "IMU" as real
@@ -4626,6 +4630,13 @@ const SOLVE_PROBLEM_BADGE = {
   solver_stuck: 'the solver is not responding',
   no_stars: 'no stars in the picture - normal indoors/no sky view',
 };
+// Is the Solve badge not green for a reason that also makes the drift number worthless? Then the drift badge says "waiting for
+// solve" at the same moment, also while the Mount Bridge still reports a value. Injected and motion-sensor positions are left to
+// the driver.
+function driftWaitsForSolve(solve) {
+  if (solve.fake || solve.source === null || solve.source === 'IMU') return false;
+  return !!solve.problem || solve.source !== 'CAM' || solve.age === null || solve.age < 0 || solve.age > 5;
+}
 function noSolveCard(problem, simulationRunning) {
   const sim = simulationRunning ? '' : ' Or start a simulation: the GSC simulation tests the real solver and the whole chain, the other two skip the solver.';
   switch (problem) {
@@ -9079,6 +9090,7 @@ function formatDrift(driftArcmin) {
 }
 
 function updateDriftBadge(driftArcmin, threshold, driftState) {
+  _lastDriftArgs = [driftArcmin, threshold, driftState];
   const badge = document.getElementById('mb-drift-badge');
   if (driftArcmin === null || driftArcmin === undefined) {
     badge.style.display = 'none';
@@ -9098,10 +9110,11 @@ function updateDriftBadge(driftArcmin, threshold, driftState) {
   // in full red alert. "Idle" now shows the value muted/neutral instead of
   // colour-coded, matching the dot-unconfirmed convention used elsewhere
   // for the same driver state.
-  if (driftState === 'Idle') {
+  const noSolve = driftWaitsForSolve({ fake: lastSolveFake, source: lastSolveSource, age: lastSolveSuccessAgeSec, problem: lastSolveProblem });
+  if (driftState === 'Idle' || noSolve) {
     document.getElementById('mb-drift-value').textContent = formatDrift(driftArcmin);
     // The driver freezes the drift while PiFinder's solve is not fresh: say that. With a fresh solve it is something else.
-    const waiting = lastSolveProblem || lastSolveSource !== 'CAM' || lastSolveSuccessAgeSec === null || lastSolveSuccessAgeSec > 3;
+    const waiting = noSolve || lastSolveSource !== 'CAM' || lastSolveSuccessAgeSec === null || lastSolveSuccessAgeSec > 3;
     document.getElementById('mb-drift-label').textContent = waiting ? 'waiting for solve' : 'Reconnecting…';
     badge.classList.add('mb-drift-reconnecting');
     return;

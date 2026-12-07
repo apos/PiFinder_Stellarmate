@@ -7,7 +7,7 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'gui_installer', 'status
 const a = html.indexOf('// ---- no-solve card (begin) ----');
 const b = html.indexOf('// ---- no-solve card (end) ----');
 if (a < 0 || b < 0) { console.error('markers not found'); process.exit(2); }
-const T = new Function(html.slice(a, b) + '\nreturn { noSolveCard, SOLVE_PROBLEM_BADGE };')();
+const T = new Function(html.slice(a, b) + '\nreturn { noSolveCard, SOLVE_PROBLEM_BADGE, driftWaitsForSolve };')();
 let failed = 0;
 function ok(cond, msg) { if (!cond) { failed++; console.error('FAIL: ' + msg); } else console.log('ok:   ' + msg); }
 
@@ -20,6 +20,13 @@ ok(['no_stars', 'no_picture', null].every((p) => /start a simulation/.test(T.noS
    'a running simulation is not offered again');
 ok(T.noSolveCard(null, false).title === 'No solve active', 'a PiFinder without causes: the card as before');
 ok(['no_camera', 'no_picture', 'solver_stuck', 'no_stars'].every((p) => T.SOLVE_PROBLEM_BADGE[p]), 'the Solve badge has words for every cause');
+
+const solve = (o) => T.driftWaitsForSolve(Object.assign({ fake: false, source: 'CAM', age: 0.4, problem: null }, o));
+ok(!solve({}), 'solving: the drift shows its value');
+ok(solve({ problem: 'no_camera' }), 'camera replaced, test picture still solved: drift waits at once, like the Solve badge');
+ok(solve({ age: 8 }) && solve({ source: 'CAM_FAILED', age: 60 }), 'gap or no match: drift waits');
+ok(!solve({ fake: true, age: 60 }) && !solve({ source: 'IMU', age: 60 }) && !solve({ source: null, age: null }), 'injected, motion sensor, nothing known yet: left to the driver');
+ok(/driftState === 'Idle' \|\| noSolve/.test(html) && /if \(_lastDriftArgs\) updateDriftBadge/.test(html), 'the drift badge uses it and changes together with the Solve badge');
 
 ok(/if \('solve_source' in data\) applySolveStatus\(data\);[^\n]*\n\s*updateNoSolveBanner\(data\);/.test(html), 'the Solve badge is driven by the 2 s poll, like the card');
 ok(/_noSolveProblem = data\.solve_health_supported/.test(html), 'the card follows the cause where PiFinder reports one');
