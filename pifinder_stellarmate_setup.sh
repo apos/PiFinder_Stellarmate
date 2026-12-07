@@ -9,9 +9,13 @@ pifinder_stellarmate_version_stable="2.6.4"
 # This script is actually tested against this version
 pifinder_stellarmate_version_testing="2.6.1"
 
-# StellarMate OS version this script was tested with (rolling release — changes matter!)
-smos_version_stable="2.4.0"
-smos_version_testing="2.3.0"
+# StellarMate OS versions this script was tested with (rolling release — changes matter!).
+# Newest first; the first entry is the upper bound for the NEWER-than-tested warning. Keep it in
+# line with "Supported StellarMate OS" in README.md / README_de.md (2026-12-07: the list still said
+# only 2.4.0 after 3.6.1 declared 2.5.0 supported, so every update on 2.5.0 warned "NEWER").
+smos_versions_supported="2.5.0 2.4.0"
+smos_version_stable="${smos_versions_supported%% *}"
+smos_version_oldest="${smos_versions_supported##* }"
 
 
 ############################################################
@@ -249,10 +253,10 @@ current_smos_version=$(curl -s --max-time 15 http://localhost:8624/api/info/vers
 
 if [ -z "$current_smos_version" ]; then
     echo "⚠️  SMOS version could not be determined (API not reachable). Proceeding anyway."
-elif version_eq "$current_smos_version" "$smos_version_stable"; then
-    echo "✅ SMOS version $current_smos_version matches tested STABLE version. Proceeding..."
+elif [[ " $smos_versions_supported " == *" $current_smos_version "* ]]; then
+    echo "✅ SMOS version $current_smos_version is a tested version ($smos_versions_supported). Proceeding..."
 elif version_gt "$current_smos_version" "$smos_version_stable"; then
-    echo "⚠️  SMOS $current_smos_version is NEWER than tested version ($smos_version_stable)."
+    echo "⚠️  SMOS $current_smos_version is NEWER than the newest tested version ($smos_version_stable)."
     echo "⚠️  Arch is rolling release — package versions may differ. Proceed with caution."
     # Same interactive-vs-scripted distinction the reinstall/update menu
     # above already uses (empty $ACTION = a human running this directly in
@@ -278,8 +282,10 @@ elif version_gt "$current_smos_version" "$smos_version_stable"; then
     else
         echo "ℹ️  Running non-interactively (--action=$ACTION) - proceeding despite the newer SMOS version."
     fi
+elif version_gt "$smos_version_oldest" "$current_smos_version"; then
+    echo "⚠️  SMOS $current_smos_version is OLDER than the oldest tested version ($smos_version_oldest). Proceeding anyway."
 else
-    echo "⚠️  SMOS $current_smos_version is OLDER than tested version ($smos_version_stable). Proceeding anyway."
+    echo "⚠️  SMOS $current_smos_version is not a tested version ($smos_versions_supported). Proceeding anyway."
 fi
 
 ############################################################
@@ -1220,7 +1226,7 @@ echo "  PiFinder Setup — Installation Summary"
 echo "##############################################"
 echo "  PiFinder:             v${pifinder_stellarmate_version_stable}  [latest upstream: $github_version]"
 echo "  SM Scripts:           $pifinder_local_version  [branch: $(git -C "$SCRIPT_DIR" symbolic-ref --short -q HEAD || echo unknown)]"
-echo "  SMOS:                 ${current_smos_version:-unknown}  [tested: $smos_version_stable]"
+echo "  SMOS:                 ${current_smos_version:-unknown}  [tested: $smos_versions_supported]"
 echo "  Hardware:             $current_pi"
 echo "  OS:                   $current_os"
 echo "  Python (venv):        $PYTHON_FULL"

@@ -4,13 +4,14 @@
 
 ![PiFinder am Teleskop unter Sternenhimmel](docs/images/readme/PiFinder.jpg)
 
-> ### 🚀 **Release-Hinweis — v3.6.1**
+> ### 🚀 **Release-Hinweis — v3.6.2**
 >
-> **Korrektur für die PiFinder-Kamera unter StellarMate OS 2.5.0 auf einem Raspberry Pi.** Seit SMOS 2.5.0 (libcamera 0.8.0)
+> **v3.6.2:** das Setup warnt nicht mehr „SMOS 2.5.0 is NEWER than tested version“ - SMOS 2.5.0 und 2.4.0 gelten
+> beide als getestet. **v3.6.1:** Korrektur für die PiFinder-Kamera unter StellarMate OS 2.5.0 auf einem Raspberry Pi.** Seit SMOS 2.5.0 (libcamera 0.8.0)
 > konnte PiFinder die Kamera nicht öffnen und lief ohne Warnung mit seiner Debug-Kamera. 3.6.1 installiert eine passende
 > Kamera-Bibliothek (python-libcamera 0.8.0) und warnt, wenn die Kamera-Bibliothek nicht lädt. **Läuft dein Pi mit SMOS 2.5.0:
 > im Control Center Update ausführen.** **Noch nicht stabil** (bisher eine Nacht unter echtem Himmel) - bitte zuerst
-> [Stand von 3.6.1](#stand-von-361-noch-nicht-stabil) lesen.
+> [Stand von 3.6.2](#stand-von-362-noch-nicht-stabil) lesen.
 >
 > **Unterstütztes StellarMate OS:** 2.5.0 und 2.4.0 (Pi 4, Pi 5, x86). Nicht auf ein neueres StellarMate OS aktualisieren,
 > bevor diese Seite es nennt: ein OS-Update kann Bibliotheken ändern, die PiFinder braucht (wie libcamera mit 2.5.0).
@@ -83,7 +84,7 @@ lebt in [Readme_design_decisions_de.md](Readme_design_decisions_de.md).)
 
 > ### ✅ **Aktuell gepinnte Versionen**
 >
-> * Gepinnt auf **PiFinder 2.6.4** auf **StellarMate OS 2.4.0** (Arch Linux) über `version.txt` /
+> * Gepinnt auf **PiFinder 2.6.4** auf **StellarMate OS 2.5.0 und 2.4.0** (Arch Linux) über `version.txt` /
 >   `pifinder_stellarmate_setup.sh` — ein fester Release-Tag, nicht der bewegliche HEAD des upstream
 >   `release`-Branches. PFSM 3.2.1 auf einem Pi 5 getestet, 3.4.0 auf x86 (QEMU/KVM-VM); Pi 4 steht aus —
 >   [Versionskompatibilität](#versionskompatibilität) hat die Details.
@@ -101,9 +102,9 @@ lebt in [Readme_design_decisions_de.md](Readme_design_decisions_de.md).)
 
 ---
 
-## Stand von 3.6.1: noch nicht stabil
+## Stand von 3.6.2: noch nicht stabil
 
-3.6.1 ist ein Release für alle, die beim Testen helfen möchten. Es lief **eine Nacht unter echtem Himmel** (siehe unten); weitere Nächte, eine Neuinstallation und andere Aufbauten fehlen noch.
+3.6.2 ist ein Release für alle, die beim Testen helfen möchten. Es lief **eine Nacht unter echtem Himmel** (siehe unten); weitere Nächte, eine Neuinstallation und andere Aufbauten fehlen noch.
 
 | Bereich | Stand |
 |---|---|
@@ -133,7 +134,7 @@ Alles weitere Offene: [Issues](https://github.com/apos/PiFinder_Stellarmate/issu
 
 ## Inhaltsverzeichnis
 
-1. [Stand von 3.6.1](#stand-von-361-noch-nicht-stabil)
+1. [Stand von 3.6.2](#stand-von-362-noch-nicht-stabil)
 2. [Schnellstart](#schnellstart)
 3. [Hauptfunktionen & Änderungen](#hauptfunktionen--änderungen)
 4. [Anwendungsfälle und HowTo-Videos](#anwendungsfälle-und-howto-videos)
@@ -299,9 +300,9 @@ Der Einrichtungsprozess ist bewusst einfach gehalten. Er führt dich durch eine 
 ### Voraussetzungen
 
 *   Ein Raspberry Pi 4 oder Pi 5 mit PiFinder-Hardware (Hat, Display, Kamera usw.).
-*   **Eine aktuelle StellarMate-OS-(SMOS-)Installation — die einzige unterstützte Basis.** Gepinnt auf
-    und getestet gegen StellarMate OS 2.4.0 (Arch Linux); das Setup-Skript warnt (fährt aber fort),
-    falls deine SMOS-Version von diesem getesteten Pin abweicht. **Die Installation auf einem
+*   **Eine aktuelle StellarMate-OS-(SMOS-)Installation — die einzige unterstützte Basis.** Getestet mit
+    StellarMate OS 2.5.0 und 2.4.0 (Arch Linux); das Setup-Skript warnt (fährt aber fort),
+    falls deine SMOS-Version keine davon ist. **Die Installation auf einem
     Stock-PiFinder-OS-Image wird nicht unterstützt** — die gesamte Existenzberechtigung dieses
     Projekts ist die StellarMate-Integration (INDI, KStars/Ekos, der Web Manager, die App), die ein
     Stock-PiFinder-OS gar nicht bereitstellt — es gäbe also nichts, womit integriert werden könnte.
