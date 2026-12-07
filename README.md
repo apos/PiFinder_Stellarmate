@@ -4,10 +4,18 @@
 
 ![PiFinder mounted on a telescope under the night sky](docs/images/readme/PiFinder.jpg)
 
-> ### 🚀 **Release note — v3.6.0**
+> ### 🚀 **Release note — v3.6.1**
 >
-> StellarMate OS updates on a Raspberry Pi, guided by the Control Center, and your own package list. **Still not stable** (one night under the
-> real sky so far) - please read [Status of 3.6.0](#status-of-360-not-stable-yet) first.
+> **Fix for PiFinder's camera on StellarMate OS 2.5.0 on a Raspberry Pi.** Since SMOS 2.5.0 (libcamera 0.8.0) PiFinder
+> could not open the camera and ran on its debug camera, without a warning. 3.6.1 installs a fitting camera library
+> (python-libcamera 0.8.0) and warns when the camera library does not load. **If your Pi runs SMOS 2.5.0: run Update in
+> the Control Center.** **Still not stable** (one night under the real sky so far) - please read
+> [Status of 3.6.1](#status-of-361-not-stable-yet) first.
+>
+> **Supported StellarMate OS:** 2.5.0 and 2.4.0 (Pi 4, Pi 5, x86). Do not update to a newer StellarMate OS before this page
+> lists it: an OS update can change libraries PiFinder depends on (as libcamera did with 2.5.0).
+>
+> New in 3.6.0:
 >
 > * **SMOS update on a Pi, step by step:** right after the update (before the reboot) the Control Center shows what to do:
 >   post-update (boot configuration of the new system), reboot through StellarMate Tools, then the restore. A red card warns
@@ -87,9 +95,9 @@ astrophotography, EAA, and full equipment control. The setup script automates th
 
 ---
 
-## Status of 3.6.0: not stable yet
+## Status of 3.6.1: not stable yet
 
-3.6.0 is a release for people who want to help testing. It has been used for **one night under the real sky** (see below); more nights, a fresh installation and other setups are still missing.
+3.6.1 is a release for people who want to help testing. It has been used for **one night under the real sky** (see below); more nights, a fresh installation and other setups are still missing.
 
 | Area | State |
 |---|---|
@@ -104,7 +112,7 @@ astrophotography, EAA, and full equipment control. The setup script automates th
 | **Control Host / Client** combination | works in basic form, not tested thoroughly |
 | Real mount | a whole night with a real OnStep mount (see *Real sky*); GoTo following, refining and the OnStep alignment of the Mount Bridge were not checked on their own that night, only with a simulated sky; a physical hand controller was not tried separately (it sends the same network commands) |
 | OnStep over **USB/serial** | a GoTo from the controller is followed to where the slew ends (seen with a stand-in driver; the signals it relies on were measured on a real OnStep). Multi-Point Alignment sends plain Syncs |
-| Camera and sky | one night with the pinned PiFinder 2.6.4 under SMOS 2.4.0 (libcamera 0.7.x, see *Real sky*); under SMOS 2.5.0 (libcamera 0.8.0) not checked yet |
+| Camera and sky | one night with the pinned PiFinder 2.6.4 under SMOS 2.4.0 (libcamera 0.7.x, see *Real sky*). Under SMOS 2.5.0 (libcamera 0.8.0) PiFinder ran on its debug camera until 3.6.1; with 3.6.1 on the Pi 5: PiFinder opens the camera, image taken with the scope covered (no sky yet) |
 | Simulated sky | single star fields cannot be solved or are solved wrongly ([#697](https://github.com/apos/PiFinder_Stellarmate/issues/697)); the Mount Bridge does not use an uncertain solve and moves nothing; *The telescope points at …* with the Telescope Simulator: its driver turns a Sync into a point of its own alignment model, so the spot is often not taken; the Bridge says so and moves nothing (a real OnStep takes a Sync as a plain position) |
 | Uncertain plate solves | the limit of the Mount Bridge (false-positive probability 1e-8) comes from simulated data. Under a real sky with few stars it may refuse a correct solve: lower "Solve certainty" in the INDI panel then (0 takes every solve) |
 | **SMOS updates** | an update can remove everything outside `/home`: run the post-update step (Control Center card or `bin/restore_after_smos_update.sh`). On devices that boot from NVMe/USB with renamed partitions (to keep an SD emergency system) an update can leave the device unbootable if the boot fix does not run before the reboot ([#561](https://github.com/apos/PiFinder_Stellarmate/issues/561); seen working on a Pi 5 with SMOS 2.4.0 → 2.5.0); details in [SMOS Updates](#smos-updates) |
@@ -119,7 +127,7 @@ Everything else that is open: [issues](https://github.com/apos/PiFinder_Stellarm
 
 ## Table of Contents
 
-1. [Status of 3.6.0](#status-of-360-not-stable-yet)
+1. [Status of 3.6.1](#status-of-361-not-stable-yet)
 2. [Quick Start](#quick-start)
 3. [Key Features & Changes](#key-features--changes)
 4. [Use Cases and HowTo Videos](#use-cases-and-howto-videos)
@@ -560,7 +568,7 @@ project has been tested against. Other docs in this repo link here rather than r
 
 | PiFinder | SMOS | Pi 4 | Pi 5 | UTM x86 (dev / simulator) |
 |---|---|---|---|---|
-| 2.6.4 | 2.5.0 | ✅ PFSM 3.6.0 (dev): SMOS update 2.4.0 → 2.5.0 and restore | ✅ PFSM 3.6.0: SMOS update 2.4.0 → 2.5.0 from NVMe guided by the Control Center (post-update, reboot, restore); libcamera 0.8.0, camera not tested | ✅ PFSM 3.5.0: SMOS update 2.4.0 → 2.5.0 and restore, full regression run, object images; also on a thin client (stellarmate-lk) |
+| 2.6.4 | 2.5.0 | ✅ PFSM 3.6.0 (dev): SMOS update 2.4.0 → 2.5.0 and restore | ✅ PFSM 3.6.0: SMOS update 2.4.0 → 2.5.0 from NVMe guided by the Control Center (post-update, reboot, restore); libcamera 0.8.0: camera works with 3.6.1 (python-libcamera 0.8.0), no sky yet | ✅ PFSM 3.5.0: SMOS update 2.4.0 → 2.5.0 and restore, full regression run, object images; also on a thin client (stellarmate-lk) |
 | 2.6.4 | 2.4.0 | — (3.x not tested yet) | ✅ PFSM 3.2.1 with the simulated sky and the INDI simulators, automated regression run, a real OnStep driven indoors; no camera or sky test; keypad column lost with the UPS shield (see above) | ✅ PFSM 3.3.0: update through the Control Center and the full regression run (offline, driver and live groups) with the simulated sky and the INDI simulators |
 | 2.6.3 | 2.4.0 | ✅ tested — real 2.3.0 → 2.4.0 update, restore, reboot from NVMe (see the NVMe note in "SMOS Updates"); camera hardware test pending | ⚠️ not verified on 2.4.0 (unreachable since the update) | ✅ tested — real 2.3.0 → 2.4.0 update and restore, Control Center, Mount Bridge vs. the PiFinder Simulator |
 | 2.6.3 | 2.3.0 | ✅ fully tested | ✅ fully tested | ✅ tested — install, Control Center, Mount Bridge vs. the PiFinder Simulator (no real plate-solving; see [Readme_UTM_dev_X86.md](Readme_UTM_dev_X86.md)) |
