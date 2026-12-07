@@ -4,15 +4,18 @@
 
 ![PiFinder am Teleskop unter Sternenhimmel](docs/images/readme/PiFinder.jpg)
 
-> ### 🚀 **Release-Hinweis — v3.6.4**
+> ### 🚀 **Release-Hinweis — v3.6.5**
 >
-> **v3.6.4:** die Meldung „finished successfully“ nach einem Update ist wieder da. **v3.6.3:** ändert ein Update das Control Center selbst, startet es gleich nach dem Self-Update neu, und das laufende
+> **v3.6.5:** wenn nichts gelöst wird, sagt das Control Center jetzt warum (keine Sterne im Bild, kein Bild von der
+> Kamera, Solver reagiert nicht), Drift- und Simulationsanzeige urteilen genauso, und die Meldung „finished successfully“
+> bleibt nach einem Update stehen. Für die Ursachen einmal Update ausführen. Getestet auf einer x86-VM, noch nicht auf
+> einem Raspberry Pi mit Kamera. **v3.6.4:** die Meldung „finished successfully“ nach einem Update ist wieder da. **v3.6.3:** ändert ein Update das Control Center selbst, startet es gleich nach dem Self-Update neu, und das laufende
 > Update ist danach von selbst wieder zu sehen (ab dem nächsten Update). **v3.6.2:** das Setup warnt nicht mehr „SMOS 2.5.0 is NEWER than tested version“ - SMOS 2.5.0 und 2.4.0 gelten
 > beide als getestet. **v3.6.1:** Korrektur für die PiFinder-Kamera unter StellarMate OS 2.5.0 auf einem Raspberry Pi.** Seit SMOS 2.5.0 (libcamera 0.8.0)
 > konnte PiFinder die Kamera nicht öffnen und lief ohne Warnung mit seiner Debug-Kamera. 3.6.1 installiert eine passende
 > Kamera-Bibliothek (python-libcamera 0.8.0) und warnt, wenn die Kamera-Bibliothek nicht lädt. **Läuft dein Pi mit SMOS 2.5.0:
 > im Control Center Update ausführen.** **Noch nicht stabil** (bisher eine Nacht unter echtem Himmel) - bitte zuerst
-> [Stand von 3.6.4](#stand-von-364-noch-nicht-stabil) lesen.
+> [Stand von 3.6.5](#stand-von-365-noch-nicht-stabil) lesen.
 >
 > **Unterstütztes StellarMate OS:** 2.5.0 und 2.4.0 (Pi 4, Pi 5, x86). Nicht auf ein neueres StellarMate OS aktualisieren,
 > bevor diese Seite es nennt: ein OS-Update kann Bibliotheken ändern, die PiFinder braucht (wie libcamera mit 2.5.0).
@@ -103,9 +106,9 @@ lebt in [Readme_design_decisions_de.md](Readme_design_decisions_de.md).)
 
 ---
 
-## Stand von 3.6.4: noch nicht stabil
+## Stand von 3.6.5: noch nicht stabil
 
-3.6.4 ist ein Release für alle, die beim Testen helfen möchten. Es lief **eine Nacht unter echtem Himmel** (siehe unten); weitere Nächte, eine Neuinstallation und andere Aufbauten fehlen noch.
+3.6.5 ist ein Release für alle, die beim Testen helfen möchten. Es lief **eine Nacht unter echtem Himmel** (siehe unten); weitere Nächte, eine Neuinstallation und andere Aufbauten fehlen noch.
 
 | Bereich | Stand |
 |---|---|
@@ -135,7 +138,7 @@ Alles weitere Offene: [Issues](https://github.com/apos/PiFinder_Stellarmate/issu
 
 ## Inhaltsverzeichnis
 
-1. [Stand von 3.6.4](#stand-von-364-noch-nicht-stabil)
+1. [Stand von 3.6.5](#stand-von-365-noch-nicht-stabil)
 2. [Schnellstart](#schnellstart)
 3. [Hauptfunktionen & Änderungen](#hauptfunktionen--änderungen)
 4. [Anwendungsfälle und HowTo-Videos](#anwendungsfälle-und-howto-videos)
