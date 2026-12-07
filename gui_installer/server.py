@@ -4826,7 +4826,15 @@ def _consume_result_file():
     has no memory of it (see RESULT_FILE's own comment). Always deletes the
     file, whether or not it's fresh enough to report - a stale/interrupted
     leftover must never linger for some later, unrelated restart to pick up
-    (found live 2026-08-01, see basic-memory pifinder-stellarmate/00001)."""
+    (found live 2026-08-01, see basic-memory pifinder-stellarmate/00001).
+
+    A process that is about to be restarted neither hands the result out nor deletes it: the page reloads about half a
+    second after it sees "restarting", but _restart_control_center() waits 2 s, so that reload still reached the old
+    process - it served the banner for a moment and deleted the file, and the new process had nothing to show
+    (2026-12-07, Axel: the "finished successfully" banner is missing)."""
+    with _lock:
+        if _cc_restart_pending:
+            return {"available": False}
     if not RESULT_FILE.exists():
         return {"available": False}
     try:

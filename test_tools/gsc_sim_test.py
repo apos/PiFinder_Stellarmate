@@ -321,6 +321,30 @@ class SimulationState(Base):
     def test_pifinder_not_answering_is_waiting(self):
         self.assertEqual(g.simulation_state(True, None, None), "waiting")
 
+    def test_old_solve_is_not_on(self):
+        """#386: PiFinder keeps saying "CAM" when nothing gets solved any more."""
+        self.assertEqual(g.simulation_state(True, True, "CAM", g.SOLVE_STALLED_SEC + 2), "stalled")
+        self.assertEqual(g.simulation_state(True, True, "CAM", 1.0), "on")
+
+    def test_a_sleeping_pifinder_is_not_stalled(self):
+        """Asleep it takes a picture every 30 s only (plus exposure and solve)."""
+        self.assertEqual(g.simulation_state(True, True, "CAM", 35.0), "on")
+
+    def test_status_takes_the_age_from_the_last_solve(self):
+        g.write_state({"pid": os.getpid()})
+        mark, g.FOLLOWER_MARK = g.FOLLOWER_MARK, "python"   # this process stands in for the follower
+        real = g.pifinder_status
+        try:
+            for age, state in ((120, "stalled"), (2, "on")):
+                g.pifinder_status = lambda: {"debug_solve": True, "solution": {"solve_source": "CAM", "last_solve_success": time.time() - age}}
+                out = g.status()
+                self.assertEqual(out["state"], state)
+                self.assertAlmostEqual(out["solve_age"], age, delta=5)
+        finally:
+            g.pifinder_status = real
+            g.FOLLOWER_MARK = mark
+            g.write_state({})   # before the base class calls stop(), which would signal this process
+
 
 class Heal(Base):
     def setUp(self):

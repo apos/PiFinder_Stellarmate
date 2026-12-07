@@ -5412,6 +5412,13 @@ function gscSimTileModel(s) {
       return { on: true, pending: false, locked: false, dot: 'dot-green', sub: 'running, solving the simulated sky', landing: landing, note: '',
         chips: [{ text: 'Sky renderer running', ok: true }, { text: 'Test Mode on', ok: true }, { text: 'Solving: CAM', ok: true },
                 { text: 'Following: ' + (s.device || 'mount'), ok: true }] };
+    case 'stalled': {
+      const age = typeof s.solve_age === 'number' ? Math.round(s.solve_age) + ' s' : 'a while';
+      return Object.assign({}, off, { pending: true, dot: 'dot-yellow', sub: 'no solve for ' + age, landing: landing,
+        note: 'PiFinder has stopped solving the simulated sky.',
+        chips: [{ text: 'Sky renderer running', ok: true }, { text: 'Test Mode on', ok: true }, { text: 'Solving: stalled', ok: false, mark: '\u2717' },
+                { text: 'Following: ' + (s.device || 'mount'), ok: true }] });
+    }
     case 'starting':
       return Object.assign({}, off, { pending: true, dot: 'dot-yellow', sub: 'starting, waiting for the first solve', landing: landing,
         note: 'Waiting for PiFinder to solve the first simulated picture.' });
@@ -5447,7 +5454,7 @@ function applyGscSim(s) {
   const chips = document.getElementById('gsc-sim-chips');
   while (chips.firstChild) chips.removeChild(chips.firstChild);
   m.chips.forEach((c) => {
-    const e = document.createElement('span'); e.className = 'gsc-sim-check' + (c.ok ? '' : ' gsc-wait'); e.textContent = (c.ok ? '\u2713 ' : '\u2026 ') + c.text; chips.appendChild(e);
+    const e = document.createElement('span'); e.className = 'gsc-sim-check' + (c.ok ? '' : ' gsc-wait'); e.textContent = (c.ok ? '\u2713' : c.mark || '\u2026') + ' ' + c.text; chips.appendChild(e);
   });
   const select = document.getElementById('gsc-sim-landing');
   if (s && s.landings && select.options.length === 0) {
