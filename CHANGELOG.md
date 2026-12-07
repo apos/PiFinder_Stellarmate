@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Changed
+
+- README / README_de, *Status of 3.6.0*: the first night under the real sky is recorded (2026-12-05, M33 on the Raspberry Pi 5 with PFSM 3.4.0, SMOS 2.4.0, OnStep mount, Ekos, StellarMate app and SkySafari; the PiFinder camera solved the real sky all night). The release note no longer says "not tested under the real sky"; the rows *Real mount* and *Camera and sky* say what that night covered and what is still open (Mount Bridge functions on their own, libcamera 0.8.0 under SMOS 2.5.0).
+
 ## [3.6.0] - 2026-12-07
 
 ### Added
