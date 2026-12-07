@@ -1,0 +1,53 @@
+# python-libcamera for SMOS 2.5.0 (libcamera 0.8.0, raspberrypi fork), built WITHOUT pybind11 smart_holder.
+#
+# Why: SMOS 2.5.0 ships libcamera 0.8.0 (smos repo) without a Python binding; the binding pinned for SMOS 2.4.0
+# (python-libcamera 0.7.0) links against libcamera.so.0.7, so PiFinder fell back to its debug camera
+# (2026-12-07, Pi 5). The binding must come from the same libcamera source as the installed library, and it must
+# be built with pybind11 2.x: with pybind11 3 the source uses py::smart_holder for Camera, which picamera2 from pip
+# cannot handle ("Unable to convert std::shared_ptr<T> to Python ..."). With pybind11 < 3 py_main.cpp falls back to
+# its own PyCameraSmartPtr holder, the same as 0.7.0.
+#
+# Build on the Pi (aarch64, SMOS 2.5.0), as the stellarmate user, from this directory:
+#   makepkg -f
+# then copy python-libcamera-0.8.0-*-aarch64.pkg.tar.xz to packages/. Takes about 15 min on a Pi 5.
+# _commit must match the installed libcamera: `rpicam-hello --version` / the libcamera log line
+# "libcamera v0.8.0+rpt20261104+2-670581c2" -> 670581c2.
+
+pkgname=python-libcamera
+pkgver=0.8.0
+pkgrel=1
+_commit=670581c2
+pkgdesc="libcamera Python binding for SMOS 2.5.0 (raspberrypi/libcamera ${_commit}, pybind11 2.x, no smart_holder) - PiFinder_Stellarmate"
+arch=('aarch64')
+url="https://github.com/raspberrypi/libcamera"
+license=('LGPL-2.1-or-later')
+depends=('libcamera' 'python' 'glibc' 'libgcc' 'libstdc++')
+makedepends=('git' 'boost' 'libyaml' 'gnutls' 'openssl')
+options=('!lto')
+source=("libcamera::git+https://github.com/raspberrypi/libcamera.git#commit=${_commit}")
+sha256sums=('SKIP')
+
+build() {
+  python3 -m venv "${srcdir}/venv"
+  "${srcdir}/venv/bin/pip" -q install 'pybind11<3' meson ninja jinja2 pyyaml ply
+  local pc
+  pc=$("${srcdir}/venv/bin/python" -c 'import pybind11, os; print(os.path.join(os.path.dirname(pybind11.__file__), "share", "pkgconfig"))')
+  cd "${srcdir}/libcamera"
+  PATH="${srcdir}/venv/bin:${PATH}" PKG_CONFIG_PATH="${pc}" meson setup build --prefix=/usr --buildtype=release \
+    -Dwerror=false -Dpipelines=rpi/pisp,rpi/vc4 -Dipas=[] -Dpycamera=enabled -Dcam=disabled -Dqcam=disabled \
+    -Dgstreamer=disabled -Dv4l2=false -Dlc-compliance=disabled -Dtest=false -Ddocumentation=disabled \
+    -Dtracing=disabled -Dudev=disabled
+  grep -q 'dependency pybind11 found: YES 2\.' build/meson-logs/meson-log.txt || { echo "pybind11 is not 2.x"; return 1; }
+  PATH="${srcdir}/venv/bin:${PATH}" ninja -C build
+}
+
+package() {
+  # meson install drops the build-tree RUNPATH, so the module loads the system libcamera.so.0.8
+  local stage="${srcdir}/stage" site
+  rm -rf "${stage}"
+  PATH="${srcdir}/venv/bin:${PATH}" meson install -C "${srcdir}/libcamera/build" --destdir "${stage}" >/dev/null
+  site=$(python3 -c 'import sysconfig; print(sysconfig.get_path("platlib"))')
+  install -d "${pkgdir}${site}/libcamera"
+  install -m644 "${stage}${site}/libcamera/__init__.py" "${pkgdir}${site}/libcamera/"
+  install -m755 "${stage}${site}"/libcamera/_libcamera*.so "${pkgdir}${site}/libcamera/"
+}

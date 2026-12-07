@@ -603,32 +603,29 @@ if [ "$(uname -m)" = "x86_64" ]; then
     echo "ℹ️  x86_64 host — skipping aarch64 python-libcamera pin (not applicable; no real camera hardware here anyway)."
     PYLIBCAM_METHOD="skipped (x86_64 host, aarch64-only pin not applicable)"
 else
-    PYLIBCAM_PKG=$(ls "${pifinder_stellarmate_dir}/packages/python-libcamera-0.7.0-"*"-aarch64.pkg.tar.xz" 2>/dev/null | head -1)
-    [ -z "$PYLIBCAM_PKG" ] && PYLIBCAM_PKG=$(ls /var/cache/pacman/pkg/python-libcamera-0.7.0-*-aarch64.pkg.tar.xz 2>/dev/null | head -1)
+    # The binding must match the installed libcamera's minor version (0.7 on SMOS 2.4.0, 0.8 on 2.5.0), see
+    # pfsm_python_libcamera_pkg in bin/functions.sh.
+    PYLIBCAM_PKG=$(pfsm_python_libcamera_pkg "${pifinder_stellarmate_dir}/packages")
     if [ -n "$PYLIBCAM_PKG" ]; then
-        echo "ℹ️  Installing python-libcamera 0.7.0 from cache (smart_holder fix) ..."
+        echo "ℹ️  Installing $(basename "$PYLIBCAM_PKG") (matches libcamera $(pacman -Q libcamera 2>/dev/null | awk '{print $2}'), built without smart_holder) ..."
         if sudo pacman -U --noconfirm "$PYLIBCAM_PKG"; then
-            PYLIBCAM_METHOD="pinned 0.7.0 from $(basename $PYLIBCAM_PKG)"
+            PYLIBCAM_METHOD="pinned from $(basename "$PYLIBCAM_PKG")"
         else
-            add_warning "python-libcamera 0.7.0 cached package failed to install (see log above) - camera may fail (smart_holder)!"
-            PYLIBCAM_METHOD="FAILED to pin 0.7.0 (see warnings above)"
+            add_warning "$(basename "$PYLIBCAM_PKG") failed to install (see log above) - PiFinder may not be able to use the camera!"
+            PYLIBCAM_METHOD="FAILED to install $(basename "$PYLIBCAM_PKG") (see warnings above)"
         fi
     else
-        add_warning "python-libcamera 0.7.0 not found — installed current version. Camera may fail (smart_holder)!"
-        sudo pacman -S --noconfirm --needed python-libcamera
-        PYLIBCAM_METHOD="current version (UNPINNED — may cause smart_holder error!)"
+        add_warning "No python-libcamera package for libcamera $(pacman -Q libcamera 2>/dev/null | awk '{print $2}') in packages/ - PiFinder cannot use the camera until one is added (see packages/README.md)."
+        PYLIBCAM_METHOD="none for libcamera $(pacman -Q libcamera 2>/dev/null | awk '{print $2}') (see warnings above)"
     fi
 fi
 grep -q "IgnorePkg.*python-libcamera" /etc/pacman.conf || \
     sudo sed -i '/^\[options\]/a IgnorePkg = python-libcamera' /etc/pacman.conf
 
-# Risk 1: check libcamera major version - python-libcamera 0.7.0 is only compatible with 0.7.x
-LIBCAM_VER=$(pacman -Q libcamera 2>/dev/null | awk '{print $2}' | cut -d. -f1,2)
-LIBCAM_MAJOR=$(pacman -Q libcamera 2>/dev/null | awk '{print $2}' | cut -d. -f1)
-if [ -n "$LIBCAM_MAJOR" ] && [ "$LIBCAM_MAJOR" -gt 0 ] 2>/dev/null; then
-    add_warning "libcamera $LIBCAM_VER detected — python-libcamera 0.7.0 may be incompatible! Update packages/ in SM repo if camera fails."
-else
-    echo "ℹ️  libcamera version $LIBCAM_VER — compatible with python-libcamera 0.7.0"
+# Risk 1: does the binding load against the installed libcamera? (the old check compared only the major version,
+# 0 for both 0.7 and 0.8, and never fired on SMOS 2.5.0)
+if [ "$(uname -m)" != "x86_64" ]; then
+    pfsm_check_python_libcamera || true
 fi
 
 if [ "${relock_atomic_updates}" = "1" ]; then
