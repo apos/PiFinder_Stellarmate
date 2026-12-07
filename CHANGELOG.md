@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Fixed
+
+- Setup / update on **SMOS 2.5.0** warned "SMOS 2.5.0 is NEWER than tested version (2.4.0)" (2026-12-07, Pi 5), although 3.6.1 supports 2.5.0; run by hand in a terminal it even asked "Continue anyway?". The setup now has a list of tested SMOS versions (`smos_versions_supported="2.5.0 2.4.0"`, newest first): both count as tested, only a version newer than 2.5.0 or older than 2.4.0 warns. README / README_de, *Current Pinned Versions* and *Requirements*: SMOS 2.5.0 and 2.4.0 instead of only 2.4.0.
+
 ## [3.6.1] - 2026-12-07
 
 ### Fixed

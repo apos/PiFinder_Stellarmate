@@ -79,7 +79,7 @@ astrophotography, EAA, and full equipment control. The setup script automates th
 
 > ### ✅ **Current Pinned Versions**
 >
-> * Pinned to **PiFinder 2.6.4** on **StellarMate OS 2.4.0** (Arch Linux) via `version.txt` /
+> * Pinned to **PiFinder 2.6.4** on **StellarMate OS 2.5.0 and 2.4.0** (Arch Linux) via `version.txt` /
 >   `pifinder_stellarmate_setup.sh` — a fixed release tag, not the upstream `release` branch's moving
 >   HEAD. PFSM 3.2.1 tested on a Pi 5, 3.4.0 on x86 (QEMU/KVM VM); Pi 4 is pending —
 >   [Version Compatibility](#version-compatibility) has the details.
@@ -289,9 +289,9 @@ The setup process is designed to be straightforward. It will guide you through a
 ### Prerequisites
 
 *   A Raspberry Pi 4 or Pi 5 with PiFinder hardware (hat, screen, camera, etc.).
-*   **A current StellarMate OS (SMOS) installation — the only supported base.** Pinned to and tested
-    against StellarMate OS 2.4.0 (Arch Linux); the setup script warns (but proceeds) if your SMOS
-    version differs from this tested pin. **Installing onto a stock PiFinder OS image is not
+*   **A current StellarMate OS (SMOS) installation — the only supported base.** Tested with
+    StellarMate OS 2.5.0 and 2.4.0 (Arch Linux); the setup script warns (but proceeds) if your SMOS
+    version is not one of these. **Installing onto a stock PiFinder OS image is not
     supported** — this project's entire premise is the StellarMate integration (INDI, KStars/Ekos,
     the Web Manager, the app), none of which a stock PiFinder OS provides, so there would be nothing
     for it to integrate with.
