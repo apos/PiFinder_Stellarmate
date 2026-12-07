@@ -83,7 +83,7 @@ lebt in [Readme_design_decisions_de.md](Readme_design_decisions_de.md).)
 
 > ### ✅ **Aktuell gepinnte Versionen**
 >
-> * Gepinnt auf **PiFinder 2.6.4** auf **StellarMate OS 2.4.0** (Arch Linux) über `version.txt` /
+> * Gepinnt auf **PiFinder 2.6.4** auf **StellarMate OS 2.5.0 und 2.4.0** (Arch Linux) über `version.txt` /
 >   `pifinder_stellarmate_setup.sh` — ein fester Release-Tag, nicht der bewegliche HEAD des upstream
 >   `release`-Branches. PFSM 3.2.1 auf einem Pi 5 getestet, 3.4.0 auf x86 (QEMU/KVM-VM); Pi 4 steht aus —
 >   [Versionskompatibilität](#versionskompatibilität) hat die Details.
@@ -299,9 +299,9 @@ Der Einrichtungsprozess ist bewusst einfach gehalten. Er führt dich durch eine 
 ### Voraussetzungen
 
 *   Ein Raspberry Pi 4 oder Pi 5 mit PiFinder-Hardware (Hat, Display, Kamera usw.).
-*   **Eine aktuelle StellarMate-OS-(SMOS-)Installation — die einzige unterstützte Basis.** Gepinnt auf
-    und getestet gegen StellarMate OS 2.4.0 (Arch Linux); das Setup-Skript warnt (fährt aber fort),
-    falls deine SMOS-Version von diesem getesteten Pin abweicht. **Die Installation auf einem
+*   **Eine aktuelle StellarMate-OS-(SMOS-)Installation — die einzige unterstützte Basis.** Getestet mit
+    StellarMate OS 2.5.0 und 2.4.0 (Arch Linux); das Setup-Skript warnt (fährt aber fort),
+    falls deine SMOS-Version keine davon ist. **Die Installation auf einem
     Stock-PiFinder-OS-Image wird nicht unterstützt** — die gesamte Existenzberechtigung dieses
     Projekts ist die StellarMate-Integration (INDI, KStars/Ekos, der Web Manager, die App), die ein
     Stock-PiFinder-OS gar nicht bereitstellt — es gäbe also nichts, womit integriert werden könnte.
