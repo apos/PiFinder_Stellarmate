@@ -3984,6 +3984,7 @@ let lastKnownDriftArcmin = null;
 // below, which mixed the VIEWING DEVICE's clock into a Pi-stamped timestamp.
 let lastSolveSuccessAgeSec = null;
 let lastSolveFake = false;
+let _driftNoSolveAt = 0;       // the Mount Bridge needs a moment after the solve is back
 let _lastDriftArgs = null;     // so that the drift badge changes together with the Solve badge
 let lastSolveProblem = null;   // why nothing gets solved, from PiFinder's own report (gui_installer/solve_health.py), or null
 // pifinder.service's raw systemd state (from refreshMode()'s own poll,
@@ -9111,10 +9112,11 @@ function updateDriftBadge(driftArcmin, threshold, driftState) {
   // colour-coded, matching the dot-unconfirmed convention used elsewhere
   // for the same driver state.
   const noSolve = driftWaitsForSolve({ fake: lastSolveFake, source: lastSolveSource, age: lastSolveSuccessAgeSec, problem: lastSolveProblem });
+  if (noSolve) _driftNoSolveAt = Date.now();
   if (driftState === 'Idle' || noSolve) {
     document.getElementById('mb-drift-value').textContent = formatDrift(driftArcmin);
     // The driver freezes the drift while PiFinder's solve is not fresh: say that. With a fresh solve it is something else.
-    const waiting = noSolve || lastSolveSource !== 'CAM' || lastSolveSuccessAgeSec === null || lastSolveSuccessAgeSec > 3;
+    const waiting = noSolve || lastSolveSource !== 'CAM' || lastSolveSuccessAgeSec === null || lastSolveSuccessAgeSec > 3 || Date.now() - _driftNoSolveAt < 6000;
     document.getElementById('mb-drift-label').textContent = waiting ? 'waiting for solve' : 'Reconnecting…';
     badge.classList.add('mb-drift-reconnecting');
     return;
