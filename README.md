@@ -4,19 +4,22 @@
 
 ![PiFinder mounted on a telescope under the night sky](docs/images/readme/PiFinder.jpg)
 
-> ### 🚀 **Release note — v3.5.0**
+> ### 🚀 **Release note — v3.6.0**
 >
-> PiFinder's object images in the Control Center, and StellarMate OS 2.5.0 on x86. **Still not stable** and not tested under
-> the real sky - please read [Status of 3.5.0](#status-of-350-not-stable-yet) first.
+> StellarMate OS updates on a Raspberry Pi, guided by the Control Center, and your own package list. **Still not stable** and not
+> tested under the real sky - please read [Status of 3.6.0](#status-of-360-not-stable-yet) first.
 >
-> * **Object images:** the pictures PiFinder shows in an object's details (SQUARE key; without them it shows "No Image") can
->   now be fetched from the Control Center. A yellow notice at the top offers the download (about 4.2 GB, progress bar, Pause
->   and Resume, keeps running in the background). Without the internet: copy them from a USB drive or the SMB share
->   "Pictures"; to hand them on: copy them to a USB stick, the SMB share or any folder. Under
->   **Device, Data and Service › Object images**.
-> * **Tile renamed:** "Simulation, Test and Power" is now **Device, Data and Service**.
-> * **StellarMate OS 2.5.0** on two x86 machines: SMOS update, restore, the full regression run and the object images.
+> * **SMOS update on a Pi, step by step:** right after the update (before the reboot) the Control Center shows what to do:
+>   post-update (boot configuration of the new system), reboot through StellarMate Tools, then the restore. A red card warns
+>   when the next boot would fail ([#561](https://github.com/apos/PiFinder_Stellarmate/issues/561)). Seen on a Pi 5 booting
+>   from NVMe, SMOS 2.4.0 → 2.5.0. See [SMOS Updates](#smos-updates).
+> * **Your own packages survive SMOS updates:** **Device, Data and Service › Extra packages** - choose any file with package
+>   names (vim, tmux, wireguard-tools …); the restore installs it in the new system. `bin/package.list` now holds only what
+>   PFSM needs.
+> * **No second restore by accident:** a restore or update started anywhere (also from the shell) is seen; the Control Center
+>   and the notice on port 8777 offer no second one, and a start takes two clicks.
 >
+> New in 3.5.0: PiFinder's object images in the Control Center, StellarMate OS 2.5.0 on x86.
 > New in 3.4.2: Ekos stays connected after an update.
 > New in 3.4.1: Mount Bridge starts without a saved mount, self-heal with KStars from Flatpak, the update no longer hangs.
 > New in 3.4.0: *The telescope points at …* below the horizon, Push-To kept after a move by hand, no refusal near the pole.
@@ -84,15 +87,17 @@ astrophotography, EAA, and full equipment control. The setup script automates th
 
 ---
 
-## Status of 3.5.0: not stable yet
+## Status of 3.6.0: not stable yet
 
-3.5.0 is a release for people who want to help testing. It has **not been tested under the real sky**.
+3.6.0 is a release for people who want to help testing. It has **not been tested under the real sky**.
 
 | Area | State |
 |---|---|
 | Tested so far | Raspberry Pi 5 with the simulated sky ("Real Hardware + GSC Simulation") and the INDI simulators; a real OnStep controller driven indoors with a simulated PiFinder sky; automated regression run (`test_tools/run_regression.sh`) |
 | x86 (stellarmate-vm, QEMU/KVM, StellarMate OS 2.5.0) | SMOS update 2.4.0 → 2.5.0 through StellarMate Tools, reboot (boot entry, kernel and the new system checked before it), restore through the Control Center ("No critical warnings", all packages of `bin/package.list` back). Then the content of this release (`dev` ca8421e): full regression run (`run_regression.sh all --move`: offline, driver and live groups) with the simulated sky and the INDI simulators, KStars running: **74 passed, 1 failed** - `live_goto_refine` failed because a video recording drove the same Telescope Simulator and KStars at the same time (a second slew after the stop that the test had not sent); run again alone after a fresh sky: all 14 checks passed, the stop case also 3 of 3. `bridge_set_position_test`, `onstep_controller_test` and `live_alignment` passed. Object images: download with Pause/Resume, copy from the SMB share "Pictures" (identical to the source) and to a folder, all 16,047 objects with pictures. Earlier: 3.4.0 on SMOS 2.4.0 68 passed, 0 failed; a fresh installation on x86 not tested |
 | x86 (stellarmate-lk, thin client, StellarMate OS 2.5.0) | the content of this release (`dev` 4aa9882, plus the SD card fix checked against its mounts): update RC 0, offline regression **54 passed, 0 failed**; object images: download without WDS with Pause/Resume (16,047 objects in about 10 min), copy into the SMB share "Pictures" with Pause/Resume and back (identical). There the built-in SD card with a second StellarMate OS showed up as "USB drive" with Eject (fixed). Earlier: 3.4.0 full regression run 67 passed, 1 failed (passed when run again). The real mount of that machine was not used |
+| Raspberry Pi 5 (NVMe boot, StellarMate OS 2.4.0 → 2.5.0) | SMOS update through StellarMate Tools with the content of this release (`dev` 00dfc57): the card "SMOS 2.5.0 is installed, not booted yet" appeared before the reboot, post-update from the card, then "Ready to reboot"; the reboot through StellarMate Tools started the new system from NVMe (`smos-pre-reboot-fix` ran at the real shutdown, 0.7 s, nothing left to fix); the page on port 8777 offered the restore, restore through it: "No critical warnings", PiFinder, Control Center, the PFSM INDI drivers, KStars and the extra packages (vim, tmux, uv, wireguard-tools) back. Camera libraries: libcamera 0.8.0 on SMOS 2.5.0, the camera was tested with 0.7.x - check it with Test Hardware before a night |
+| Raspberry Pi 4 (StellarMate OS 2.5.0) | SMOS update 2.4.0 → 2.5.0 and restore (this found the restore-before-reboot fault fixed in this release); update to `dev` 224d71f RC 0 |
 | Raspberry Pi 4 / Pi 5 (StellarMate OS 2.4.0) | update to 3.4.1 through the Control Center: both ended with "Ekos did not connect again" (fixed in 3.4.2). Offline regression with 3.4.1 51 passed, 0 failed on both; with the 3.4.2 fix 52 passed, 0 failed on both and on stellarmate-lk. Update with the fix on the Pi 5 (profile with autostart): the profile came back by itself after 8 s, no start request, Ekos connected, no critical warning. A fresh installation with 3.x on a Pi 4 not tested |
 | Standard PiFinder (own SD card) as **PiFinder Client** | not tested |
 | **Control Host / Client** combination | works in basic form, not tested thoroughly |
@@ -101,7 +106,7 @@ astrophotography, EAA, and full equipment control. The setup script automates th
 | Camera and sky | no camera or sky test with the pinned PiFinder 2.6.4 |
 | Simulated sky | single star fields cannot be solved or are solved wrongly ([#697](https://github.com/apos/PiFinder_Stellarmate/issues/697)); the Mount Bridge does not use an uncertain solve and moves nothing; *The telescope points at …* with the Telescope Simulator: its driver turns a Sync into a point of its own alignment model, so the spot is often not taken; the Bridge says so and moves nothing (a real OnStep takes a Sync as a plain position) |
 | Uncertain plate solves | the limit of the Mount Bridge (false-positive probability 1e-8) comes from simulated data. Under a real sky with few stars it may refuse a correct solve: lower "Solve certainty" in the INDI panel then (0 takes every solve) |
-| **SMOS updates** | an update can remove everything outside `/home`: run the post-update step (Control Center card or `bin/restore_after_smos_update.sh`). On devices that boot from NVMe/USB with renamed partitions (to keep an SD emergency system) an update can leave the device unbootable if the boot fix does not run before the reboot ([#561](https://github.com/apos/PiFinder_Stellarmate/issues/561), the automatic fix has not been seen on real hardware); details in [SMOS Updates](#smos-updates) |
+| **SMOS updates** | an update can remove everything outside `/home`: run the post-update step (Control Center card or `bin/restore_after_smos_update.sh`). On devices that boot from NVMe/USB with renamed partitions (to keep an SD emergency system) an update can leave the device unbootable if the boot fix does not run before the reboot ([#561](https://github.com/apos/PiFinder_Stellarmate/issues/561); seen working on a Pi 5 with SMOS 2.4.0 → 2.5.0); details in [SMOS Updates](#smos-updates) |
 | Pi 5 keypad | disabled column with a Geekworm X1203 UPS shield (see above) |
 | Newer PiFinder versions | PiFinder 3.x (beta) is not supported; PFSM installs the pinned version |
 | Documentation | no HowTo or video guide yet |
@@ -113,7 +118,7 @@ Everything else that is open: [issues](https://github.com/apos/PiFinder_Stellarm
 
 ## Table of Contents
 
-1. [Status of 3.5.0](#status-of-350-not-stable-yet)
+1. [Status of 3.6.0](#status-of-360-not-stable-yet)
 2. [Quick Start](#quick-start)
 3. [Key Features & Changes](#key-features--changes)
 4. [Use Cases and HowTo Videos](#use-cases-and-howto-videos)
@@ -505,16 +510,29 @@ mount into its home position, press Start, and PiFinder's plate solves deliver t
 
 Stellarmate OS uses BTRFS snapshot resets to apply updates. This wipes the root partition, which removes all manually installed packages and configuration (pacman repos, systemd services, swap, etc.). The `/home` partition survives intact.
 
-After every SMOS update, run the restore script:
+On a **Pi** the update installs the new system next to the running one and switches to it at the next reboot. The Control
+Center sees that (`/boot/cmdline.txt` names the new system) and guides you in three steps:
+
+1. **Before the reboot: post-update** (card "SMOS X is installed, not booted yet", button *Run post-update…*, or
+   `bash ~/PiFinder_Stellarmate/bin/smos-post-update.sh`). It fixes the boot configuration of the new system and WireGuard. The
+   card turns blue, "Ready to reboot", once it is done; a red card "Don't reboot" means the next boot would fail.
+2. **Reboot through StellarMate Tools.**
+3. **After the reboot: restore.** The new system has no Control Center yet; the page on port 8777 offers *Start restore…*, or run
 
 ```bash
 bash ~/PiFinder_Stellarmate/bin/restore_after_smos_update.sh
-sudo reboot
 ```
 
-This restores everything PiFinder needs: pacman repos, system packages, hardware groups, udev rules, `/boot/config.txt` overlays, swapfile, and systemd services.
+The restore writes into the running system, so it belongs after the reboot - before it, it would only reach the old system. It
+restores everything PiFinder needs: pacman repos, system packages (`bin/package.list` and your own list, see *Extra packages*
+below), hardware groups, udev rules, `/boot/config.txt` overlays, swapfile, and systemd services.
 
-On a **Pi 4/Pi 5 that boots from NVMe/USB** (root label `SM_ROOT_NVM`/`SM_ROOT_NVE`, SD card kept as emergency system), a SMOS update can rewrite the boot configuration to `LABEL=SM_ROOT`, which that disk does not carry, so it never boots again (seen 2.3.0 → 2.4.0, [#561](https://github.com/apos/PiFinder_Stellarmate/issues/561)). The setup installs `smos-pre-reboot-fix.service`, which corrects the staged system when you reboot after the update; `bin/smos-post-update.sh` is the manual equivalent and, booted from the SD card with the disk attached, the repair tool (`--updatesd` refreshes the SD).
+**Extra packages** (vim, tmux, wireguard-tools … - anything you install by hand is gone after a SMOS update): in the Control
+Center, *Device, Data and Service › Extra packages*, choose any file on the device with one package name per line. It is linked
+as `~/.config/pifinder_stellarmate/package.list.local`, and the restore installs it in the new system. The setup creates an empty
+`~/.config/pifinder_stellarmate/my_packages.list` and links it on first delivery.
+
+On a **Pi 4/Pi 5 that boots from NVMe/USB** (root label `SM_ROOT_NVM`/`SM_ROOT_NVE`, SD card kept as emergency system), a SMOS update can rewrite the boot configuration to `LABEL=SM_ROOT`, which that disk does not carry, so it never boots again (seen 2.3.0 → 2.4.0, [#561](https://github.com/apos/PiFinder_Stellarmate/issues/561)). The setup installs `smos-pre-reboot-fix.service`, which corrects the staged system when you reboot after the update (seen working on a Pi 5 at a real reboot 2.4.0 → 2.5.0, 0.7 s); the post-update in step 1 does the same earlier and lets the card say "Ready to reboot"; `bin/smos-post-update.sh` is the manual equivalent and, booted from the SD card with the disk attached, the repair tool (`--updatesd` refreshes the SD).
 
 On a **non-Pi (x86) SMOS** — e.g. a Control host or the UTM dev VM — the Pi-specific steps are skipped; the same command instead runs the setup's non-interactive update path (`--action=update`, `--mode=full` or `indi_only` depending on how the machine was installed), which reinstalls the INDI drivers, the Control Center service, hardware groups and the GSC catalog, and restores `gh`.
 
@@ -541,7 +559,7 @@ project has been tested against. Other docs in this repo link here rather than r
 
 | PiFinder | SMOS | Pi 4 | Pi 5 | UTM x86 (dev / simulator) |
 |---|---|---|---|---|
-| 2.6.4 | 2.5.0 | — (update pending) | — | ✅ PFSM 3.5.0: SMOS update 2.4.0 → 2.5.0 and restore, full regression run, object images; also on a thin client (stellarmate-lk) |
+| 2.6.4 | 2.5.0 | ✅ PFSM 3.6.0 (dev): SMOS update 2.4.0 → 2.5.0 and restore | ✅ PFSM 3.6.0: SMOS update 2.4.0 → 2.5.0 from NVMe guided by the Control Center (post-update, reboot, restore); libcamera 0.8.0, camera not tested | ✅ PFSM 3.5.0: SMOS update 2.4.0 → 2.5.0 and restore, full regression run, object images; also on a thin client (stellarmate-lk) |
 | 2.6.4 | 2.4.0 | — (3.x not tested yet) | ✅ PFSM 3.2.1 with the simulated sky and the INDI simulators, automated regression run, a real OnStep driven indoors; no camera or sky test; keypad column lost with the UPS shield (see above) | ✅ PFSM 3.3.0: update through the Control Center and the full regression run (offline, driver and live groups) with the simulated sky and the INDI simulators |
 | 2.6.3 | 2.4.0 | ✅ tested — real 2.3.0 → 2.4.0 update, restore, reboot from NVMe (see the NVMe note in "SMOS Updates"); camera hardware test pending | ⚠️ not verified on 2.4.0 (unreachable since the update) | ✅ tested — real 2.3.0 → 2.4.0 update and restore, Control Center, Mount Bridge vs. the PiFinder Simulator |
 | 2.6.3 | 2.3.0 | ✅ fully tested | ✅ fully tested | ✅ tested — install, Control Center, Mount Bridge vs. the PiFinder Simulator (no real plate-solving; see [Readme_UTM_dev_X86.md](Readme_UTM_dev_X86.md)) |
