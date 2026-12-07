@@ -5,6 +5,8 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+## [3.6.5] - 2026-12-08
+
 ### Changed
 
 - Control Center: the card "No solve active" came far too early and said nothing about the reason (2026-12-07, Axel). It now appears after 45 s and names the cause: "No stars in the picture", "No picture from the camera" (also when PiFinder could not open a camera and shows test pictures) or "Solver is not responding" (with "Restart PiFinder"). Stars in the picture without a match show no card, as before. The Solve badge follows the same judgement every 2 s (it was up to 20 s behind) and is yellow, not red, while PiFinder is still at work. The drift badge turns to "waiting for solve" at the same moment the Solve badge stops being green, also while the Mount Bridge still reports a value (before: "Reconnecting…", and only once the Mount Bridge itself had stopped). The GSC simulation tile names the cause too, and the card no longer offers "Start GSC simulation" (a toggle) while the simulation runs. For this PiFinder reports in `/api/status` the age of the last picture and solve attempt, the stars found and a replaced camera (`solve_health`; `diffs/`, new `solver_health_py.diff`) - an update is needed; a PiFinder without the report behaves as before.
