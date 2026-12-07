@@ -347,6 +347,12 @@ fi
 
 show_diff_if_changed "$solver_py"
 python3 -m py_compile "$solver_py" && echo "✅ Syntax OK" || echo "❌ Syntax ERROR due to patch"
+
+# Reports how many stars each picture held (state.solve_health(), "why does nothing solve" in the Control Center)
+if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4" "general" "general" && ! grep -q 'note_star_extraction' "$solver_py"; then
+    apply_patch_or_warn "$solver_py" "${pifinder_stellarmate_dir}/diffs/solver_health_py.diff"
+    python3 -m py_compile "$solver_py" && echo "✅ Syntax OK" || echo "❌ Syntax ERROR due to patch"
+fi
 echo "------------------------------------"
 
 

@@ -330,6 +330,26 @@ class SimulationState(Base):
         """Asleep it takes a picture every 30 s only (plus exposure and solve)."""
         self.assertEqual(g.simulation_state(True, True, "CAM", 35.0), "on")
 
+    def test_a_named_problem_is_stalled_also_without_a_solve(self):
+        self.assertEqual(g.simulation_state(True, True, "CAM_FAILED", None, "no_stars"), "stalled")
+        self.assertEqual(g.simulation_state(True, True, "CAM", 1.0, "solver_stuck"), "stalled")
+        self.assertEqual(g.simulation_state(True, False, "CAM_FAILED", None, "no_stars"), "restoring")
+
+    def test_status_ignores_causes_while_the_simulation_starts(self):
+        mark, g.FOLLOWER_MARK = g.FOLLOWER_MARK, "python"
+        real = g.pifinder_status
+        health = {"image_age": 0, "attempt_age": 0, "stars_age": 500, "centroids": 0, "camera_fallback": True}
+        g.pifinder_status = lambda: {"debug_solve": True, "solution": {"solve_source": "CAM_FAILED"}, "solve_health": health}
+        try:
+            for started, state, problem in ((time.time(), "starting", None), (time.time() - 100, "stalled", "no_stars")):
+                g.write_state({"pid": os.getpid(), "started": started})
+                out = g.status()
+                self.assertEqual((out["state"], out["solve_problem"]), (state, problem))
+        finally:
+            g.pifinder_status = real
+            g.FOLLOWER_MARK = mark
+            g.write_state({})
+
     def test_status_takes_the_age_from_the_last_solve(self):
         g.write_state({"pid": os.getpid()})
         mark, g.FOLLOWER_MARK = g.FOLLOWER_MARK, "python"   # this process stands in for the follower

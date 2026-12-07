@@ -1937,6 +1937,8 @@
   #mb-drift-badge.mb-drift-reconnecting { border-color: #f5a623; }
   #mb-drift-badge.mb-drift-reconnecting #mb-drift-value { color: #ccc; opacity: 0.6; }
   #mb-drift-badge.mb-drift-reconnecting #mb-drift-label { color: #f5a623; }
+  /* "waiting for solve" is longer than the badge is wide: two lines instead of "waiting f..." */
+  #mb-diagram #mb-drift-badge.mb-drift-reconnecting #mb-drift-label { white-space: normal; line-height: 1.15; text-align: center; }
   #mb-drift-badge.mb-drift-reconnecting #mb-drift-label::before {
     content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
     background: #f5a623; margin-right: 4px; animation: mb-status-pulse 1.1s ease-in-out infinite;
@@ -3981,6 +3983,10 @@ let lastKnownDriftArcmin = null;
 // last poll that carried it - replaces every Date.now()-based computation
 // below, which mixed the VIEWING DEVICE's clock into a Pi-stamped timestamp.
 let lastSolveSuccessAgeSec = null;
+let lastSolveFake = false;
+let _driftNoSolveAt = 0;       // the Mount Bridge needs a moment after the solve is back
+let _lastDriftArgs = null;     // so that the drift badge changes together with the Solve badge
+let lastSolveProblem = null;   // why nothing gets solved, from PiFinder's own report (gui_installer/solve_health.py), or null
 // pifinder.service's raw systemd state (from refreshMode()'s own poll,
 // every 5s) - read by updatePiFinderStatusAndWizardLink()'s wait overlay
 // (2026-08-09, #192) so it can say something concrete ("service is
@@ -4557,7 +4563,10 @@ function applySolveStatus(data) {
     lastSolveSource = data.solve_source || null;
     if (typeof data.last_solve_success === 'number') lastSolveSuccessTime = data.last_solve_success;
     if (typeof data.last_solve_success_age_sec === 'number') lastSolveSuccessAgeSec = data.last_solve_success_age_sec;
-    updateSimReadinessLine(); // this poll (20s) is the only place lastSolveSource changes
+    lastSolveProblem = data.solve_problem || null;
+    lastSolveFake = data.fake_solve_active === true;
+    updateSimReadinessLine(); // only here does lastSolveSource change
+    if (_lastDriftArgs) updateDriftBadge(..._lastDriftArgs);
   }
   // While Injected Solve is active, solve_source still reports "CAM" (the
   // injection is applied as a solve internally) or drifts to "IMU" as real
@@ -4587,13 +4596,20 @@ function applySolveStatus(data) {
   // enough".
   const solveAgeSec = lastSolveSuccessAgeSec;
   const solveIsStale = solveAgeSec === null || solveAgeSec < 0 || solveAgeSec > 5;
-  if (data.solve_source === 'CAM' && !solveIsStale) {
+  if (data.solve_problem && data.solve_source !== 'IMU') {
+    setHwDot(dotEl, 'status-dot dot-red');
+    textEl.textContent = (SOLVE_PROBLEM_BADGE[data.solve_problem] || data.solve_problem) + suffix;
+  } else if (data.solve_source === 'CAM' && !solveIsStale) {
     setHwDot(dotEl, 'status-dot dot-green');
     textEl.textContent = 'solving' + suffix;
   } else if (data.solve_source === 'CAM' && solveIsStale) {
     setHwDot(dotEl, 'status-dot dot-unconfirmed');
     const ageText = solveAgeSec !== null ? `${Math.round(solveAgeSec)}s ago` : 'unknown';
     textEl.textContent = `stale - last confirmed solve ${ageText}` + suffix;
+  } else if (data.solve_source === 'CAM_FAILED' && data.solve_health_supported) {
+    // PiFinder is at work: it gets pictures and looks for stars in them. Red only once solve_health.py names a problem.
+    setHwDot(dotEl, 'status-dot dot-yellow');
+    textEl.textContent = (data.stars_in_picture > 0 ? 'stars in the picture, no match yet' : 'no stars in the picture yet') + suffix;
   } else if (data.solve_source === 'CAM_FAILED') {
     setHwDot(dotEl, 'status-dot dot-red');
     textEl.textContent = 'no star match' + suffix + ' - normal indoors/no sky view';
@@ -4603,6 +4619,54 @@ function applySolveStatus(data) {
   } else {
     setHwDot(dotEl, 'status-dot dot-white');
     textEl.textContent = 'unknown';
+  }
+}
+
+// ---- no-solve card (begin) ----
+// What the card and the Solve badge say per cause (gui_installer/solve_health.py). Pure, so it is tested under node
+// (test_tools/no_solve_card_test.js). problem null = a PiFinder that does not report causes: the card as it always was.
+const SOLVE_PROBLEM_BADGE = {
+  no_camera: 'no camera - PiFinder shows test pictures',
+  no_picture: 'no picture from the camera',
+  solver_stuck: 'the solver is not responding',
+  no_stars: 'no stars in the picture - normal indoors/no sky view',
+};
+// Is the Solve badge not green for a reason that also makes the drift number worthless? Then the drift badge says "waiting for
+// solve" at the same moment, also while the Mount Bridge still reports a value. Injected and motion-sensor positions are left to
+// the driver.
+function driftWaitsForSolve(solve) {
+  if (solve.fake || solve.source === null || solve.source === 'IMU') return false;
+  return !!solve.problem || solve.source !== 'CAM' || solve.age === null || solve.age < 0 || solve.age > 5;
+}
+function noSolveCard(problem, simulationRunning) {
+  const sim = simulationRunning ? '' : ' Or start a simulation: the GSC simulation tests the real solver and the whole chain, the other two skip the solver.';
+  switch (problem) {
+    case 'no_stars':
+      return { title: 'No stars in the picture', restart: false,
+        text: 'PiFinder has not found a single star for 45 s. Check the lens cap, the focus and the sky.' + sim };
+    case 'no_camera':
+      return { title: 'No picture from the camera', restart: false,
+        text: 'PiFinder could not open a camera and shows test pictures instead. Check the camera and its cable.' + sim };
+    case 'no_picture':
+      return { title: 'No picture from the camera', restart: false,
+        text: 'No picture has arrived for 45 s. Check the camera and its cable.' + sim };
+    case 'solver_stuck':
+      return { title: 'Solver is not responding', restart: true,
+        text: 'Pictures arrive, but the solver has not looked at one for 45 s. Restart PiFinder.' };
+    default:
+      return { title: 'No solve active', restart: false,
+        text: 'PiFinder has no position to sync from. Wait for a real camera solve.' + sim };
+  }
+}
+// ---- no-solve card (end) ----
+
+async function restartPifinderFromCard() {
+  if (!(await ccConfirmBanner('Restart pifinder.service now? This interrupts a running PiFinder session.'))) return;
+  try {
+    const data = await (await fetch('/api/pifinder_service?action=restart', { method: 'POST' })).json();
+    if (!data.success) await ccNoticeBanner('PiFinder did not restart: ' + (data.error || 'unknown error'));
+  } catch (e) {
+    await ccNoticeBanner('PiFinder did not restart: ' + e);
   }
 }
 
@@ -4668,6 +4732,7 @@ const NO_SOLVE_INTERVAL_HISTORY_MAX = 8;
 const NO_SOLVE_STREAK_THRESHOLD = 2;    // anti-flicker only now - the stall math above does the real debouncing
 let _noSolveStreak = 0;
 let _noSolveHasNothing = false;   // latest debounced result from /api/debug_solve
+let _noSolveProblem = null;       // the cause, when PiFinder reports one (then it decides, not the change detection below)
 let _prevAttemptAgeSec = null;          // last poll's last_solve_attempt_age_sec, to detect a drop
 let _lastAttemptResetAtMs = null;       // performance.now() when a fresh attempt was last detected
 let _recentAttemptIntervalsSec = [];    // rolling gaps between detected fresh-attempt events
@@ -4865,21 +4930,30 @@ function collectActiveShowstoppers() {
   }
   const showNoSolve = _noSolveStreak >= NO_SOLVE_STREAK_THRESHOLD && _noSolveHasNothing;
   if (showNoSolve) {
+    const simRunning = !!(gscSimLast && gscSimLast.running);
+    const card = noSolveCard(_noSolveProblem, simRunning);
+    const host = pifinderHost();
+    // the restart button acts on this device's pifinder.service: not for a PiFinder on another one
+    const localPifinder = !host || host === location.hostname;
+    // "Start GSC simulation" toggles: with the simulation already running it would switch it off, so it is not offered then
+    const gscButton = simRunning ? [] : [
+      { label: 'Start GSC simulation', onclick: 'toggleGscSim()',
+        disabled: !pifinderScreenUrl || (gscSimLast && gscSimLast.available === false),
+        title: !pifinderScreenUrl ? "PiFinder isn't confirmed reachable yet - wait for it to come up before starting this."
+          : (gscSimLast && gscSimLast.available === false ? gscSimLast.reason : null) }];
     items.push({
       id: 'no-solve',
       category: 'pifinder',
-      title: 'No solve active',
-      text: "PiFinder has no position to sync from. Wait for a real camera solve, or start a simulation: the GSC simulation tests the real solver and the whole chain, the other two skip the solver.",
-      buttons: [
-        { label: 'Start GSC simulation', onclick: 'toggleGscSim()',
-          disabled: !pifinderScreenUrl || (gscSimLast && gscSimLast.available === false),
-          title: !pifinderScreenUrl ? "PiFinder isn't confirmed reachable yet - wait for it to come up before starting this."
-            : (gscSimLast && gscSimLast.available === false ? gscSimLast.reason : null) },
-        { label: 'Synthetic solve (Full Simulation)', onclick: 'toggleTruthInjector()', secondary: true,
-          disabled: !pifinderScreenUrl,
-          title: pifinderScreenUrl ? null : "PiFinder isn't confirmed reachable yet - wait for it to come up before turning this on." },
-        { label: 'Fake mode (legacy)', onclick: 'toggleMode()', secondary: true },
-      ],
+      title: card.title,
+      text: card.text,
+      buttons: card.restart
+        ? (localPifinder && !isPiFinderClientRole() ? [{ label: 'Restart PiFinder', onclick: 'restartPifinderFromCard()' }] : [])
+        : gscButton.concat([
+          { label: 'Synthetic solve (Full Simulation)', onclick: 'toggleTruthInjector()', secondary: true,
+            disabled: !pifinderScreenUrl,
+            title: pifinderScreenUrl ? null : "PiFinder isn't confirmed reachable yet - wait for it to come up before turning this on." },
+          { label: 'Fake mode (legacy)', onclick: 'toggleMode()', secondary: true },
+        ]),
     });
   }
   // Live drift overrides the frozen startup snapshot (see
@@ -5181,7 +5255,11 @@ function updateNoSolveBanner(data) {
   const stalledSec = _lastAttemptResetAtMs === null ? null : (nowMs - _lastAttemptResetAtMs) / 1000;
   const nothingAttempting = attemptAgeSec === null || attemptAgeSec < 0
     || stalledSec === null || stalledSec > _noSolveStallThresholdSec();
-  _noSolveHasNothing = data.fake_solve_active !== true && !isImuFallback && nothingAttempting;
+  // A PiFinder that reports causes (solve_health): the card names one and only after 45 s. The change detection above stays for
+  // a PiFinder without that report.
+  _noSolveProblem = data.solve_health_supported ? (data.solve_problem || null) : null;
+  const nothing = data.solve_health_supported ? _noSolveProblem !== null : nothingAttempting;
+  _noSolveHasNothing = data.fake_solve_active !== true && !isImuFallback && nothing;
   _noSolveStreak = _noSolveHasNothing ? _noSolveStreak + 1 : 0;
   renderNoSolveBanner();
 }
@@ -5414,8 +5492,10 @@ function gscSimTileModel(s) {
                 { text: 'Following: ' + (s.device || 'mount'), ok: true }] };
     case 'stalled': {
       const age = typeof s.solve_age === 'number' ? Math.round(s.solve_age) + ' s' : 'a while';
+      const why = { no_picture: 'No picture reaches PiFinder.', solver_stuck: "PiFinder's solver is not responding.",
+        no_stars: 'The simulated picture holds no stars.' }[s.solve_problem] || 'PiFinder has stopped solving the simulated sky.';
       return Object.assign({}, off, { pending: true, dot: 'dot-yellow', sub: 'no solve for ' + age, landing: landing,
-        note: 'PiFinder has stopped solving the simulated sky.',
+        note: why,
         chips: [{ text: 'Sky renderer running', ok: true }, { text: 'Test Mode on', ok: true }, { text: 'Solving: stalled', ok: false, mark: '\u2717' },
                 { text: 'Following: ' + (s.device || 'mount'), ok: true }] });
     }
@@ -5689,6 +5769,7 @@ async function refreshNoSolveBanner() {
   try {
     const resp = await fetch(`/api/debug_solve?port=${port}&host=${encodeURIComponent(host)}`, { cache: 'no-store' });
     const data = await resp.json();
+    if ('solve_source' in data) applySolveStatus(data);   // the Solve badge, as quickly as the card (it was up to 20 s behind)
     updateNoSolveBanner(data);
   } catch (e) {
     // best-effort poll - leave the banner in its last-known state rather
@@ -9010,6 +9091,7 @@ function formatDrift(driftArcmin) {
 }
 
 function updateDriftBadge(driftArcmin, threshold, driftState) {
+  _lastDriftArgs = [driftArcmin, threshold, driftState];
   const badge = document.getElementById('mb-drift-badge');
   if (driftArcmin === null || driftArcmin === undefined) {
     badge.style.display = 'none';
@@ -9029,9 +9111,13 @@ function updateDriftBadge(driftArcmin, threshold, driftState) {
   // in full red alert. "Idle" now shows the value muted/neutral instead of
   // colour-coded, matching the dot-unconfirmed convention used elsewhere
   // for the same driver state.
-  if (driftState === 'Idle') {
+  const noSolve = driftWaitsForSolve({ fake: lastSolveFake, source: lastSolveSource, age: lastSolveSuccessAgeSec, problem: lastSolveProblem });
+  if (noSolve) _driftNoSolveAt = Date.now();
+  if (driftState === 'Idle' || noSolve) {
     document.getElementById('mb-drift-value').textContent = formatDrift(driftArcmin);
-    document.getElementById('mb-drift-label').textContent = 'Reconnecting…';
+    // The driver freezes the drift while PiFinder's solve is not fresh: say that. With a fresh solve it is something else.
+    const waiting = noSolve || lastSolveSource !== 'CAM' || lastSolveSuccessAgeSec === null || lastSolveSuccessAgeSec > 3 || Date.now() - _driftNoSolveAt < 6000;
+    document.getElementById('mb-drift-label').textContent = waiting ? 'waiting for solve' : 'Reconnecting…';
     badge.classList.add('mb-drift-reconnecting');
     return;
   }

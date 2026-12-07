@@ -41,6 +41,7 @@ m = T.gscSimTileModel(running({ state: 'stalled', solve_age: 47.4 }));
 ok(!m.on && m.pending && m.dot === 'dot-yellow' && m.sub === 'no solve for 47 s', 'last solve too old: yellow, says how long, not on');
 ok(m.chips.length === 4 && m.chips[2].text === 'Solving: stalled' && !m.chips[2].ok && m.chips[2].mark === '\u2717', 'stalled: the solving mark is crossed');
 ok(m.chips.filter((c) => c.ok).length === 3 && /stopped solving/.test(m.note), 'stalled: the other three stay, one sentence says what is wrong');
+ok(/holds no stars/.test(T.gscSimTileModel(running({ state: 'stalled', solve_problem: 'no_stars' })).note), 'stalled with a cause: the note names it');
 for (const st of ['starting', 'restoring', 'waiting']) {
   const x = T.gscSimTileModel(running({ state: st }));
   ok(!x.chips.some((c) => /off/.test(c.text)), 'state ' + st + ': no chip says off');

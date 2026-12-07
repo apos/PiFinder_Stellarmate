@@ -1,6 +1,6 @@
 --- python/PiFinder/state.py.orig
 +++ python/PiFinder/state.py
-@@ -273,6 +273,14 @@
+@@ -273,6 +273,21 @@
  class SharedStateObj:
      def __init__(self) -> None:
          self.__power_state = 1  # 0 = sleep state, 1 = awake state
@@ -12,10 +12,17 @@
 +        # access to - main.py's update() loop reads this alongside its own
 +        # activity timer instead.
 +        self.__external_activity_ts: Optional[float] = None
++        # PiFinder_Stellarmate: what the Control Center needs to say why nothing gets solved (see solve_health())
++        self.__health_started = time.time()
++        self.__health_first_attempt = 0.0
++        self.__health_last_attempt = 0.0
++        self.__health_last_stars = 0.0
++        self.__health_centroids: Optional[int] = None
++        self.__camera_fallback = False
          # self.__solve_state
          # None = No solve attempted yet
          # True = Valid solve data from either IMU or Camera
-@@ -306,6 +314,32 @@
+@@ -306,6 +321,32 @@
          self.__arch = None
          self.__camera_align = False
          self.__camera_type = "imx296"  # Default, will be set by camera process
@@ -48,10 +55,36 @@
          # Configured lens, the half of the optical train nothing can detect.
          # None means "not stated", which resolves to the sensor's shipped lens
          # -- that is what lets installs predating this setting keep working.
-@@ -360,6 +394,23 @@
+@@ -360,6 +401,49 @@
                  f"Invalid value for set_power_state: {v}. power_state not changed."
              )
  
++    def note_star_extraction(self, exposure_end, centroids):
++        """Solver: the picture taken at exposure_end was searched for stars and held this many."""
++        if not self.__health_first_attempt:
++            self.__health_first_attempt = exposure_end
++        self.__health_last_attempt = exposure_end
++        self.__health_centroids = int(centroids)
++        if centroids > 0:
++            self.__health_last_stars = exposure_end
++
++    def set_camera_fallback(self, v: bool):
++        """Camera process: no real camera could be opened, test pictures stand in for it."""
++        self.__camera_fallback = bool(v)
++
++    def solve_health(self) -> dict:
++        """Ages in seconds on this device's own clock, so that a remote reader needs no synchronised clock. Before the
++        first picture (attempt, star) an age counts from the start of PiFinder."""
++        now = time.time()
++        started = self.__health_started
++        return {
++            "image_age": now - (self.__last_image_metadata["exposure_end"] or started),
++            "attempt_age": now - (self.__health_last_attempt or started),
++            "stars_age": now - (self.__health_last_stars or self.__health_first_attempt or started),
++            "centroids": self.__health_centroids,
++            "camera_fallback": self.__camera_fallback,
++        }
++
 +    def external_activity_ts(self):
 +        return self.__external_activity_ts
 +
@@ -72,7 +105,7 @@
      def arch(self):
          return self.__arch
  
-@@ -414,6 +465,42 @@
+@@ -414,6 +498,42 @@
      def set_optical_train_known(self, v: bool):
          self.__optical_train_known = bool(v)
  
