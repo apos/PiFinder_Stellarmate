@@ -17,3 +17,5 @@
 /.smos_version_restored
 __pycache__/
 /test_tools/live_logs/
+/.gui_setup.rc
+/.gui_setup.run.json
