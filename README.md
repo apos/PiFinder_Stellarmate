@@ -6,8 +6,8 @@
 
 > ### 🚀 **Release note — v3.6.0**
 >
-> StellarMate OS updates on a Raspberry Pi, guided by the Control Center, and your own package list. **Still not stable** and not
-> tested under the real sky - please read [Status of 3.6.0](#status-of-360-not-stable-yet) first.
+> StellarMate OS updates on a Raspberry Pi, guided by the Control Center, and your own package list. **Still not stable** (one night under the
+> real sky so far) - please read [Status of 3.6.0](#status-of-360-not-stable-yet) first.
 >
 > * **SMOS update on a Pi, step by step:** right after the update (before the reboot) the Control Center shows what to do:
 >   post-update (boot configuration of the new system), reboot through StellarMate Tools, then the restore. A red card warns
@@ -89,10 +89,11 @@ astrophotography, EAA, and full equipment control. The setup script automates th
 
 ## Status of 3.6.0: not stable yet
 
-3.6.0 is a release for people who want to help testing. It has **not been tested under the real sky**.
+3.6.0 is a release for people who want to help testing. It has been used for **one night under the real sky** (see below); more nights, a fresh installation and other setups are still missing.
 
 | Area | State |
 |---|---|
+| Real sky | First night under the real sky (2026-12-05, about 19:00-00:00, PFSM 3.4.0 on the Raspberry Pi 5, SMOS 2.4.0): a long imaging session on M33 with an 80 mm APO, a Player One Ares-C Pro, guiding with a ZWO ASI120MM Mini, OnStep mount, Ekos profile "PFSM Pi5"; KStars/Ekos from a laptop, the StellarMate app from a tablet and SkySafari at the same time. The PiFinder camera (IMX296, libcamera 0.7.x) solved the real sky all night (about 1,100 solves in the journal). The sky brightness (SQM) found no usable stars and logs an error for every solve - harmless, but noisy |
 | Tested so far | Raspberry Pi 5 with the simulated sky ("Real Hardware + GSC Simulation") and the INDI simulators; a real OnStep controller driven indoors with a simulated PiFinder sky; automated regression run (`test_tools/run_regression.sh`) |
 | x86 (stellarmate-vm, QEMU/KVM, StellarMate OS 2.5.0) | SMOS update 2.4.0 → 2.5.0 through StellarMate Tools, reboot (boot entry, kernel and the new system checked before it), restore through the Control Center ("No critical warnings", all packages of `bin/package.list` back). Then the content of this release (`dev` ca8421e): full regression run (`run_regression.sh all --move`: offline, driver and live groups) with the simulated sky and the INDI simulators, KStars running: **74 passed, 1 failed** - `live_goto_refine` failed because a video recording drove the same Telescope Simulator and KStars at the same time (a second slew after the stop that the test had not sent); run again alone after a fresh sky: all 14 checks passed, the stop case also 3 of 3. `bridge_set_position_test`, `onstep_controller_test` and `live_alignment` passed. Object images: download with Pause/Resume, copy from the SMB share "Pictures" (identical to the source) and to a folder, all 16,047 objects with pictures. Earlier: 3.4.0 on SMOS 2.4.0 68 passed, 0 failed; a fresh installation on x86 not tested |
 | x86 (stellarmate-lk, thin client, StellarMate OS 2.5.0) | the content of this release (`dev` 4aa9882, plus the SD card fix checked against its mounts): update RC 0, offline regression **54 passed, 0 failed**; object images: download without WDS with Pause/Resume (16,047 objects in about 10 min), copy into the SMB share "Pictures" with Pause/Resume and back (identical). There the built-in SD card with a second StellarMate OS showed up as "USB drive" with Eject (fixed). Earlier: 3.4.0 full regression run 67 passed, 1 failed (passed when run again). The real mount of that machine was not used |
@@ -101,9 +102,9 @@ astrophotography, EAA, and full equipment control. The setup script automates th
 | Raspberry Pi 4 / Pi 5 (StellarMate OS 2.4.0) | update to 3.4.1 through the Control Center: both ended with "Ekos did not connect again" (fixed in 3.4.2). Offline regression with 3.4.1 51 passed, 0 failed on both; with the 3.4.2 fix 52 passed, 0 failed on both and on stellarmate-lk. Update with the fix on the Pi 5 (profile with autostart): the profile came back by itself after 8 s, no start request, Ekos connected, no critical warning. A fresh installation with 3.x on a Pi 4 not tested |
 | Standard PiFinder (own SD card) as **PiFinder Client** | not tested |
 | **Control Host / Client** combination | works in basic form, not tested thoroughly |
-| Real mount | GoTo following, refining and the OnStep alignment seen only with a simulated sky; a physical hand controller was not tried separately (it sends the same network commands) |
+| Real mount | a whole night with a real OnStep mount (see *Real sky*); GoTo following, refining and the OnStep alignment of the Mount Bridge were not checked on their own that night, only with a simulated sky; a physical hand controller was not tried separately (it sends the same network commands) |
 | OnStep over **USB/serial** | a GoTo from the controller is followed to where the slew ends (seen with a stand-in driver; the signals it relies on were measured on a real OnStep). Multi-Point Alignment sends plain Syncs |
-| Camera and sky | no camera or sky test with the pinned PiFinder 2.6.4 |
+| Camera and sky | one night with the pinned PiFinder 2.6.4 under SMOS 2.4.0 (libcamera 0.7.x, see *Real sky*); under SMOS 2.5.0 (libcamera 0.8.0) not checked yet |
 | Simulated sky | single star fields cannot be solved or are solved wrongly ([#697](https://github.com/apos/PiFinder_Stellarmate/issues/697)); the Mount Bridge does not use an uncertain solve and moves nothing; *The telescope points at …* with the Telescope Simulator: its driver turns a Sync into a point of its own alignment model, so the spot is often not taken; the Bridge says so and moves nothing (a real OnStep takes a Sync as a plain position) |
 | Uncertain plate solves | the limit of the Mount Bridge (false-positive probability 1e-8) comes from simulated data. Under a real sky with few stars it may refuse a correct solve: lower "Solve certainty" in the INDI panel then (0 takes every solve) |
 | **SMOS updates** | an update can remove everything outside `/home`: run the post-update step (Control Center card or `bin/restore_after_smos_update.sh`). On devices that boot from NVMe/USB with renamed partitions (to keep an SD emergency system) an update can leave the device unbootable if the boot fix does not run before the reboot ([#561](https://github.com/apos/PiFinder_Stellarmate/issues/561); seen working on a Pi 5 with SMOS 2.4.0 → 2.5.0); details in [SMOS Updates](#smos-updates) |
@@ -577,7 +578,7 @@ Tracked, prioritized work — issues, test cases, next steps — lives in the
 **3.0.x — make it stable**
 
 - Test on a Raspberry Pi 4, on x86 (UTM), on a standard PiFinder SD card as client, and the Control Host / Client combination.
-- Camera and sky tests; real-mount runs through a whole night.
+- Camera and sky tests; real-mount runs through a whole night (first night: 2026-12-05, M33 on a Pi 5; more to come).
 - SMOS updates: verify the automatic boot fix and restore on real hardware ([#561](https://github.com/apos/PiFinder_Stellarmate/issues/561)).
 - A basic HowTo and a video guide.
 
