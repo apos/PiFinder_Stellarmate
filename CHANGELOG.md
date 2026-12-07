@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+## [3.6.4] - 2026-12-07
+
+### Fixed
+
+- Control Center: after a successful install / update the green banner "The run you were watching ... finished successfully" with the last log lines was gone (2026-12-07, Axel, on stellarmate-vm). 3.6.3 restarted the Control Center after a run only when its code had changed - and that restart is what shows the banner. Every successful run restarts it again, as before 3.6.3, also after a restart in the middle of the run.
+
 ## [3.6.3] - 2026-12-07
 
 ### Changed
