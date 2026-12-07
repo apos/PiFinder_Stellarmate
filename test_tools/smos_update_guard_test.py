@@ -132,11 +132,16 @@ with tempfile.TemporaryDirectory() as tmp:
     fake(4712, ["bash", "pifinder_stellarmate_setup.sh", "--action=update", "--mode=full"], start_ticks=300)
     fake(4713, ["vim", "restore_after_smos_update.sh"])                       # editing it is not running it
     fake(4714, ["bash", "/x/restore_after_smos_update.sh"], state="Z")          # a zombie is not running
+    fake(4715, ["bash", "-c", "grep -n x ~/PiFinder_Stellarmate/bin/restore_after_smos_update.sh"])  # a command string (ssh check, Pi 5 2026-12-07)
+    fake(4716, ["bash", "-c", "cd ~/PiFinder_Stellarmate && bash bin/restore_after_smos_update.sh"])  # its child counts, not the -c
     runs = run_detect.running_runs(proc_root=proc)
     ok([(r["pid"], r["script"]) for r in runs] == [(4711, "restore_after_smos_update.sh"), (4712, "pifinder_stellarmate_setup.sh")],
        "fake /proc: restore and setup found (restore first), an editor and a zombie not")
+    fake(4717, ["bash", "-x", "/x/smos-post-update.sh"], start_ticks=400)
+    ok(any(r["pid"] == 4717 and r["script"] == "smos-post-update.sh" for r in run_detect.running_runs(proc_root=proc)),
+       "a shell option before the script still counts")
     ok(runs[0]["started_at"] == 1796590000 + 100 / __import__("os").sysconf("SC_CLK_TCK"), "start time from btime + field 22")
-    ok(run_detect.running_runs(proc_root=proc, own_pids=(4711, 4712)) == [], "the Control Center's own run can be left out")
+    ok([r["pid"] for r in run_detect.running_runs(proc_root=proc, own_pids=(4711, 4712))] == [4717], "the Control Center's own run can be left out")
     ok(run_detect.describe(runs[0], managed_pid=4711).startswith("Restore is running (started ")
        and run_detect.describe(runs[0], managed_pid=4711).endswith("from the Control Center)")
        and run_detect.describe(runs[1]).startswith("Setup/update is running") and run_detect.describe(runs[1]).endswith("outside the Control Center)"),

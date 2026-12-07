@@ -68,10 +68,18 @@ def running_runs(proc_root="/proc", own_pids=()):
             argv = (pid_dir / "cmdline").read_bytes().split(b"\0")
         except OSError:
             continue
-        names = [os.path.basename(a.decode(errors="replace")) for a in argv[:4] if a]
-        if not names or os.path.basename(names[0]) not in ("bash", "sh"):
+        args = [a.decode(errors="replace") for a in argv[:4] if a]
+        if not args or os.path.basename(args[0]) not in ("bash", "sh"):
             continue
-        script = next((n for n in names[1:] if n in SCRIPTS), None)
+        # only a script file counts: "bash -c '... restore_after_smos_update.sh'" is a command string, and the script it
+        # starts shows up as its own process (2026-12-07, Pi 5: an ssh check that only read the script looked like a run)
+        script = None
+        for a in args[1:]:
+            if a == "-c":
+                break
+            if not any(ch.isspace() for ch in a) and os.path.basename(a) in SCRIPTS:
+                script = os.path.basename(a)
+                break
         if script is None:
             continue
         started = _started_at(proc, pid_dir, btime)
