@@ -150,7 +150,19 @@
                  "location": loc.to_dict() if loc else None,
                  "solution": _solution_to_dict(sol),
                  "datetime": {
-@@ -219,6 +345,200 @@
+@@ -176,6 +302,11 @@
+                 "sqm": ss.sqm().to_dict() if ss.sqm() else None,
+                 "software_version": _get_version(server_instance),
+             }
++            # PiFinder_Stellarmate: last picture, last solve attempt, stars in it, camera replaced (state.solve_health())
++            try:
++                data["solve_health"] = ss.solve_health()
++            except Exception as e:
++                logger.debug("api/status: no solve_health (%s)", e)
+             return _json_response(data)
+         except Exception as e:
+             logger.error("api/status error: %s", e)
+@@ -219,6 +350,200 @@
              logger.error("api/location error: %s", e)
              return _json_response({"error": str(e)}, 500)
  
@@ -351,7 +363,7 @@
      @app.route("/api/solution")
      def api_solution():
          try:
-@@ -770,6 +1090,260 @@
+@@ -770,6 +1095,260 @@
      # 4. Lightweight control endpoints (optional, for remote triggering by OpenClaw)
      # ───────────────────────────────────────────────
  

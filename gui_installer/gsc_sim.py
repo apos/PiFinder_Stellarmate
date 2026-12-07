@@ -21,6 +21,8 @@ import time
 import urllib.request
 from pathlib import Path
 
+import solve_health
+
 HOME = Path(os.path.expanduser("~"))
 STATE_PATH = HOME / ".pfsm" / "gsc_sim.json"
 LOG_PATH = HOME / ".pfsm" / "gsc_sim.log"
@@ -503,12 +505,16 @@ def _set_landing(landing, popen):
 HEAL_COOLDOWN_SEC = 40.0   # PiFinder's camera takes up to ~30 s to act on the Test Mode command: do not toggle it twice
 _last_heal = 0.0
 
-# After this long without a solve the tile no longer says "solving" (#386). Not shorter: a sleeping PiFinder takes one picture every
-# 30 s only (camera_interface.py, sleep_delay), and that is not a fault.
-SOLVE_STALLED_SEC = 45.0
+# After this long without a solve the tile no longer says "solving" (#386); the same limit as the no-solve card (solve_health.py).
+SOLVE_STALLED_SEC = solve_health.STALL_SEC
 
 
-def simulation_state(running, test_mode, solve_source, solve_age=None):
+def is_running():
+    """Is the sky simulation (the follower) running? Light enough for a status poll."""
+    return bool(_alive(read_state().get("pid")))
+
+
+def simulation_state(running, test_mode, solve_source, solve_age=None, problem=None):
     """The one truth the mode tile shows. The simulation is ON only when it actually works: the follower runs, PiFinder is in Test
     Mode and solves the simulated picture. Everything in between is named, never shown as "on":
       off        nothing runs
@@ -516,7 +522,7 @@ def simulation_state(running, test_mode, solve_source, solve_age=None):
       restoring  the follower runs but Test Mode is off (PiFinder was restarted): it is switched on again
       starting   follower and Test Mode are there, the first solve is not (yet)
       stalled    it solved, but the last solve is older than SOLVE_STALLED_SEC (solve_age in seconds; PiFinder keeps reporting
-                 "CAM" when no new picture gets solved at all)
+                 "CAM" when no new picture gets solved at all), or solve_health.judge() names a problem
       on         solving the simulated sky
     """
     if not running:
@@ -525,6 +531,8 @@ def simulation_state(running, test_mode, solve_source, solve_age=None):
         return "waiting"
     if not test_mode:
         return "restoring"
+    if problem:
+        return "stalled"
     if solve_source != "CAM":
         return "starting"
     return "stalled" if solve_age is not None and solve_age > SOLVE_STALLED_SEC else "on"
@@ -539,7 +547,7 @@ def status(include_pifinder=True, heal=False):
     running = _alive(state.get("pid"))
     out = {"available": available, "reason": reason, "running": running, "landing": state.get("landing") if running else None,
            "device": state.get("device") if running else None, "started": state.get("started") if running else None,
-           "test_mode": None, "solve_source": None, "solve_age": None, "healed": False,
+           "test_mode": None, "solve_source": None, "solve_age": None, "solve_problem": None, "healed": False,
            "landings": [{"id": k, "label": v} for k, v in LANDING_LABELS.items()], "last_landing": last_landing()}
     if include_pifinder and running:
         pf = pifinder_status()
@@ -549,10 +557,13 @@ def status(include_pifinder=True, heal=False):
             out["solve_source"] = solution.get("solve_source")
             if solution.get("last_solve_success"):
                 out["solve_age"] = max(0.0, time.time() - float(solution["last_solve_success"]))
+            # not while the simulation is just starting: until the first simulated picture the ages are from before it
+            if time.time() - float(state.get("started") or 0) > solve_health.STALL_SEC:
+                out["solve_problem"] = solve_health.judge(pf.get("solve_health"), simulation=True)[0]
             if heal and not out["test_mode"] and time.time() - _last_heal >= HEAL_COOLDOWN_SEC:
                 _last_heal = time.time()
                 out["healed"] = set_test_mode(True) is not None
-    out["state"] = simulation_state(running, out["test_mode"], out["solve_source"], out["solve_age"]) if (include_pifinder or not running) else ("on" if running else "off")
+    out["state"] = simulation_state(running, out["test_mode"], out["solve_source"], out["solve_age"], out["solve_problem"]) if (include_pifinder or not running) else ("on" if running else "off")
     return out
 
 

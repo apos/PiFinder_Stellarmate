@@ -37,6 +37,7 @@ import catalog_images
 import extra_packages
 import run_detect
 import gsc_sim
+import solve_health
 import indi_client
 import webmanager_client
 
@@ -4257,7 +4258,15 @@ def _pifinder_solve_status(port: str, host: str = "127.0.0.1"):
             if status:
                 pifinder_mount_type = status["mount_type"]
                 pifinder_screen_direction = status["screen_direction"]
+        # Why nothing gets solved (solve_health.py). A simulated sky is no missing camera - but only the local simulation is
+        # known here (the page names this device by its network name, hence _clock_is_local).
+        health = data.get("solve_health")
+        problem, problem_age = solve_health.judge(health, simulation=_clock_is_local(host) and gsc_sim.is_running())
         return {
+            "solve_health_supported": health is not None,
+            "solve_problem": problem,
+            "solve_problem_age_sec": problem_age,
+            "stars_in_picture": (health or {}).get("centroids"),
             "pifinder_mount_type": pifinder_mount_type,
             "pifinder_screen_direction": pifinder_screen_direction,
             "debug_solve": data.get("debug_solve"),

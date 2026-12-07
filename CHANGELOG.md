@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Changed
+
+- Control Center: the card "No solve active" came far too early and said nothing about the reason (2026-12-07, Axel). It now appears after 45 s and names the cause: "No stars in the picture", "No picture from the camera" (also when PiFinder could not open a camera and shows test pictures) or "Solver is not responding" (with "Restart PiFinder"). Stars in the picture without a match show no card, as before. The Solve badge follows the same judgement every 2 s (it was up to 20 s behind) and is yellow, not red, while PiFinder is still at work. The drift badge says "waiting for solve" instead of "Reconnecting…" when the missing solve is the reason. The GSC simulation tile names the cause too, and the card no longer offers "Start GSC simulation" (a toggle) while the simulation runs. For this PiFinder reports in `/api/status` the age of the last picture and solve attempt, the stars found and a replaced camera (`solve_health`; `diffs/`, new `solver_health_py.diff`) - an update is needed; a PiFinder without the report behaves as before.
+
 ### Fixed
 
 - Control Center: the green banner "The run you were watching ... finished successfully" was still missing after an update (2026-12-07, Axel). The page reloads about half a second after a run ends, but the old Control Center process lives 2 s longer: it handed out the result for a moment and deleted it, and the restarted one had nothing to show. A process that is about to restart now leaves the result alone.
