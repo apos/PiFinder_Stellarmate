@@ -4,10 +4,18 @@
 
 ![PiFinder am Teleskop unter Sternenhimmel](docs/images/readme/PiFinder.jpg)
 
-> ### 🚀 **Release-Hinweis — v3.6.0**
+> ### 🚀 **Release-Hinweis — v3.6.1**
 >
-> StellarMate-OS-Updates auf einem Raspberry Pi, vom Control Center geführt, und eine eigene Paketliste. **Noch nicht stabil** (bisher eine Nacht
-> unter echtem Himmel) - bitte zuerst [Stand von 3.6.0](#stand-von-360-noch-nicht-stabil) lesen.
+> **Korrektur für die PiFinder-Kamera unter StellarMate OS 2.5.0 auf einem Raspberry Pi.** Seit SMOS 2.5.0 (libcamera 0.8.0)
+> konnte PiFinder die Kamera nicht öffnen und lief ohne Warnung mit seiner Debug-Kamera. 3.6.1 installiert eine passende
+> Kamera-Bibliothek (python-libcamera 0.8.0) und warnt, wenn die Kamera-Bibliothek nicht lädt. **Läuft dein Pi mit SMOS 2.5.0:
+> im Control Center Update ausführen.** **Noch nicht stabil** (bisher eine Nacht unter echtem Himmel) - bitte zuerst
+> [Stand von 3.6.1](#stand-von-361-noch-nicht-stabil) lesen.
+>
+> **Unterstütztes StellarMate OS:** 2.5.0 und 2.4.0 (Pi 4, Pi 5, x86). Nicht auf ein neueres StellarMate OS aktualisieren,
+> bevor diese Seite es nennt: ein OS-Update kann Bibliotheken ändern, die PiFinder braucht (wie libcamera mit 2.5.0).
+>
+> Neu in 3.6.0:
 >
 > * **SMOS-Update auf einem Pi, Schritt für Schritt:** direkt nach dem Update (vor dem Neustart) zeigt das Control Center, was zu
 >   tun ist: Post-Update (Boot-Konfiguration des neuen Systems), Neustart über StellarMate Tools, dann der Restore. Eine rote
@@ -93,9 +101,9 @@ lebt in [Readme_design_decisions_de.md](Readme_design_decisions_de.md).)
 
 ---
 
-## Stand von 3.6.0: noch nicht stabil
+## Stand von 3.6.1: noch nicht stabil
 
-3.6.0 ist ein Release für alle, die beim Testen helfen möchten. Es lief **eine Nacht unter echtem Himmel** (siehe unten); weitere Nächte, eine Neuinstallation und andere Aufbauten fehlen noch.
+3.6.1 ist ein Release für alle, die beim Testen helfen möchten. Es lief **eine Nacht unter echtem Himmel** (siehe unten); weitere Nächte, eine Neuinstallation und andere Aufbauten fehlen noch.
 
 | Bereich | Stand |
 |---|---|
@@ -110,7 +118,7 @@ lebt in [Readme_design_decisions_de.md](Readme_design_decisions_de.md).)
 | Kombination **Control Host / Client** | grundsätzlich lauffähig, nicht ausführlich getestet |
 | Echtes Mount | eine ganze Nacht mit einer echten OnStep-Montierung (siehe *Echter Himmel*); GoTo-Verfolgung, Nachjustieren und OnStep-Alignment der Mount Bridge wurden in dieser Nacht nicht eigens geprüft, nur mit simuliertem Himmel; eine physische Handsteuerung nicht gesondert probiert (sie sendet dieselben Netzwerk-Befehle) |
 | OnStep über **USB/seriell** | ein GoTo vom Controller wird bis zum Endpunkt der Fahrt verfolgt (mit einem Ersatztreiber gesehen; die zugrunde liegenden Signale sind an einem echten OnStep gemessen). Das Multi-Point Alignment sendet nur Syncs |
-| Kamera und Himmel | eine Nacht mit dem gepinnten PiFinder 2.6.4 unter SMOS 2.4.0 (libcamera 0.7.x, siehe *Echter Himmel*); unter SMOS 2.5.0 (libcamera 0.8.0) noch nicht geprüft |
+| Kamera und Himmel | eine Nacht mit dem gepinnten PiFinder 2.6.4 unter SMOS 2.4.0 (libcamera 0.7.x, siehe *Echter Himmel*). Unter SMOS 2.5.0 (libcamera 0.8.0) lief PiFinder bis 3.6.1 mit seiner Debug-Kamera; mit 3.6.1 auf dem Pi 5: PiFinder öffnet die Kamera, Bild bei abgedecktem Scope (noch kein Himmel) |
 | Simulierter Himmel | einzelne Sternfelder werden nicht oder falsch gelöst ([#697](https://github.com/apos/PiFinder_Stellarmate/issues/697)); eine unsichere Lösung benutzt die Mount Bridge nicht und bewegt nichts; *Das Teleskop zeigt auf …* mit dem Telescope Simulator: Sein Treiber macht aus einem Sync einen Punkt seines eigenen Alignment-Modells, der Punkt wird daher oft nicht übernommen; die Bridge meldet das und bewegt nichts (eine echte OnStep nimmt einen Sync als schlichte Position) |
 | Unsichere Plate-Solves | die Grenze der Mount Bridge (Irrtumswahrscheinlichkeit 1e-8) stammt aus Simulationsdaten. Unter echtem Himmel mit wenigen Sternen kann sie eine richtige Lösung ablehnen: dann "Solve certainty" im INDI-Panel senken (0 nimmt jede Lösung) |
 | **SMOS-Updates** | ein Update kann alles außerhalb von `/home` entfernen: danach den Post-Update-Schritt ausführen (Karte im Control Center oder `bin/restore_after_smos_update.sh`). Auf Geräten, die von NVMe/USB mit umbenannten Partitionen booten (damit eine SD-Notfallkarte parallel möglich ist), kann ein Update das Gerät unbootbar machen, wenn der Boot-Fix nicht vor dem Neustart läuft ([#561](https://github.com/apos/PiFinder_Stellarmate/issues/561); auf einem Pi 5 mit SMOS 2.4.0 → 2.5.0 funktionierend gesehen); Details unter [SMOS-Updates](#smos-updates) |
@@ -125,7 +133,7 @@ Alles weitere Offene: [Issues](https://github.com/apos/PiFinder_Stellarmate/issu
 
 ## Inhaltsverzeichnis
 
-1. [Stand von 3.6.0](#stand-von-360-noch-nicht-stabil)
+1. [Stand von 3.6.1](#stand-von-361-noch-nicht-stabil)
 2. [Schnellstart](#schnellstart)
 3. [Hauptfunktionen & Änderungen](#hauptfunktionen--änderungen)
 4. [Anwendungsfälle und HowTo-Videos](#anwendungsfälle-und-howto-videos)
@@ -573,7 +581,7 @@ das zu wiederholen.
 
 | PiFinder | SMOS | Pi 4 | Pi 5 | UTM x86 (Dev / Simulator) |
 |---|---|---|---|---|
-| 2.6.4 | 2.5.0 | ✅ PFSM 3.6.0 (dev): SMOS-Update 2.4.0 → 2.5.0 und Restore | ✅ PFSM 3.6.0: SMOS-Update 2.4.0 → 2.5.0 von NVMe, vom Control Center geführt (Post-Update, Neustart, Restore); libcamera 0.8.0, Kamera nicht getestet | ✅ PFSM 3.5.0: SMOS-Update 2.4.0 → 2.5.0 und Restore, voller Regressionslauf, Objektbilder; auch auf einem Thin-Client (stellarmate-lk) |
+| 2.6.4 | 2.5.0 | ✅ PFSM 3.6.0 (dev): SMOS-Update 2.4.0 → 2.5.0 und Restore | ✅ PFSM 3.6.0: SMOS-Update 2.4.0 → 2.5.0 von NVMe, vom Control Center geführt (Post-Update, Neustart, Restore); libcamera 0.8.0: Kamera geht mit 3.6.1 (python-libcamera 0.8.0), noch kein Himmel | ✅ PFSM 3.5.0: SMOS-Update 2.4.0 → 2.5.0 und Restore, voller Regressionslauf, Objektbilder; auch auf einem Thin-Client (stellarmate-lk) |
 | 2.6.4 | 2.4.0 | — (3.x noch nicht getestet) | ✅ PFSM 3.2.1 mit simuliertem Himmel und den INDI-Simulatoren, automatischer Regressionslauf, ein echter OnStep drinnen; kein Kamera- oder Himmelstest; Tastaturspalte mit UPS-Shield ausgefallen (siehe oben) | ✅ PFSM 3.3.0: Update über das Control Center und der volle Regressionslauf (Gruppen offline, driver und live) mit simuliertem Himmel und den INDI-Simulatoren |
 | 2.6.3 | 2.4.0 | ✅ getestet — echtes Update 2.3.0 → 2.4.0, Restore, Reboot von NVMe (siehe NVMe-Hinweis unter "SMOS-Updates"); Kamera-Hardwaretest steht aus | ⚠️ unter 2.4.0 nicht verifiziert (seit dem Update nicht erreichbar) | ✅ getestet — echtes Update 2.3.0 → 2.4.0 und Restore, Control Center, Mount Bridge gegen den PiFinder Simulator |
 | 2.6.3 | 2.3.0 | ✅ vollständig getestet | ✅ vollständig getestet | ✅ getestet — Installation, Control Center, Mount Bridge gegen den PiFinder Simulator (kein echtes Plate-Solving; siehe [Readme_UTM_dev_X86_de.md](Readme_UTM_dev_X86_de.md)) |

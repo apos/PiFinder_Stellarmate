@@ -5,6 +5,8 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+## [3.6.1] - 2026-12-07
+
 ### Fixed
 
 - **PiFinder's camera on SMOS 2.5.0** (2026-12-07, Pi 5). SMOS 2.5.0 ships libcamera 0.8.0 without a Python binding; the binding PFSM pinned for SMOS 2.4.0 (python-libcamera 0.7.0) asks for `libcamera.so.0.7`, so PiFinder logged `Real camera init failed (libcamera.so.0.7: ...) - falling back to debug camera` and ran on its debug camera, while `rpicam-still` worked. The restore said "No critical warnings". New package `packages/python-libcamera-0.8.0-1-aarch64.pkg.tar.xz`, built from exactly the installed libcamera source (raspberrypi/libcamera `670581c2`) with pybind11 2.13, so it uses no `smart_holder` (which picamera2 from pip cannot handle); recipe in `packages/python-libcamera-0.8/PKGBUILD`. Setup and restore pick the package that matches the installed libcamera (`pfsm_python_libcamera_pkg`: 0.7 → 0.7.0, 0.8 → 0.8.0) and then check that `import libcamera` works - a **critical warning** if not. The old check compared only the major version (0 for both) and never fired. `compat_check.py`: a python-libcamera that does not fit libcamera, or none at all, is now FAIL; 0.7 and 0.8 count as tested.
