@@ -97,6 +97,11 @@ fi
 source "${SCRIPT_DIR}/bin/self_update.sh"
 self_update_pifinder_stellarmate "$SCRIPT_DIR" "$@"
 
+# The branch switch or the self-update may have changed the Control Center itself: restart it now, so the rest of this run is
+# shown by the new version (see bin/cc_restart.sh; only for a run started by a Control Center that picks the run up again).
+source "${SCRIPT_DIR}/bin/cc_restart.sh"
+pfsm_restart_cc_if_code_changed "$SCRIPT_DIR"
+
 SETUP_START=$SECONDS
 
 ############################################################

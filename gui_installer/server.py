@@ -113,6 +113,13 @@ LOG_FILE = REPO_ROOT / ".gui_setup.log"
 # or never cleaned up can't linger and get misattributed to some later,
 # unrelated restart - found live 2026-08-01.
 RESULT_FILE = REPO_ROOT / ".gui_setup.result"
+# A run's exit code and what the run is, so a restarted Control Center can pick up a run that is still going (2026-12-07, Axel:
+# the Control Center must load the new version right after the self-update, and the run must show again by itself). The run
+# writes its output to LOG_FILE (not a pipe to this process), the wrapper of _start_run() writes RUN_RC_FILE when it ends.
+RUN_RC_FILE = REPO_ROOT / ".gui_setup.rc"
+RUN_STATE_FILE = REPO_ROOT / ".gui_setup.run.json"
+RUN_WRAPPER_NAME = "pfsm-cc-run"  # $0 of the wrapper's "bash -c", identifies it in /proc
+# (Live-tested 2026-12-07 on stellarmate-vm: an update that changes this file restarts the Control Center mid-run.)
 STATUS_PAGE = GUI_DIR / "status_page.html"
 HELP_PAGE = GUI_DIR / "help.html"
 # 2026-09-01, basic-memory pifinder-stellarmate/00106, issue #240: unlike
@@ -183,7 +190,7 @@ PHASES = [
 ]
 # --mode=indi_only's own, much shorter phase() call sequence - a completely
 # separate list, not a subset of PHASES, since "Building INDI drivers" also
-# appears there: matching by name against the full list (see _reader_thread()
+# appears there: matching by name against the full list (see _ingest_run_line()
 # below) would otherwise land on that entry's position in PHASES (index 8 of
 # 10) and mark everything before it - hardware access, cloning, venv, star
 # catalog, none of which indi_only mode ever runs - as falsely "done". Found
@@ -196,6 +203,9 @@ PHASES_INDI_ONLY = [
 ]
 PHASE_MARKER = "###PHASE### "
 REBOOT_MARKER = "###REBOOT_NEEDED### "
+# Printed by the setup (bin/cc_restart.sh) right before it restarts this Control Center in the middle of a run, because the run
+# updated the Control Center's own code. The page then shows the restart overlay and reloads; the new process picks the run up.
+CC_RESTART_MARKER = "###CC_RESTART###"
 
 _lock = threading.Lock()
 
@@ -371,6 +381,36 @@ _last_mode = "full"  # "full" | "indi_only" - selects PHASES vs PHASES_INDI_ONLY
 # own re-exec. Found live (2026-07-29): editing the code on disk did nothing
 # for the still-running Control Center until it was manually restarted.
 _cc_restart_pending = False
+# "after_run" (a run finished, this process restarts to load the new code) or "mid_run" (the setup restarts this process while
+# the run goes on) - only selects the text of the page's restart overlay.
+_cc_restart_reason = None
+
+
+def _git_head():
+    try:
+        r = subprocess.run(["git", "-C", str(REPO_ROOT), "rev-parse", "HEAD"], capture_output=True, text=True, timeout=5)
+        return r.stdout.strip() if r.returncode == 0 else None
+    except Exception:
+        return None
+
+
+# The PiFinder_Stellarmate commit whose code this process loaded. A run gets it (PFSM_CC_CODE_HEAD), so the setup can tell
+# whether its self-update or branch switch changed the Control Center; at the end of a run this process restarts only when
+# the checkout is no longer this commit.
+_CC_CODE_HEAD = _git_head()
+_CC_STARTED_AT = time.time()
+
+
+def _cc_code_stale():
+    """Does the checkout hold other Control Center code than this process loaded? Another commit, or (development on the
+    device, uncommitted edits) a file of gui_installer/ changed on disk since this process started."""
+    head = _git_head()
+    if head is None or head != _CC_CODE_HEAD:
+        return True
+    try:
+        return any(f.stat().st_mtime > _CC_STARTED_AT for f in GUI_DIR.iterdir() if f.suffix in (".py", ".html"))
+    except OSError:
+        return True
 
 _mode_action_running = False  # True while fake_mode.sh start/stop is in flight
 _mode_lines = []  # fake_mode.sh's own stdout/stderr, shown in the shared Terminal tile
@@ -4846,62 +4886,147 @@ def _restart_control_center():
     subprocess.run(["sudo", "systemctl", "restart", "pifinder-control-center.service"])
 
 
-def _reader_thread(proc):
-    # try/finally is load-bearing, not defensive style - see
-    # _run_hardware_test()'s comment for the general shape of this bug
-    # (found live there first, 2026-08-01). This is the MAIN install/update/
-    # reinstall run's own reader - previously had no exception handling at
-    # all, so a failure here (LOG_FILE unwritable, a readline() error, ...)
-    # would've left _running stuck True forever, locking out every other
-    # mutex-guarded action AND blocking any retry of the run itself.
-    global _running, _exit_code, _phase_index, _reboot_needed, _cc_restart_pending, _had_critical_warnings
-    # _last_mode is set by _start_run() before this thread starts and never
-    # changes for the lifetime of this run - safe to read once, unlocked.
+def _ingest_run_line(line, phases, replay=False):
+    """One line of the run's output: markers set the run state, everything else goes to the log panel. replay: a line that was
+    already in the log when this process picked the run up after a restart - a CC_RESTART_MARKER there is the restart that
+    started this very process, not a new one."""
+    global _phase_index, _reboot_needed, _had_critical_warnings, _cc_restart_pending, _cc_restart_reason
+    stripped = line.rstrip("\n")
+    if stripped.startswith(PHASE_MARKER):
+        label = stripped[len(PHASE_MARKER):]
+        if label in phases:
+            with _lock:
+                _phase_index = max(_phase_index, phases.index(label))
+        return  # phase markers are for the progress bar, not the log panel
+    if stripped.startswith(REBOOT_MARKER):
+        with _lock:
+            _reboot_needed = stripped[len(REBOOT_MARKER):] == "true"
+        return  # marker is for the Reboot button, not the log panel
+    if stripped.startswith(CC_RESTART_MARKER):
+        if not replay:
+            with _lock:
+                _cc_restart_pending = True
+                _cc_restart_reason = "mid_run"
+        return
+    if CRITICAL_WARNINGS_MARKER in stripped:
+        with _lock:
+            _had_critical_warnings = True
+        # not a return - this line is real log content too
+    with _lock:
+        _lines.append(stripped)
+
+
+def _pid_alive(pid):
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            stat = f.read()
+        return stat[stat.rindex(")") + 2:].split()[0] != "Z"
+    except (OSError, ValueError, IndexError):
+        return False
+
+
+def _is_run_wrapper(pid):
+    try:
+        argv = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
+    except OSError:
+        return False
+    return len(argv) > 3 and argv[1] == b"-c" and argv[3] == RUN_WRAPPER_NAME.encode()
+
+
+def _read_rc():
+    try:
+        return int(RUN_RC_FILE.read_text().strip())
+    except (OSError, ValueError):
+        return None
+
+
+def _follow_run(pid, proc=None, reattached=False):
+    """Follows a run's output in LOG_FILE until the run has ended (also a run this process did not start: a Control Center
+    restarted in the middle of a run picks it up, see _reattach_run()). The exit code comes from proc, or from RUN_RC_FILE.
+    try/finally is load-bearing, not defensive style: a failure here must not leave _running stuck True (found live
+    2026-08-01 with the hardware test's reader), which would lock every other action and any retry of the run."""
+    global _running, _exit_code, _cc_restart_pending, _cc_restart_reason
     phases = PHASES_INDI_ONLY if _last_mode == "indi_only" else PHASES
     try:
-        with open(LOG_FILE, "w") as log_f:
-            for line in iter(proc.stdout.readline, ""):
-                log_f.write(line)
-                log_f.flush()
-                stripped = line.rstrip("\n")
-                if stripped.startswith(PHASE_MARKER):
-                    label = stripped[len(PHASE_MARKER):]
-                    if label in phases:
-                        with _lock:
-                            _phase_index = max(_phase_index, phases.index(label))
-                    continue  # phase markers are for the progress bar, not the log panel
-                if stripped.startswith(REBOOT_MARKER):
-                    with _lock:
-                        _reboot_needed = stripped[len(REBOOT_MARKER):] == "true"
-                    continue  # marker is for the Reboot button, not the log panel
-                if CRITICAL_WARNINGS_MARKER in stripped:
-                    with _lock:
-                        _had_critical_warnings = True
-                    # not a `continue` - this line is real log content too,
-                    # unlike the two markers above which only ever exist to
-                    # carry a value, never meant to be read in the log panel.
+        with open(LOG_FILE, errors="replace") as log_f:
+            if reattached:
+                for line in log_f.read().splitlines():
+                    _ingest_run_line(line, phases, replay=True)
                 with _lock:
-                    _lines.append(stripped)
-        proc.wait()
+                    _lines.append("[Control Center] restarted with the new version - this run continues.")
+            partial = ""
+            ended = False
+            while True:
+                chunk = log_f.readline()
+                if chunk:
+                    partial += chunk
+                    if partial.endswith("\n"):
+                        _ingest_run_line(partial, phases)
+                        partial = ""
+                    continue
+                if ended:
+                    break
+                ended = (proc.poll() is not None) if proc is not None else (RUN_RC_FILE.exists() or not _pid_alive(pid))
+                if not ended:
+                    time.sleep(0.3)
+            if partial:
+                _ingest_run_line(partial, phases)
+        if proc is not None:
+            proc.wait()
+            rc = proc.returncode
+        else:
+            rc = _read_rc()
+            if rc is None:
+                with _lock:
+                    _lines.append("[Control Center] the run ended without an exit code (killed?).")
+                rc = -1
         with _lock:
-            _exit_code = proc.returncode
+            _exit_code = rc
     except Exception as e:
         with _lock:
             _lines.append(f"[setup GUI] internal error: {e}")
             _exit_code = -1
     finally:
+        RUN_STATE_FILE.unlink(missing_ok=True)
+        restart = False
         with _lock:
             _running = False
-            # Any successful run (fresh/reinstall/update, any mode) already ran
-            # switch_branch.sh + self_update.sh at its very start, so it may have
-            # landed on different PiFinder_Stellarmate code regardless of which
-            # action was picked - always restart on success, not just for
-            # specific actions.
-            if _exit_code == 0:
+            # The run may have landed on different PiFinder_Stellarmate code (branch switch, self-update): restart to load it,
+            # unless this process already runs that code (it was restarted in the middle of the run, or nothing changed).
+            if _exit_code == 0 and _cc_code_stale():
                 _cc_restart_pending = True
+                _cc_restart_reason = "after_run"
                 _write_result_file(had_critical_warnings=_had_critical_warnings)
-    if _exit_code == 0:
+                restart = True
+    if restart:
         threading.Thread(target=_restart_control_center, daemon=True).start()
+
+
+def _reattach_run():
+    """At startup: is a run going on that a previous Control Center process started (it was restarted in the middle of the
+    run)? Then show it again - log, progress, warnings - and follow it to its end, as if this process had started it. Also a
+    run that ended while the Control Center was down is reported (RUN_RC_FILE is there)."""
+    global _running, _exit_code, _lines, _phase_index, _reboot_needed, _last_action, _last_mode, _had_critical_warnings
+    try:
+        state = json.loads(RUN_STATE_FILE.read_text())
+        pid = int(state["pid"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    alive = _pid_alive(pid) and _is_run_wrapper(pid)
+    if not alive and not RUN_RC_FILE.exists():
+        RUN_STATE_FILE.unlink(missing_ok=True)
+        return False
+    with _lock:
+        _lines = []
+        _running = True
+        _exit_code = None
+        _phase_index = -1
+        _reboot_needed = None
+        _had_critical_warnings = False
+        _last_action = state.get("action")
+        _last_mode = state.get("mode") or "full"
+    threading.Thread(target=_follow_run, args=(pid,), kwargs={"reattached": True}, daemon=True).start()
+    return True
 
 
 def _current_pifinder_stellarmate_branch():
@@ -5056,12 +5181,13 @@ def _running_run_info():
     """The restore/setup run going on right now, also one started outside the Control Center (shell, systemd-run, the
     post-update notice), or None. Lets the page show it instead of a button (2026-12-06, Axel: the restore must not be
     started a second time by accident)."""
-    managed = _process.pid if _process is not None and _process.poll() is None else None
     runs = run_detect.running_runs()
     if not runs:
         return None
     run = runs[0]
-    return {"pid": run["pid"], "script": run["script"], "log": run["log"], "managed": run["pid"] == managed,
+    # started by this Control Center (also by the process before a restart): the run writes into this Control Center's log
+    managed = run["pid"] if _running and run["log"] == str(LOG_FILE) else None
+    return {"pid": run["pid"], "script": run["script"], "log": run["log"], "managed": managed is not None,
             "text": run_detect.describe(run, managed),
             # every script running now: which step of the card is going on (post-update, restore)
             "scripts": sorted({r["script"] for r in runs})}
@@ -5104,12 +5230,12 @@ def _start_run(action, branch=None, mode=None):
             cmd.append(f"--mode={mode}")
         # PFSM_CC_MANAGED_RUN tells the script's own final "restart the
         # Control Center" line (see its own comment) that THIS run is being
-        # tracked by _reader_thread()/_cc_restart_pending below - it must
+        # tracked by _follow_run()/_cc_restart_pending below - it must
         # skip its own restart and leave that to the already-correct, graceful
         # mechanism (which waits for proc.wait(), writes the result file, and
         # tells the frontend via "restarting": true) rather than racing it.
         # Found live (2026-09-12): the script's unconditional restart killed
-        # this very Python process's _reader_thread mid-readline (before
+        # this very Python process's reader thread mid-readline (before
         # proc.wait() ever returned), so _cc_restart_pending never got set -
         # the freshly restarted process came up with phase_index/running/
         # exit_code all reset, and the frontend just saw the run vanish into
@@ -5119,16 +5245,33 @@ def _start_run(action, branch=None, mode=None):
         # there, so the script's own restart still fires unconditionally,
         # same guarantee as before.
         env = dict(os.environ, PFSM_CC_MANAGED_RUN="1")
-        _process = subprocess.Popen(
-            cmd,
-            cwd=str(REPO_ROOT),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            bufsize=1,
-            env=env,
-        )
-        threading.Thread(target=_reader_thread, args=(_process,), daemon=True).start()
+        # The run writes into LOG_FILE, not into a pipe to this process: the setup may restart this Control Center in the
+        # middle of the run (bin/cc_restart.sh, when its self-update or branch switch changed the Control Center's code), and
+        # a pipe would break then (SIGPIPE, seen 2026-08-01). KillMode=process keeps the run alive across that restart; the
+        # new process picks it up from RUN_STATE_FILE (_reattach_run). PFSM_CC_REATTACH tells the setup this Control Center
+        # can do that; PFSM_CC_CODE_HEAD is the code this process loaded.
+        env["PFSM_CC_REATTACH"] = "1"
+        env["PFSM_CC_CODE_HEAD"] = _CC_CODE_HEAD or ""
+        RUN_RC_FILE.unlink(missing_ok=True)
+        wrapper = ['bash', '-c', 'rc_file="$1"; shift; "$@"; rc=$?; echo "$rc" > "$rc_file.tmp" && mv -f "$rc_file.tmp" "$rc_file"; exit "$rc"',
+                   RUN_WRAPPER_NAME, str(RUN_RC_FILE)] + cmd
+        with open(LOG_FILE, "w") as log_out:
+            _process = subprocess.Popen(
+                wrapper,
+                cwd=str(REPO_ROOT),
+                stdin=subprocess.DEVNULL,
+                stdout=log_out,
+                stderr=subprocess.STDOUT,
+                env=env,
+                start_new_session=True,
+            )
+        try:
+            tmp = RUN_STATE_FILE.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"pid": _process.pid, "action": action, "mode": _last_mode, "started_at": time.time()}))
+            os.replace(tmp, RUN_STATE_FILE)
+        except OSError:
+            pass
+        threading.Thread(target=_follow_run, args=(_process.pid, _process), daemon=True).start()
     return True, None
 
 
@@ -5484,6 +5627,7 @@ class Handler(BaseHTTPRequestHandler):
                 reboot_needed = _reboot_needed
                 last_action = _last_action
                 restarting = _cc_restart_pending
+                restart_reason = _cc_restart_reason
                 phases = PHASES_INDI_ONLY if _last_mode == "indi_only" else PHASES
                 mode_action_running = _mode_action_running
                 hwtest_running = _hwtest_running
@@ -5535,6 +5679,7 @@ class Handler(BaseHTTPRequestHandler):
                     "action": last_action,
                     "current_branch": _current_pifinder_stellarmate_branch(),
                     "restarting": restarting,
+                    "restart_reason": restart_reason,
                     # Diagnostic - lets a stuck mutex guard (any action
                     # rejected with "X is in progress" when nothing visibly
                     # is) be root-caused from the outside instead of guessed
@@ -6193,6 +6338,7 @@ class Handler(BaseHTTPRequestHandler):
                 reboot_needed = _reboot_needed
                 last_action = _last_action
                 restarting = _cc_restart_pending
+                restart_reason = _cc_restart_reason
                 had_critical_warnings = _had_critical_warnings
                 phases = PHASES_INDI_ONLY if _last_mode == "indi_only" else PHASES
             self._send_json(
@@ -6211,6 +6357,7 @@ class Handler(BaseHTTPRequestHandler):
                     "reboot_needed": reboot_needed,
                     "action": last_action,
                     "restarting": restarting,
+                    "restart_reason": restart_reason,
                     # See _had_critical_warnings' own module-level comment -
                     # exit_code alone can be 0 even when the run printed a
                     # "CRITICAL WARNINGS" block (e.g. a driver build the OOM
@@ -8164,6 +8311,8 @@ def main():
     # LAN regardless.
     global _server, _hwtest_running
     _server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    if _reattach_run():
+        print("Picked up a setup/restore run that a previous Control Center process started.", flush=True)
     print(f"PiFinder setup GUI listening on http://0.0.0.0:{PORT}/ (all interfaces)")
     # Run Test Hardware once automatically on every Control Center start
     # (not just on a manual button click) - the tile would otherwise sit on
