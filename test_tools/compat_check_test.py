@@ -128,6 +128,38 @@ class Others(Base):
         self.assertEqual(cc.check_pifinder(self.ctx(tag))["status"], cc.FAIL)
 
 
+class IndiOnly(Base):
+    """A Control host (--mode=indi_only) has no PiFinder checkout and no pifinder.service: what concerns only the PiFinder
+    application is not a fault there (finding D, 2026-12-08, stellarmate-lk)."""
+
+    def indi_only_ctx(self, answers, service_unit_exists=False):
+        home = self.tmp / "home_indi_only"
+        home.mkdir(exist_ok=True)
+        unit = self.tmp / "pifinder.service"
+        if service_unit_exists:
+            unit.write_text("")
+        return cc.Context(home=home, pfsm_dir=self.pfsm, runner=Fake(answers), bin_dir=self.bin, system_python="/sys/python3",
+                          service_unit=unit)
+
+    def test_application_checks_are_skipped_without_the_application(self):
+        # libcamera without the binding would be a FAIL on a PiFinder device
+        report = cc.run_checks(self.indi_only_ctx({"pacman -Q libcamera": (0, "libcamera 0.8.0-1\n")}))
+        statuses = {c["title"]: c["status"] for c in report["checks"]}
+        self.assertNotEqual(report["status"], cc.FAIL, report)
+        self.assertEqual([statuses[t] for t in ("check_venv", "check_libcamera", "check_pifinder")], [cc.UNKNOWN] * 3)
+        self.assertEqual(sum("No PiFinder application" in c["detail"] for c in report["checks"]), 3)
+        self.assertEqual(len(report["checks"]), 5, "the drivers and KStars checks still run, with their own results")
+
+    def test_the_service_alone_counts_as_an_application(self):
+        ctx = self.indi_only_ctx({"pacman -Q libcamera": (0, "libcamera 0.8.0-1\n")}, service_unit_exists=True)
+        self.assertTrue(ctx.has_pifinder_application())
+        self.assertEqual(cc.run_checks(ctx)["status"], cc.FAIL, "a device with a PiFinder service still gets its checks")
+
+    def test_a_pifinder_device_is_checked_as_before(self):
+        self.assertTrue(self.ctx({}).has_pifinder_application())
+        self.assertEqual(cc.run_checks(self.ctx({"pacman -Q libcamera": (0, "libcamera 0.8.0-1\n")}))["status"], cc.FAIL)
+
+
 class Report(Base):
     def test_a_crashing_check_does_not_hide_the_others(self):
         def boom(ctx):

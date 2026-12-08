@@ -17,12 +17,12 @@
 The `PiFinder LX200` driver runs on the **PiFinder's own host** (it talks locally to `pos_server.py`) and
 is exposed over the network by that host's own `indiserver`. A separate, more capable **Control host**
 runs the real INDI Web Manager, `indi_pifinder_mount_bridge` and the real mount driver, and adds
-`PiFinder LX200` as an INDI **remote driver** (`PiFinder LX200@<ip>:7624`) instead of a local one.
+`PiFinder LX200` as an INDI **remote driver** (`@<ip>:7624`, up to 3.6.5 `PiFinder LX200@<ip>:7624`, see "Verified facts") instead of a local one.
 
 ```
 PiFinder host                                    Control host
   pos_server.py ── indi_pifinder_lx200 ──┐         KStars/Ekos ── Web Manager profile
-                    indiserver :7624  ───┼── LAN ──▶  PiFinder LX200@<ip>:7624  (remote)
+                    indiserver :7624  ───┼── LAN ──▶  @<ip>:7624  (remote)
                                          │            indi_pifinder_mount_bridge
                                                       real mount driver (e.g. LX200 OnStep)
 ```
@@ -96,11 +96,20 @@ additionally accepts `driver=lx200&action=add_remote&remote=<host[:port]>`.
 
 **The OpenAPI documentation is misleading** — these were found live:
 
-- Setting a remote entry: `POST /api/profiles/{p}/drivers` with `{"remote": "PiFinder LX200@host:port"}`
+- Setting a remote entry: `POST /api/profiles/{p}/drivers` with `{"remote": "@host:port"}`
   **without** a `label` key. The form from the OpenAPI schema (`label` + `remote`) is silently stored as a
   **local** driver and the remote spec is lost.
-- Remote entries **also appear** in `GET .../labels` as a normal label. Local vs. remote is only
-  distinguishable via `GET /api/profiles/{p}/remote` (a comma-separated string).
+- **The entry has no label (changed 2026-12-08).** Up to 3.6.5 it was written as `PiFinder LX200@host:port`.
+  The Web Manager's driver watcher (found on stellarmate-lk, Web Manager 2.4.3, and stellarmate-vm, 2.4.2) knows a
+  remote entry only as `@host:port` and takes `Label@host:port` for a local driver: it looks 10 s for its process,
+  finds none, restarts it three times and gives up, and every restart opens another connection to the client until
+  the host's `indiserver` hangs. With `@host:port` the entry runs stably (VM, 90 s: 0 restarts, 1 connection; with the
+  label: 3 restarts, 4 connections). The Control Center reads both forms and writes the new one the next time the
+  entry is saved. `@host:port` brings **all** devices of the client's `indiserver` (the default "PFSM Client" profile
+  has only PiFinder LX200 and PiFinder Simulator).
+- Remote entries appeared in `GET .../labels` as a normal label with the Web Manager of July 2026; the one of
+  December 2026 (2.4.2, 2.4.3) does not list them there. Local vs. remote is only reliably distinguishable via
+  `GET /api/profiles/{p}/remote` (a comma-separated string).
 - Removing a remote entry needs the same **delete-and-recreate workaround** as removing a label (a plain
   POST leaves the label lingering, which would be misread as a *local* PiFinder LX200 present). This is a
   StellarMate Web Manager quirk, not present in the open-source project it is based on.

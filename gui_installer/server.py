@@ -535,8 +535,10 @@ def _pifinder_service_sync_with_lx200_target():
     global _pifinder_service_auto_stopped_for_remote, _pifinder_service_notice_dismissed
     global _wm_unreachable_for_pifinder_sync_warned, _last_known_lx200_remote
     global _pifinder_role_choice
-    if not PIFINDER_SERVICE_UNIT.exists():
-        return  # nothing installed here at all (e.g. a pure INDI-only Control Host)
+    # No `return` when the unit is missing (a pure INDI-only Control Host, finding A of the Control-host test, 2026-12-08): the
+    # Mount Bridge on that host still has to be told where the PiFinder is (PIFINDER_HTTP_HOST below). It asked 127.0.0.1 there,
+    # i.e. a PiFinder that does not exist on that device, instead of the client. Only the pifinder.service part is skipped.
+    service_present = PIFINDER_SERVICE_UNIT.exists()
     try:
         wm_status = webmanager_client.server_status()
         if not wm_status.get("running") or not wm_status.get("active_profile"):
@@ -635,6 +637,8 @@ def _pifinder_service_sync_with_lx200_target():
         )
     except Exception as e:
         _mb_log(f"Could not push PIFINDER_HTTP_HOST ('{pifinder_http_host}') to Mount Bridge: {e}")
+    if not service_present:
+        return  # no pifinder.service here: nothing to stop or start
     if lx200_remote:
         if _real_service_active():
             try:
@@ -7345,7 +7349,9 @@ class Handler(BaseHTTPRequestHandler):
                 remembered_qualifies = False
                 if remembered:
                     try:
-                        remembered_qualifies = not webmanager_client.pifinder_driver_status(remembered)["has_bridge"]
+                        # A Mount Bridge or a REMOTE PiFinder LX200 make it a profile of another role (all-in-one, Control host).
+                        _remembered_status = webmanager_client.pifinder_driver_status(remembered)
+                        remembered_qualifies = not _remembered_status["has_bridge"] and not _remembered_status["lx200_remote"]
                     except webmanager_client.WebManagerError:
                         remembered_qualifies = False  # profile no longer exists at all
 
@@ -7373,13 +7379,24 @@ class Handler(BaseHTTPRequestHandler):
                         return
                     if changed:
                         reason = (
-                            f"'{remembered}' no longer qualifies (Mount Bridge present)"
+                            f"'{remembered}' no longer qualifies (Mount Bridge or a remote PiFinder LX200 present)"
                             if remembered else "first time this role has been used"
                         )
                         _mb_log(
                             f"using default PiFinder Client profile '{profile}' ({reason}) - "
                             "PiFinder LX200 + PiFinder Simulator only."
                         )
+                # Finding C of the Control-host test (2026-12-08): a remembered or chosen Client profile was taken as it was, also
+                # without "PiFinder LX200" - the one driver a Control host takes from this device. The host could not couple. Add
+                # only that driver (what the user chose stays); the restart below applies it.
+                try:
+                    if not webmanager_client.pifinder_driver_status(profile)["has_lx200"]:
+                        webmanager_client.set_pifinder_lx200(profile, True)
+                        changed = True
+                        _mb_log(f"added PiFinder LX200 to the PiFinder Client profile '{profile}' - a Control host takes it from here.")
+                except webmanager_client.WebManagerError as e:
+                    self._send_json({"success": False, "error": str(e)}, status=502)
+                    return
                 try:
                     srv_status = webmanager_client.server_status()
                 except webmanager_client.WebManagerError:
