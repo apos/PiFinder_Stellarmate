@@ -55,7 +55,7 @@ offline() {
     # some of the others press GPIO keys, restart PiFinder or move a mount.
     for f in alignment_hold bridge_binding bridge_link_before_connect bridge_restart_fifo clock_server readiness_watchdog_survives_reset clock_status cold_profile_autostart compat_check coupling_off_respected \
         driver_port_order driver_stdout driver_watch ekos_session field_problem gsc_sim gsc_sim_mount_server lx200_reconnect mount_silence patch_drift_check \
-        live_targets mpa_real_mounts cc_auth_cache pfsm_bridge_status pfsm_control_center pfsm_version pifinder_key_codes pifinder_sky_follow pifinder_sky_renderer set_position sky_math solver_arch_patch target_status webmanager_curl_timeout webmanager_profile_restore catalog_images smos_update_guard extra_packages smos_staged cc_reattach solve_health; do
+        live_targets mpa_real_mounts cc_auth_cache pfsm_bridge_status pfsm_control_center pfsm_version pifinder_key_codes pifinder_sky_follow pifinder_sky_renderer set_position sky_math solver_arch_patch target_status webmanager_curl_timeout webmanager_profile_restore catalog_images smos_update_guard extra_packages smos_staged cc_reattach solve_health webmanager_remote_entry control_host_findings; do
         run "${f}_test" 300 "$PY" "test_tools/${f}_test.py"
     done
     # bats-core is a git submodule that the setup's install/update path does not fetch (developer tooling only), so a device that
