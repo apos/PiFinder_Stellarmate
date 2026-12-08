@@ -33,6 +33,7 @@ from urllib.parse import urlparse, parse_qs, urlencode
 
 import pam_auth
 import clock_status
+import ekos_profile
 import catalog_images
 import extra_packages
 import run_detect
@@ -608,6 +609,12 @@ def _pifinder_service_sync_with_lx200_target():
     if lx200_remote != _last_known_lx200_remote:
         _last_known_lx200_remote = lx200_remote
         _save_mount_bridge_desired_state()
+    try:
+        if lx200_remote and (wm_status["active_profile"], lx200_remote) not in _ekos_remote_checked:
+            _queue_ekos_remote(wm_status["active_profile"], lx200_remote)
+        _apply_ekos_remote(wm_status["active_profile"])
+    except Exception as e:  # must not stop the rest of this tick
+        _mb_log(f"Could not update Ekos' profile: {e}")
     # Control Host topology (2026-09-14): the Mount Bridge driver's own HTTP
     # calls to PiFinder's REST API (solve freshness/orientation/mount-type/
     # etc.) default to 127.0.0.1 - correct only when PiFinder is local.
@@ -2549,6 +2556,56 @@ _pifinder_service_notice_dismissed = False
 # acts on a truthy cached remote.
 _last_known_lx200_remote = None
 
+# #819: Ekos writes the Web Manager profile again from its own profile, so the PiFinder client's address has to be there too
+# (ekos_profile.py). Pending = changes KStars could not take yet (not running), kept over a restart of the Control Center.
+# Checked = (profile, address) already looked at since this start: an existing setup is brought in line once.
+_ekos_remote_pending = {}     # profile -> {"add": "host:port" or None, "drop": ["host:port", ...]}
+_ekos_remote_checked = set()
+_ekos_remote_waiting_said = set()
+_ekos_remote_lock = threading.Lock()
+
+
+def _queue_ekos_remote(profile: str, add, old=None):
+    """Notes that Ekos' profile has to follow: `add` is the PiFinder client's "host:port" (None: no remote PiFinder any
+    more), `old` the address the Web Manager profile had before."""
+    with _ekos_remote_lock:
+        drop = set((_ekos_remote_pending.get(profile) or {}).get("drop") or [])
+        previous = (_ekos_remote_pending.get(profile) or {}).get("add")
+        drop.update(a for a in (old, previous) if a)
+        drop.discard(add)
+        if not add and not drop:
+            return
+        _ekos_remote_pending[profile] = {"add": add, "drop": sorted(drop)}
+        _ekos_remote_checked.add((profile, add))
+    _save_mount_bridge_desired_state()
+
+
+def _apply_ekos_remote(active_profile=None):
+    """Writes the pending addresses into Ekos' profiles. Cheap when nothing is pending."""
+    done = False
+    with _ekos_remote_lock:
+        for profile, want in list(_ekos_remote_pending.items()):
+            status, detail = ekos_profile.set_remote(profile, want.get("add"), want.get("drop") or [],
+                                                     reselect=active_profile)
+            if status == ekos_profile.NO_KSTARS:
+                if profile not in _ekos_remote_waiting_said:
+                    _ekos_remote_waiting_said.add(profile)
+                    _mb_log(f"Ekos profile '{profile}': KStars is not answering, the address follows later.")
+                continue
+            if status == ekos_profile.WRITTEN:
+                _mb_log(f"Ekos profile '{profile}': \"Remote:\" is now '{detail}'.")
+            elif status == ekos_profile.NO_PROFILE:
+                _mb_log(f"Ekos has no profile '{profile}', nothing to update there.")
+            elif status == ekos_profile.FAILED:
+                todo = f"enter '@{want['add']}'" if want.get("add") else "remove the PiFinder address"
+                _mb_log(f"Ekos profile '{profile}' not updated ({detail}). In Ekos, field \"Remote:\", {todo}.")
+            _ekos_remote_waiting_said.discard(profile)
+            del _ekos_remote_pending[profile]
+            done = True
+    if done:
+        _save_mount_bridge_desired_state()
+
+
 # Direct feedback (2026-09-13), on whether self-heal should also start a
 # cold Web Manager profile after a reboot: "Ein User möchte ein
 # funktionierendes System mit sinnvollen default Werten. Hat er einmal
@@ -2959,6 +3016,7 @@ def _save_mount_bridge_desired_state():
             "pifinder_role_choice": _pifinder_role_choice,
             "profiles_simulator_removed_for_remote": _profiles_simulator_removed_for_remote,
             "last_known_lx200_remote": _last_known_lx200_remote,
+            "ekos_remote_pending": dict(_ekos_remote_pending),
             "last_known_active_profile": _last_known_active_profile,
             "last_known_host_profile": _last_known_host_profile,
             "last_known_client_profile": _last_known_client_profile,
@@ -3004,6 +3062,8 @@ def _load_mount_bridge_desired_state():
     _pifinder_role_choice = data.get("pifinder_role_choice")
     _profiles_simulator_removed_for_remote[:] = data.get("profiles_simulator_removed_for_remote") or []
     _last_known_lx200_remote = data.get("last_known_lx200_remote")
+    _ekos_remote_pending.clear()
+    _ekos_remote_pending.update(data.get("ekos_remote_pending") or {})
     _last_known_active_profile = data.get("last_known_active_profile")
     _last_known_host_profile = data.get("last_known_host_profile")
     _last_known_client_profile = data.get("last_known_client_profile")
@@ -6968,11 +7028,13 @@ class Handler(BaseHTTPRequestHandler):
             # restart, and comes back when the address is removed.
             removed_before = profile in _profiles_simulator_removed_for_remote
             removed_after = removed_before
+            old_remote = None
             try:
                 before = webmanager_client.pifinder_driver_status(profile)
             except webmanager_client.WebManagerError as e:
                 _mb_log(f"PiFinder Simulator not checked, profile '{profile}' could not be read: {e}")
             else:
+                old_remote = before.get("lx200_remote")
                 planned, removed_after = webmanager_client.plan_simulator_for_external_pifinder(
                     raw_changes, before, removed_before)
                 if planned != raw_changes:
@@ -7027,6 +7089,19 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     _profiles_simulator_removed_for_remote.remove(profile)
                 _save_mount_bridge_desired_state()
+
+            # #819: Ekos' own profile has to carry the same address, or its next start drops it again.
+            for driver, action, remote in raw_changes:
+                if driver != "lx200":
+                    continue
+                new_remote = None
+                if action == "add_remote":
+                    new_remote = remote.strip() if ":" in remote else remote.strip() + ":7624"
+                try:
+                    _queue_ekos_remote(profile, new_remote, old_remote)
+                    _apply_ekos_remote(srv_status["active_profile"] if srv_status["running"] else None)
+                except Exception as e:  # the Web Manager profile is already changed
+                    _mb_log(f"Could not update Ekos' profile: {e}")
 
             if was_running:
                 _mb_log(f"restarting profile '{profile}'...")
