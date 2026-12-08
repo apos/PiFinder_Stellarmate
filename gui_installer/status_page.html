@@ -6726,7 +6726,9 @@ function applyBranchInfo(data) {
   if (!data.current_branch) return;
   if (!branchTouched) {
     const branchSelect = document.getElementById('branch-select');
-    const defaultBranch = data.existing_install ? data.current_branch : 'main';
+    // The branch on disk, also on a device without ~/PiFinder: a Control host never has one, and preselecting "main" there
+    // turned the next click on Install into an unwanted switch of the branch.
+    const defaultBranch = data.current_branch;
     const knownValues = Array.from(branchSelect.options).map((o) => o.value);
     if (knownValues.includes(defaultBranch)) {
       branchSelect.value = defaultBranch;
@@ -11819,7 +11821,7 @@ async function startAutoconnect(mode) {
   setAutoconnectStatus('Autoconnect: adding drivers…');
   if (wmHasLx200 === false) await toggleWmDriver('lx200', 'wm-lx200-btn');
   if (wmHasBridge === false) await toggleWmDriver('bridge', 'wm-bridge-btn');
-  if (wmHasSimulator === false) await ensureSimulatorDriver();
+  if (wmHasSimulator === false && !wmLx200Remote) await ensureSimulatorDriver();  // an external PiFinder has its own (#817)
   if (!wmServerRunning) await toggleWmServer();
 
   // user clicked a different preset meanwhile, or this run's own
