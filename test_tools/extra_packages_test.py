@@ -31,7 +31,7 @@ def ok(cond, msg):
         failed += 1
 
 
-REQUIRED = ["dosfstools", "rclone", "tree", "github-cli"]
+REQUIRED = ["dosfstools", "rclone", "tree", "github-cli", "python-numpy", "python-pillow"]
 
 # 1. the repo list
 lines = [ln.strip() for ln in (REPO / "bin" / "package.list").read_text().splitlines()]

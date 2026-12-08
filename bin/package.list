@@ -12,3 +12,5 @@ dosfstools    # fatlabel, smos-post-update.sh
 rclone        # smos-post-update.sh, restore_after_smos_update.sh
 tree          # pifinder_pre_start.sh, self_update.sh, restore
 github-cli    # gh, restore_after_smos_update.sh
+python-numpy  # GSC sky simulation on a Control host
+python-pillow # GSC sky simulation on a Control host
