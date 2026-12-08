@@ -234,6 +234,31 @@ def _set_driver_membership(profile: str, label: str, present: bool, host: str, p
         _recreate_profile_with_drivers(profile, new_labels, meta, host, port, timeout, remote_specs=remote_specs)
 
 
+def plan_simulator_for_external_pifinder(changes: list, status: dict, removed_before: bool) -> tuple:
+    """#817: with an external PiFinder (a remote entry) the profile keeps no local "PiFinder Simulator". The client has its own
+    under the same device name, as a Control host does not use its own camera either.
+
+    `changes` are (driver, action, remote) triples as the Control Center received them, `status` is pifinder_driver_status()
+    before them, `removed_before` says that the simulator was taken out of this profile for a client earlier. Returns the
+    changes to apply and the new value of `removed_before`: leaving the client brings the simulator back only if it was
+    taken out here."""
+    lx200 = [action for driver, action, _ in changes if driver == "lx200"]
+    remote_after = lx200[-1] == "add_remote" if lx200 else bool(status.get("lx200_remote"))
+    simulator = [action for driver, action, _ in changes if driver == "simulator"]
+    planned, removed = list(changes), removed_before
+    if remote_after:
+        planned = [c for c in planned if tuple(c[:2]) != ("simulator", "add")]
+        if status.get("has_simulator"):
+            if "remove" not in simulator:
+                planned.append(("simulator", "remove", None))
+            removed = True
+    elif lx200 and status.get("lx200_remote"):
+        if removed_before and not simulator and not status.get("has_simulator"):
+            planned.append(("simulator", "add", None))
+        removed = False
+    return planned, removed
+
+
 def set_pifinder_lx200(
     profile: str, present: bool, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, timeout: float = DEFAULT_TIMEOUT
 ) -> None:

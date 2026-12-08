@@ -2826,6 +2826,9 @@ def _autostart_cold_profile():
 # user choice, not something derivable from the profile. "host" | "client"
 # | None (None = no explicit choice yet, e.g. a fresh install).
 _pifinder_role_choice = None
+# Profiles whose local "PiFinder Simulator" was taken out because they use an external PiFinder (#817) - it comes back when
+# the address is removed. A list that is only changed in place.
+_profiles_simulator_removed_for_remote = []
 
 # 2026-09-26, docs/concepts/optical_train_device_sync.md: which optical-train
 # device fields the Full-Simulation on/off pair changed and must restore -
@@ -2954,6 +2957,7 @@ def _save_mount_bridge_desired_state():
             "pifinder_service_auto_stopped_for_remote": _pifinder_service_auto_stopped_for_remote,
             "pifinder_service_notice_dismissed": _pifinder_service_notice_dismissed,
             "pifinder_role_choice": _pifinder_role_choice,
+            "profiles_simulator_removed_for_remote": _profiles_simulator_removed_for_remote,
             "last_known_lx200_remote": _last_known_lx200_remote,
             "last_known_active_profile": _last_known_active_profile,
             "last_known_host_profile": _last_known_host_profile,
@@ -2998,6 +3002,7 @@ def _load_mount_bridge_desired_state():
     _pifinder_service_auto_stopped_for_remote = data.get("pifinder_service_auto_stopped_for_remote")
     _pifinder_service_notice_dismissed = data.get("pifinder_service_notice_dismissed", False)
     _pifinder_role_choice = data.get("pifinder_role_choice")
+    _profiles_simulator_removed_for_remote[:] = data.get("profiles_simulator_removed_for_remote") or []
     _last_known_lx200_remote = data.get("last_known_lx200_remote")
     _last_known_active_profile = data.get("last_known_active_profile")
     _last_known_host_profile = data.get("last_known_host_profile")
@@ -3246,6 +3251,13 @@ def _mount_bridge_readiness_self_heal(status: dict) -> None:
     # Check 1 below restarts the Mount Bridge driver whenever it isn't
     # running at all, with no maintenance-mode awareness.
     if _maintenance_mode_since is not None:
+        return
+
+    # A PiFinder Client has no Mount Bridge, the Control host has the mount. A mount or coupling mode remembered from an
+    # earlier role stays stored for the way back, but must not start a Bridge here: found 2026-12-08 on smate-pi5, where the
+    # restarted Bridge reached the Control host as a second "PiFinder Mount Bridge".
+    if _pifinder_role_choice == "client":
+        _mb_readiness_consecutive_fails = 0
         return
 
     _adopt_external_off(status)
@@ -6952,6 +6964,27 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json({"success": False, "error": str(e)}, status=400)
                 return
 
+            # #817: an external PiFinder brings its own "PiFinder Simulator" - the local one leaves the profile with the same
+            # restart, and comes back when the address is removed.
+            removed_before = profile in _profiles_simulator_removed_for_remote
+            removed_after = removed_before
+            try:
+                before = webmanager_client.pifinder_driver_status(profile)
+            except webmanager_client.WebManagerError as e:
+                _mb_log(f"PiFinder Simulator not checked, profile '{profile}' could not be read: {e}")
+            else:
+                planned, removed_after = webmanager_client.plan_simulator_for_external_pifinder(
+                    raw_changes, before, removed_before)
+                if planned != raw_changes:
+                    if ("simulator", "add", None) in planned and ("simulator", "add", None) not in raw_changes:
+                        _mb_log("PiFinder Simulator: the external PiFinder is gone - bringing the local one back.")
+                    else:
+                        _mb_log("PiFinder Simulator: the external PiFinder brings its own - no local one in this profile.")
+                    changes = [_build_change(driver, action, remote) for driver, action, remote in planned]
+                if not changes:
+                    self._send_json({"success": True})
+                    return
+
             # indiserver only reads a profile's driver list at startup - a
             # driver added/removed here never takes effect on an already-
             # running indiserver until it's restarted (found live: "LX200
@@ -6987,6 +7020,13 @@ class Handler(BaseHTTPRequestHandler):
                     self._send_json({"success": False, "error": str(e)}, status=502)
                     return
                 _mb_log(f"  done.")
+
+            if removed_after != removed_before:
+                if removed_after:
+                    _profiles_simulator_removed_for_remote.append(profile)
+                else:
+                    _profiles_simulator_removed_for_remote.remove(profile)
+                _save_mount_bridge_desired_state()
 
             if was_running:
                 _mb_log(f"restarting profile '{profile}'...")
