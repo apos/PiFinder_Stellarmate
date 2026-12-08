@@ -1,0 +1,14 @@
+--- python/PiFinder/api_extensions.py.orig
++++ python/PiFinder/api_extensions.py
+@@ -1426,6 +1426,11 @@
+ 
+     pfsm_bridge_status.register(app)
+ 
++    # PiFinder_Stellarmate: a Control host sends the GSC sky simulation's picture here
++    from PiFinder import pfsm_test_image
++
++    pfsm_test_image.register(app, server_instance.shared_state)
++
+     logger.info(
+         "PiFinder API extensions registered (%s auth)",
+         "with" if require_auth else "without",

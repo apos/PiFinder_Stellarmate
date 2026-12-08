@@ -3200,6 +3200,21 @@ def _profile_connected_mounts(active_profile=None, first_only=False) -> list:
     return found
 
 
+def _gsc_sim_pifinder_elsewhere():
+    """For gsc_sim.target(): the PiFinder client's address on a Control host (as the Mount Bridge is told), else None. A device
+    the user chose as PiFinder Client or PiFinder host runs its own PiFinder. Kept 10 s: the mode tile polls."""
+    if _pifinder_role_choice in ("client", "host"):
+        return None
+    if time.time() - _gsc_sim_elsewhere["at"] >= 10.0:
+        host = _clock_pifinder_host()
+        _gsc_sim_elsewhere.update(at=time.time(), host=None if _clock_is_local(host) else host)
+    return _gsc_sim_elsewhere["host"]
+
+
+_gsc_sim_elsewhere = {"at": 0.0, "host": None}
+gsc_sim.PIFINDER_ELSEWHERE = _gsc_sim_pifinder_elsewhere
+
+
 def _gsc_sim_mount():
     """(mount, error): the mount the sky simulation follows - see gsc_sim.choose_mount(). The Bridge's active mount, else the mount
     remembered for the Bridge, else the one connected mount of the profile, else the Telescope Simulator if it is there."""
@@ -4265,7 +4280,7 @@ def _pifinder_solve_status(port: str, host: str = "127.0.0.1"):
         # Why nothing gets solved (solve_health.py). A simulated sky is no missing camera - but only the local simulation is
         # known here (the page names this device by its network name, hence _clock_is_local).
         health = data.get("solve_health")
-        problem, problem_age = solve_health.judge(health, simulation=_clock_is_local(host) and gsc_sim.is_running())
+        problem, problem_age = solve_health.judge(health, simulation=gsc_sim.simulates(host, _clock_is_local(host)))
         return {
             "solve_health_supported": health is not None,
             "solve_problem": problem,
@@ -4416,7 +4431,7 @@ def _pifinder_align_from_mount(port: str, host: str = "127.0.0.1") -> dict:
     # PiFinder can only align on something its camera sees. In the sky simulation the "camera" is our rendered picture: if it shows
     # another part of the sky, the picture is wrong, and what the user asked for - PiFinder where the mount points - is reached by
     # rendering the sky there again (direct feedback, 2026-11-27: a sensible action must not just be refused).
-    if data.get("reason") == "outside_fov" and host in ("127.0.0.1", "localhost") and gsc_sim.recentre():
+    if data.get("reason") == "outside_fov" and gsc_sim.simulates(host, host in ("127.0.0.1", "localhost")) and gsc_sim.recentre():
         _mb_log("Sync PiFinder from mount: the simulated sky was elsewhere - rendering it at the mount's position again.")
         return {"success": True, "method": "simulation_recentred", "mount_ra_deg": ra_deg, "mount_dec_deg": dec_deg}
     return data

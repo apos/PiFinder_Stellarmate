@@ -13,6 +13,7 @@ test picture is put back then. Needs `gsc`, numpy and pillow (PiFinder's venv ha
 """
 import argparse
 import datetime
+import io
 import math
 import os
 import re
@@ -337,7 +338,10 @@ def read_target_pixel(config_path=os.path.expanduser("~/PiFinder_data/config.jso
         cfg = json.load(open(config_path))
     except (OSError, ValueError):
         return (256.0, 256.0)
+    return target_pixel_from(cfg)
 
+
+def target_pixel_from(cfg):
     def usable(v):
         return isinstance(v, (list, tuple)) and len(v) == 2 and all(isinstance(n, (int, float)) for n in v)
 
@@ -403,6 +407,87 @@ def picture_replaced(path, written):
     return written is not None and file_signature(path) != written
 
 
+class LocalPicture:
+    """PiFinder on this computer: its Test Mode picture is a file."""
+
+    def __init__(self, args):
+        self.args = args
+        self.name = args.image
+        self.written = None
+
+    def write(self, frame):
+        write_atomically(frame, self.args.image)
+        self.written = file_signature(self.args.image)
+        return True
+
+    def replaced(self):
+        return picture_replaced(self.args.image, self.written)
+
+    def tick(self):
+        """Keep PiFinder awake. True when it answered, None when that is not wanted."""
+        return None if self.args.no_keep_awake else keep_awake(self.args.keep_awake_url)
+
+    def target_pixel(self):
+        return read_target_pixel()
+
+    def restore(self):
+        if self.args.restore and os.path.exists(self.args.restore):
+            copy_atomically(self.args.restore, self.args.image)
+            print(f"restored {self.args.image} from {self.args.restore}")
+
+
+class RemotePicture:
+    """PiFinder on another computer (this one is the Control host, it has the mount): the picture goes over PiFinder's
+    /api/test_image, which PiFinder_Stellarmate adds on that computer."""
+
+    def __init__(self, args):
+        self.args = args
+        self.url = args.pifinder_url.rstrip("/") + "/api/test_image"
+        self.name = self.url
+        self.sent = None
+        self.info = {}
+
+    def _call(self, method="GET", data=None, query=""):
+        req = urllib.request.Request(self.url + query, method=method, data=data,
+                                     headers={"Content-Type": "image/png"} if data else {})
+        try:
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                return json.loads(resp.read().decode())
+        except (OSError, ValueError):
+            return None
+
+    def write(self, frame):
+        from PIL import Image
+        buffer = io.BytesIO()
+        Image.fromarray(frame, "L").save(buffer, "PNG")
+        answer = self._call("PUT", buffer.getvalue())
+        if not answer or not answer.get("sha256"):
+            return False
+        self.sent = answer["sha256"]
+        self.info["sha256"] = self.sent
+        return True
+
+    def replaced(self):
+        return self.sent is not None and self.info.get("sha256") not in (None, self.sent)
+
+    def tick(self):
+        answer = self._call(query="" if self.args.no_keep_awake else "?keep_awake=1")
+        if answer is None:
+            return False
+        self.info = answer
+        return True
+
+    def target_pixel(self):
+        self.tick()
+        return target_pixel_from(self.info)
+
+    def restore(self):
+        if self._call("DELETE"):
+            print(f"restored PiFinder's own picture on {self.args.pifinder_url}")
+        else:
+            print(f"could NOT restore PiFinder's picture on {self.args.pifinder_url}", file=sys.stderr)
+
+
 def reconnect(args, wait_sec, retry_sec=1.0):
     """A new watcher that has the mount's position, or None if INDI or the mount did not come back within wait_sec."""
     deadline = time.time() + wait_sec
@@ -432,7 +517,8 @@ def follow(args):
         print(f"slewing '{args.device}' to RA {args.slew_to[0]} h, Dec {args.slew_to[1]} (JNow)")
         watcher.slew(*args.slew_to)
 
-    target_yx = tuple(args.target_pixel) if args.target_pixel else read_target_pixel()
+    picture = RemotePicture(args) if args.pifinder_url else LocalPicture(args)
+    target_yx = tuple(args.target_pixel) if args.target_pixel else picture.target_pixel()
     # PiFinder's pixel p is the CENTRE of array index p - 0.5 (see the renderer); (Y, X) -> array (x, y)
     centre_xy = None if args.camera_centre else (target_yx[1] - 0.5, target_yx[0] - 0.5)
     print(f"alignment point (Y, X) = ({target_yx[0]:.1f}, {target_yx[1]:.1f}): "
@@ -448,7 +534,7 @@ def follow(args):
     started = time.time()
     awake_at = 0.0
     awake_ok = None
-    written = None
+    send_failed = False
     lost = False
     # Right after the start the mount may still be setting itself up (after a reboot the Telescope Simulator went RA 0/Dec 0 ->
     # pole -> its position; taken as Syncs that left the sky 45 degrees off, found 2026-11-27): no Syncs for settle_sec.
@@ -472,10 +558,10 @@ def follow(args):
                 # those jumps for Syncs moved the rendered sky by 180 degrees (found 2026-11-27, after an update).
                 offset = (args.misalign_east, args.misalign_north)
                 settle_until = time.time() + args.settle_sec
-            if not args.no_keep_awake and time.time() - awake_at >= KEEP_AWAKE_EVERY_SEC:
+            if time.time() - awake_at >= KEEP_AWAKE_EVERY_SEC:
                 awake_at = time.time()
-                ok = keep_awake(args.keep_awake_url)
-                if ok != awake_ok:
+                ok = picture.tick()
+                if ok is not None and ok != awake_ok:
                     print(f"{time.strftime('%H:%M:%S')} keep-awake: {'PiFinder answers' if ok else 'PiFinder does NOT answer (it may sleep between slew steps)'}", flush=True)
                     awake_ok = ok
             ra_h, dec, state = watcher.position
@@ -496,7 +582,7 @@ def follow(args):
             if nudge == "recentre":
                 offset = (args.misalign_east, args.misalign_north)
                 if not args.camera_centre and not args.target_pixel:
-                    target_yx = read_target_pixel()   # PiFinder's alignment point may have changed since the start
+                    target_yx = picture.target_pixel()   # PiFinder's alignment point may have changed since the start
                     centre_xy = (target_yx[1] - 0.5, target_yx[0] - 0.5)
                 print(f"{time.strftime('%H:%M:%S')} RECENTRE: the sky is rendered where the mount points again", flush=True)
                 last = None
@@ -524,33 +610,34 @@ def follow(args):
             below = watcher.location is not None and altitude_deg(ra_h, dec, *watcher.location) < 0.0
             if below:
                 # Like the real sky: below the horizon the camera sees no stars, so PiFinder gets no plate solve there.
-                if not was_below or picture_replaced(args.image, written):
-                    write_atomically(renderer.render([], [], [], size=512, seed=args.seed), args.image)
-                    written = file_signature(args.image)
-                    print(f"{time.strftime('%H:%M:%S')} the mount points below the horizon: no stars", flush=True)
-                was_below, last = True, None
+                if not was_below or picture.replaced():
+                    was_below = picture.write(renderer.render([], [], [], size=512, seed=args.seed))
+                    if was_below:
+                        print(f"{time.strftime('%H:%M:%S')} the mount points below the horizon: no stars", flush=True)
+                last = None
                 time.sleep(args.interval)
                 continue
             was_below = False
-            if picture_replaced(args.image, written):
-                print(f"{time.strftime('%H:%M:%S')} the picture {args.image} was replaced by something else: writing the sky again", flush=True)
+            if picture.replaced():
+                print(f"{time.strftime('%H:%M:%S')} the picture {picture.name} was replaced by something else: writing the sky again", flush=True)
                 last = None
             if last is None or angular_sep_deg(ra2000, dec2000, *last) >= args.min_move:
                 t0 = time.time()
                 frame, count = renderer.render_field(ra2000, dec2000, args.fov, args.roll, 512, args.faint_mag, False, args.seed, centre_xy=centre_xy)
-                write_atomically(frame, args.image)
-                written = file_signature(args.image)
-                last = (ra2000, dec2000)
-                rendered += 1
-                print(f"{time.strftime('%H:%M:%S')} mount {state:5} RA {ra_h:8.5f} h Dec {dec:+8.4f}  ->  J2000 {ra2000:8.4f} {dec2000:+8.4f}"
-                      f"  ({count} stars, {time.time() - t0:.2f}s)", flush=True)
+                if picture.write(frame):
+                    last = (ra2000, dec2000)
+                    rendered += 1
+                    send_failed = False
+                    print(f"{time.strftime('%H:%M:%S')} mount {state:5} RA {ra_h:8.5f} h Dec {dec:+8.4f}  ->  J2000 {ra2000:8.4f} {dec2000:+8.4f}"
+                          f"  ({count} stars, {time.time() - t0:.2f}s)", flush=True)
+                elif not send_failed:
+                    send_failed, last = True, None
+                    print(f"{time.strftime('%H:%M:%S')} the picture could not be delivered to {picture.name}: trying again", flush=True)
             time.sleep(args.interval)
     except KeyboardInterrupt:
         pass
     finally:
-        if args.restore and os.path.exists(args.restore):
-            copy_atomically(args.restore, args.image)
-            print(f"restored {args.image} from {args.restore}")
+        picture.restore()
     print(f"done, {rendered} pictures written")
     return 3 if lost else 0
 
@@ -566,6 +653,8 @@ def main(argv=None):
     ap.add_argument("--host", default="localhost")
     ap.add_argument("--port", type=int, default=7624)
     ap.add_argument("--image", default=DEFAULT_IMAGE, help="PiFinder's Test Mode picture")
+    ap.add_argument("--pifinder-url", help="PiFinder runs on another computer (e.g. http://192.168.0.105:8080): send the picture there "
+                    "instead of writing --image; the mount stays the one at --host/--port")
     ap.add_argument("--fov", type=float, default=13.7)
     ap.add_argument("--roll", type=float, default=0.0)
     ap.add_argument("--faint-mag", type=float, default=9.0)

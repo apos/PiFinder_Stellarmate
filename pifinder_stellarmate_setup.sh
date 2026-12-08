@@ -162,6 +162,10 @@ if [ "$MODE" = "indi_only" ]; then
         exit 1
     fi
 
+    # The GSC sky simulation renders on a Control host and sends the picture to the PiFinder client. Not fatal.
+    os_install_packages python-numpy python-pillow \
+        || add_warning "Could not install python-numpy/python-pillow: the GSC sky simulation cannot run on this Control host."
+
     phase "Building INDI drivers"
     build_and_install_indi_drivers
     python3 "${pifinder_stellarmate_dir}/bin/compat_check.py" || true
