@@ -71,6 +71,10 @@ try:
     del status["solve_health"]
     out = server._pifinder_solve_status("8080")
     ok(out["solve_health_supported"] is False and out["solve_problem"] is None, "server: an older PiFinder is marked as such")
+    # the PiFinder software's own version, as PiFinder's /api/status reports it
+    ok(out["pifinder_version"] is None, "server: a PiFinder that does not report its version: None")
+    status["software_version"] = "2.6.4"
+    ok(server._pifinder_solve_status("8080", "192.168.0.105")["pifinder_version"] == "2.6.4", "server: the version of the PiFinder asked, remote host included")
 finally:
     server.urllib.request.urlopen, gsc_sim.is_running = real_urlopen, real_running
 

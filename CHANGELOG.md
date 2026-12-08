@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Added
+
+- Control Center: the PiFinder tile names the version of the PiFinder software, a pill after the (i), e.g. "2.6.4" (2026-12-08, Axel: the header showed PiFinder_Stellarmate and SMOS, but not the PiFinder). It is read from the PiFinder the tile mirrors, so on a Control host it is the version of the remote PiFinder client; its tooltip names that device. Nothing is shown while that PiFinder is not reachable or too old to report its version.
+
 ## [3.6.5] - 2026-12-08
 
 ### Changed
