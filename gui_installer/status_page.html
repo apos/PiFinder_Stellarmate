@@ -327,7 +327,7 @@
     color: #777;
     vertical-align: middle;
   }
-  #pifinder-tile-role-pill {
+  #pifinder-tile-role-pill, #pifinder-tile-version {
     display: inline-block;
     margin-left: 0.5rem;
     font-size: 0.66rem;
@@ -2693,7 +2693,7 @@
 <div class="page">
     <div id="pifinder-glance-tile">
       <div class="tile-heading-row" style="cursor:default;">
-        <h3 class="tile-heading" title="Direct links to PiFinder's own remote page, its INDI/mount setup wizard, and this Control Center - plus the project's documentation, and a quick hardware glance.">PiFinder<a class="help-link" href="/help.html#quick-links" target="_blank" rel="noopener" title="Help">i</a><span id="pifinder-tile-role-pill" style="display:none;" title="This device's current role - set in the Mount Bridge tile's Settings."></span><span id="pifinder-tile-loc" style="display:none;" title="Where the PiFinder mirrored below actually runs."></span></h3>
+        <h3 class="tile-heading" title="Direct links to PiFinder's own remote page, its INDI/mount setup wizard, and this Control Center - plus the project's documentation, and a quick hardware glance.">PiFinder<a class="help-link" href="/help.html#quick-links" target="_blank" rel="noopener" title="Help">i</a><span id="pifinder-tile-role-pill" style="display:none;" title="This device's current role - set in the Mount Bridge tile's Settings."></span><span id="pifinder-tile-version" style="display:none;"></span><span id="pifinder-tile-loc" style="display:none;" title="Where the PiFinder mirrored below actually runs."></span></h3>
         <div id="pf-keypad-style-switch" title="Quick keys layout">
           <button id="pf-keypad-style-a-btn" class="pf-keypad-style-btn" onclick="setKeypadStyle('a')">A</button>
           <button id="pf-keypad-style-b-btn" class="pf-keypad-style-btn" onclick="setKeypadStyle('b')">B</button>
@@ -5935,6 +5935,7 @@ async function refreshDebugSolve() {
     lastPfReachable = false;
     lastPfMountType = null;
     lastPfScreenDirection = null;
+    applyPiFinderVersion(null, null);
     renderPifinderOrientationBadge();
     return null;
   }
@@ -5972,6 +5973,7 @@ async function refreshDebugSolve() {
     lastPfReachable = data.debug_solve !== null;
     lastPfMountType = data.pifinder_mount_type || null;
     lastPfScreenDirection = data.pifinder_screen_direction || null;
+    applyPiFinderVersion(data.pifinder_version, host);
     renderPifinderOrientationBadge();
     btn.disabled = false;
     return data.debug_solve;
@@ -5985,6 +5987,7 @@ async function refreshDebugSolve() {
     lastPfReachable = false;
     lastPfMountType = null;
     lastPfScreenDirection = null;
+    applyPiFinderVersion(null, null);
     renderPifinderOrientationBadge();
     return null;
   }
@@ -12938,6 +12941,20 @@ function isControlHostRole() {
 function isPiFinderClientRole() {
   return pifinderRoleChoice === 'client';
 }
+
+// ---- pifinder version pill (begin) ----
+// The PiFinder software's own version as a pill in the tile heading (direct feedback 2026-12-08: the header showed PiFinder_Stellarmate
+// and SMOS, but not the PiFinder). It comes from the same host:port as the OLED mirror below it (/api/debug_solve reads that PiFinder's
+// /api/status), so on a Control host it is the version of the remote PiFinder client, never of a local one. Unknown (PiFinder not
+// reachable, or too old to report it) shows nothing.
+function applyPiFinderVersion(version, host) {
+  const el = document.getElementById('pifinder-tile-version');
+  const v = (version || '').toString().trim();
+  el.style.display = v ? '' : 'none';
+  el.textContent = v;
+  el.title = v ? 'PiFinder software ' + v + ' on ' + (host && host !== '127.0.0.1' ? host : 'this device') : '';
+}
+// ---- pifinder version pill (end) ----
 
 // Direct feedback (2026-09-12): the PiFinder tile's OLED mirror gives no clue
 // WHICH device it's actually mirroring - obvious enough on a single-device

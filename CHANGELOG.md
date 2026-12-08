@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Added
+
+- Control Center: the PiFinder tile names the version of the PiFinder software, a pill after the (i), e.g. "2.6.4" (2026-12-08, Axel: the header showed PiFinder_Stellarmate and SMOS, but not the PiFinder). It is read from the PiFinder the tile mirrors, so on a Control host it is the version of the remote PiFinder client; its tooltip names that device. Nothing is shown while that PiFinder is not reachable or too old to report its version.
+
 ### Fixed
 
 - Control host: the remote PiFinder entry is written as `@host:port` instead of `PiFinder LX200@host:port` (Control-host test 2026-12-08, smate-lk with smate-pi5 as the client). The Web Manager's driver watcher (2.4.2 on stellarmate-vm, 2.4.3 on smate-lk) knows a remote entry only in that form; it took `PiFinder LX200@host:port` for a local driver, found no process, restarted it three times and gave up, and every restart opened another connection to the client until the host's indiserver hung (100 % CPU). Measured on the VM over 90 s: with the label 24 times "has no PID", 3 restarts and 4 connections; without it 0 restarts and 1 connection. Both forms are read; an old entry is replaced by the new form the next time it is saved (the "remote:" button of the Mount Bridge tile, once on each Control host). The Control host now gets all devices of the client's indiserver, which for the default "PFSM Client" profile are PiFinder LX200 and PiFinder Simulator.

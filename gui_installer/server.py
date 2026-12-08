@@ -4273,6 +4273,9 @@ def _pifinder_solve_status(port: str, host: str = "127.0.0.1"):
             "stars_in_picture": (health or {}).get("centroids"),
             "pifinder_mount_type": pifinder_mount_type,
             "pifinder_screen_direction": pifinder_screen_direction,
+            # PiFinder's own software version (its /api/status "software_version", the content of its version.txt) - read
+            # from the same host:port as everything else here, so the PiFinder tile names the version of the PiFinder it mirrors.
+            "pifinder_version": data.get("software_version"),
             "debug_solve": data.get("debug_solve"),
             # Fake-Solve (see #106/#128) - a synthetic RA/Dec injected via
             # PiFinder's /api/fake_solve, with real IMU dead-reckoning taking
