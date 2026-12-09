@@ -2297,6 +2297,7 @@ def _pifinder_service_settings_stale():
 # indi_setprop (#118's documented workaround).
 _pifinder_lx200_healed_for_start = None  # pifinder.service start time we last confirmed LX200 connected against
 _pifinder_lx200_reconnect_retrier = _BackgroundRetrier()
+_PIFINDER_LX200_CONFIRM_SECONDS = 15  # how long a reconnect attempt waits for "PiFinder LX200" to say connected
 
 
 def _pifinder_service_start_monotonic():
@@ -2368,9 +2369,21 @@ def _pifinder_lx200_auto_reconnect(status: dict) -> None:
                 indi_client.disconnect_device("PiFinder LX200")
                 time.sleep(1.0)
             indi_client.connect_device("PiFinder LX200")
-            time.sleep(1.0)
-            fresh = indi_client.get_properties(device="PiFinder LX200").get("PiFinder LX200", {})
-            now_connected = fresh.get("CONNECTION", {}).get("elements", {}).get("CONNECT") == "On"
+            # The driver needs a few seconds to say "online" (measured 2026-12-09
+            # on a PiFinder client: up to about 5 s, and its CONNECTION property
+            # is briefly gone meanwhile). Reading once after 1 s took a good
+            # reconnect for a failed one, so the next tick disconnected the
+            # working connection again, every ~76 s (#826).
+            now_connected = False
+            for _ in range(_PIFINDER_LX200_CONFIRM_SECONDS):
+                time.sleep(1.0)
+                try:
+                    fresh = indi_client.get_properties(device="PiFinder LX200").get("PiFinder LX200", {})
+                except indi_client.INDIClientError:
+                    continue
+                if fresh.get("CONNECTION", {}).get("elements", {}).get("CONNECT") == "On":
+                    now_connected = True
+                    break
             if now_connected:
                 _pifinder_lx200_healed_for_start = current_start
                 _mb_log("PiFinder LX200 auto-reconnect after pifinder.service restart succeeded")

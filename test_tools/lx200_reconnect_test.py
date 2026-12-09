@@ -142,5 +142,69 @@ class WatchdogWithoutBridgeTest(unittest.TestCase):
         self.assertEqual(self.calls, ["reconnect"])
 
 
+class ReconnectAttemptTest(unittest.TestCase):
+    """The attempt itself: the driver needs a few seconds to say "online" (#826)."""
+
+    def setUp(self):
+        self.log, self.answers, self.sleeps = [], [], []
+        test = self
+        self.saved = (server.indi_client, server._pifinder_service_start_monotonic, server._pifinder_lx200_reconnect_retrier,
+                      server._mb_log, server.time.sleep)
+
+        class FakeIndi:
+            INDIClientError = server.indi_client.INDIClientError
+
+            def disconnect_device(self, name):
+                test.log.append("disconnect")
+
+            def connect_device(self, name):
+                test.log.append("connect")
+
+            def get_properties(self, device=None, **kw):
+                answer = test.answers.pop(0) if test.answers else "Off"
+                if isinstance(answer, Exception):
+                    raise answer
+                return {"PiFinder LX200": {"CONNECTION": {"state": "Ok", "elements": {"CONNECT": answer}}}}
+
+        class Sync:
+            def trigger(self, fn):
+                fn()
+                return True
+        server.indi_client = FakeIndi()
+        server._pifinder_service_start_monotonic = lambda: 100
+        server._pifinder_lx200_reconnect_retrier = Sync()
+        server._mb_log = lambda line: None
+        server.time.sleep = lambda seconds: self.sleeps.append(seconds)
+        server._maintenance_mode_since = None
+        server._pifinder_lx200_healed_for_start = 50
+
+    def tearDown(self):
+        (server.indi_client, server._pifinder_service_start_monotonic, server._pifinder_lx200_reconnect_retrier,
+         server._mb_log, server.time.sleep) = self.saved
+
+    def attempt(self):
+        server._pifinder_lx200_auto_reconnect({"active_pifinder": "PiFinder LX200", "pifinder_connected": True})
+
+    def test_a_connect_that_takes_a_few_seconds_counts_as_healed(self):
+        gone = server.indi_client.INDIClientError("CONNECTION not currently defined")
+        self.answers = ["Off", gone, "Off", "On"]
+        self.attempt()
+        self.assertEqual(self.log, ["disconnect", "connect"])
+        self.assertEqual(server._pifinder_lx200_healed_for_start, 100)
+
+    def test_no_second_disconnect_once_it_is_healed(self):
+        self.answers = ["Off", "On"]
+        self.attempt()
+        self.attempt()
+        self.assertEqual(self.log, ["disconnect", "connect"])
+
+    def test_a_connect_that_never_comes_is_retried_on_the_next_tick(self):
+        self.attempt()
+        self.assertEqual(server._pifinder_lx200_healed_for_start, 50)
+        self.assertEqual(len(self.sleeps), 1 + server._PIFINDER_LX200_CONFIRM_SECONDS)
+        self.attempt()
+        self.assertEqual(self.log, ["disconnect", "connect"] * 2)
+
+
 if __name__ == "__main__":
     unittest.main()
