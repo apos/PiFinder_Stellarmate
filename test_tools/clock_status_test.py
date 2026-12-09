@@ -79,6 +79,7 @@ class Compare(unittest.TestCase):
     def test_a_simulated_kstars_clock_blocks_the_fix(self):
         r = check(inputs(kstars={"location": HOME, "offset": 1.0, "realtime": False}))
         self.assertIn("simulated time", r["current"][0])
+        self.assertIn("Run clock in realtime", r["current"][0])  # "Set Time to Now" does not start a paused clock
         self.assertFalse(r["can_set_mount"])
 
     def test_without_kstars_nothing_is_guessed(self):

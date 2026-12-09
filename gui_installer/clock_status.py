@@ -266,7 +266,7 @@ def compare(inputs):
         entry = row("KStars (reference)", time_utc=now if realtime else None, offset=kstars.get("offset"), location=reference,
                     note="" if realtime else "its clock is not on real time" if realtime is False else "clock state unknown")
         if realtime is False:
-            problem(entry, "time", "kstars_clock", "KStars runs a simulated time. Switch it to real time (Time, Set Time to Now).")
+            problem(entry, "time", "kstars_clock", "KStars runs a simulated time. Switch it to real time (Time, Run clock in realtime).")
         if kstars.get("offset") is not None and abs(kstars["offset"] - pi_offset) > OFFSET_THRESHOLD_H:
             problem(entry, "offset", "kstars_offset", "KStars works with %s, this Pi's time zone is %s now." %
                     (_offset(kstars["offset"]), _offset(pi_offset)))
