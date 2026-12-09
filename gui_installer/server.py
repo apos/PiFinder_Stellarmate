@@ -22,6 +22,7 @@ import shutil
 import socket
 import sqlite3
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -1249,10 +1250,21 @@ def _kstars_webmanager_link_status(profile: str) -> dict:
     """{"checked": bool, "kstars_profile_found": bool, "linked": bool,
     "host": str|None, "indiwebmanagerport": int|None}. "checked" is False if
     no KStars user database could be found at all (nothing to report)."""
-    db_path = next((p for p in _KSTARS_USERDB_CANDIDATES if p.exists()), None)
+    existing = [p for p in _KSTARS_USERDB_CANDIDATES if p.exists()]
+    db_path = existing[0] if existing else None
+    # No silent fallback (Axel 2026-12-09, #830): the first existing file wins, but the result always says which
+    # file was read, and warns when a second KStars database exists (e.g. a left-over native one next to the Flatpak
+    # one) or when the Flatpak path was not the one used.
+    warning = None
+    if len(existing) > 1:
+        warning = "Two KStars databases exist (%s). Using %s, ignoring the others." % (", ".join(str(p) for p in existing), db_path)
+    elif db_path and db_path != _KSTARS_USERDB_CANDIDATES[0]:
+        warning = "Flatpak KStars database not found, using %s." % db_path
+    if warning:
+        print("[kstars_userdb] " + warning, file=sys.stderr, flush=True)
     if not db_path:
         return {"checked": False, "kstars_profile_found": False, "linked": False,
-                "host": None, "indiwebmanagerport": None}
+                "host": None, "indiwebmanagerport": None, "db_path": None, "db_warning": None}
     try:
         # Open read-only via URI mode - never creates/locks the file for
         # writing even if KStars has it open at the same time.
@@ -1265,14 +1277,17 @@ def _kstars_webmanager_link_status(profile: str) -> dict:
             con.close()
     except sqlite3.Error as e:
         return {"checked": False, "kstars_profile_found": False, "linked": False,
-                "host": None, "indiwebmanagerport": None, "error": str(e)}
+                "host": None, "indiwebmanagerport": None, "error": str(e),
+                "db_path": str(db_path), "db_warning": warning}
     if not row:
         return {"checked": True, "kstars_profile_found": False, "linked": False,
-                "host": None, "indiwebmanagerport": None}
+                "host": None, "indiwebmanagerport": None,
+                "db_path": str(db_path), "db_warning": warning}
     host, _port, iwm_port = row
     linked = iwm_port is not None and str(host).lower() in ("localhost", "127.0.0.1")
     return {"checked": True, "kstars_profile_found": True, "linked": linked,
-            "host": host, "indiwebmanagerport": iwm_port}
+            "host": host, "indiwebmanagerport": iwm_port,
+            "db_path": str(db_path), "db_warning": warning}
 
 
 def _ekos_indi_status() -> dict:

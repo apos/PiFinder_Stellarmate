@@ -12332,6 +12332,7 @@ async function checkKstarsLink() {
       // is missing.
       text = `⚠ No matching profile in KStars' own Ekos Profile Editor yet (separate from the Web Manager profile above, which is running) - create one there named "${wmSelectedProfile}" first.`;
     }
+    if (data.db_warning) text += ` ⚠ ${data.db_warning}`;  // never fall back silently (#830)
     rowIds.forEach((id) => { document.getElementById(id).className = rowClass; });
     textIds.forEach((id) => { document.getElementById(id).textContent = text; });
   } catch (e) {
