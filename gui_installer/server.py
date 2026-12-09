@@ -2297,6 +2297,7 @@ def _pifinder_service_settings_stale():
 # indi_setprop (#118's documented workaround).
 _pifinder_lx200_healed_for_start = None  # pifinder.service start time we last confirmed LX200 connected against
 _pifinder_lx200_reconnect_retrier = _BackgroundRetrier()
+_PIFINDER_LX200_CONFIRM_SECONDS = 15  # how long a reconnect attempt waits for "PiFinder LX200" to say connected
 
 
 def _pifinder_service_start_monotonic():
@@ -2368,9 +2369,21 @@ def _pifinder_lx200_auto_reconnect(status: dict) -> None:
                 indi_client.disconnect_device("PiFinder LX200")
                 time.sleep(1.0)
             indi_client.connect_device("PiFinder LX200")
-            time.sleep(1.0)
-            fresh = indi_client.get_properties(device="PiFinder LX200").get("PiFinder LX200", {})
-            now_connected = fresh.get("CONNECTION", {}).get("elements", {}).get("CONNECT") == "On"
+            # The driver needs a few seconds to say "online" (measured 2026-12-09
+            # on a PiFinder client: up to about 5 s, and its CONNECTION property
+            # is briefly gone meanwhile). Reading once after 1 s took a good
+            # reconnect for a failed one, so the next tick disconnected the
+            # working connection again, every ~76 s (#826).
+            now_connected = False
+            for _ in range(_PIFINDER_LX200_CONFIRM_SECONDS):
+                time.sleep(1.0)
+                try:
+                    fresh = indi_client.get_properties(device="PiFinder LX200").get("PiFinder LX200", {})
+                except indi_client.INDIClientError:
+                    continue
+                if fresh.get("CONNECTION", {}).get("elements", {}).get("CONNECT") == "On":
+                    now_connected = True
+                    break
             if now_connected:
                 _pifinder_lx200_healed_for_start = current_start
                 _mb_log("PiFinder LX200 auto-reconnect after pifinder.service restart succeeded")
@@ -2400,6 +2413,43 @@ def _pifinder_lx200_link_failing() -> bool:
     return props.get("PiFinder LX200", {}).get("EQUATORIAL_EOD_COORD", {}).get("state") == "Alert"
 
 
+def _pifinder_lx200_status_without_bridge():
+    """What _pifinder_lx200_auto_reconnect() needs to know, read from the
+    "PiFinder LX200" device itself, for a device that runs PiFinder but no
+    Mount Bridge (a PiFinder client next to a separate Control host). The
+    Mount Bridge's ACTIVE_DEVICES is the only place that names the PiFinder
+    device there, so without a bridge the device is simply the fixed
+    "PiFinder LX200". None when that device is not in the local indiserver
+    (nothing to reconnect) or indiserver cannot be reached (#826)."""
+    try:
+        props = indi_client.get_properties(device="PiFinder LX200", stop_after={"CONNECTION"})
+    except indi_client.INDIClientError:
+        return None
+    connection = props.get("PiFinder LX200", {}).get("CONNECTION")
+    if not connection:
+        return None
+    return {
+        "running": False,
+        "active_pifinder": "PiFinder LX200",
+        "pifinder_connected": connection.get("elements", {}).get("CONNECT") == "On",
+    }
+
+
+def _pifinder_lx200_watchdog_tick():
+    """One watchdog pass (#118). With a Mount Bridge the status comes from the
+    bridge as before; without one (#826) from "PiFinder LX200" itself - the
+    restart detection and the reconnect never depended on the bridge."""
+    try:
+        status = indi_client.mount_bridge_status()
+    except indi_client.INDIClientError:
+        return
+    if not status.get("running"):
+        status = _pifinder_lx200_status_without_bridge()
+        if status is None:
+            return
+    _pifinder_lx200_auto_reconnect(status)
+
+
 def _pifinder_lx200_reconnect_watchdog(interval=20):
     """Runs for the Control Center's whole lifetime, independent of whether
     anyone has this web page open - #118's staleness bites just as easily
@@ -2410,13 +2460,7 @@ def _pifinder_lx200_reconnect_watchdog(interval=20):
     while True:
         time.sleep(interval)
         try:
-            status = indi_client.mount_bridge_status()
-        except indi_client.INDIClientError:
-            continue
-        if not status.get("running"):
-            continue
-        try:
-            _pifinder_lx200_auto_reconnect(status)
+            _pifinder_lx200_watchdog_tick()
         except Exception as e:  # a watchdog thread must never die silently
             _mb_log(f"auto-reconnect watchdog raised unexpectedly: {e}")
 
