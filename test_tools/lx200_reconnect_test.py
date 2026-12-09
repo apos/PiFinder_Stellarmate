@@ -54,6 +54,19 @@ class ReconnectTest(unittest.TestCase):
         self.tick()
         self.assertEqual(self.calls, ["reconnect"])
 
+    def test_without_a_local_pifinder_service_nothing_is_reconnected(self):
+        # A Control host has no pifinder.service: systemctl show answers 0 for a missing unit,
+        # which never changes, so the watchdog must stay quiet tick after tick.
+        self.start = 0
+        for _ in range(3):
+            self.tick()
+        self.assertEqual(self.calls, [])
+
+    def test_unreadable_pifinder_service_state_is_left_alone(self):
+        self.start = None
+        self.tick()
+        self.assertEqual(self.calls, [])
+
 
 class WatchdogWithoutBridgeTest(unittest.TestCase):
     """One watchdog pass, with the INDI client replaced by a stand-in (#826)."""
