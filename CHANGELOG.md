@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Fixed
+
+- Control Center: the KStars profile check read the first existing database (Flatpak or native) without saying which one. It now reports the file, and warns on the setup page when two databases exist or only the native one is found (#830).
+
 ### Added
 
 - Control host: "Real Hardware + GSC Simulation" now works there, like Full Simulation. The simulated sky is rendered on the Control host, which has the mount, and sent to the PiFinder client the Mount Bridge points to (new `/api/test_image` on PiFinder: only the Test Mode picture, only a 512x512 greyscale PNG). Update both devices: the client needs the new PiFinder patch, the Control host needs python-numpy and python-pillow (installed by the setup). An all-in-one device works as before.
