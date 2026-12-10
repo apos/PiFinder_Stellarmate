@@ -132,7 +132,7 @@ lebt in [Readme_design_decisions_de.md](Readme_design_decisions_de.md).)
 | **SMOS-Updates** | ein Update kann alles außerhalb von `/home` entfernen: danach den Post-Update-Schritt ausführen (Karte im Control Center oder `bin/restore_after_smos_update.sh`). Auf Geräten, die von NVMe/USB mit umbenannten Partitionen booten (damit eine SD-Notfallkarte parallel möglich ist), kann ein Update das Gerät unbootbar machen, wenn der Boot-Fix nicht vor dem Neustart läuft ([#561](https://github.com/apos/PiFinder_Stellarmate/issues/561); auf einem Pi 5 mit SMOS 2.4.0 → 2.5.0 funktionierend gesehen); Details unter [SMOS-Updates](#smos-updates) |
 | Pi-5-Tastatur | eine Spalte fällt mit einem Geekworm-X1203-UPS aus (siehe oben) |
 | Neuere PiFinder-Versionen | PiFinder 3.x (Beta) wird nicht unterstützt; PFSM installiert die gepinnte Version |
-| Dokumentation | noch keine HowTo- oder Video-Anleitung |
+| Dokumentation | noch keine geschriebene HowTo-Anleitung; die HowTo-Videos sind noch nicht veröffentlicht (siehe [Anwendungsfälle und HowTo-Videos](#anwendungsfälle-und-howto-videos)) |
 
 Alles weitere Offene: [Issues](https://github.com/apos/PiFinder_Stellarmate/issues) und das
 [GitHub-Projekt](https://github.com/users/apos/projects/15).
@@ -266,8 +266,8 @@ Titelkarte jedes Videos nennt die Versionen der Aufnahme (PFSM, PiFinder, SMOS, 
 | Nr. | Anwendungsfall | Video |
 |---|---|---|
 | U1 | **GoTo aus der StellarMate App:** die Montierung fährt, landet etwas daneben, PiFinder löst den Himmel und die Mount Bridge korrigiert nach | aufgenommen, *noch nicht veröffentlicht* |
-| U2 | **Irgendwo aufstellen, dann Sync mount from PiFinder:** das Sky-Panel zeigt, wohin PiFinder zeigt; ein Klick, und Montierung und PiFinder stimmen überein | geplant |
-| U3 | **Multi-Point Alignment** mit zwei Sternen um das Ziel, danach ein neues Ziel | geplant |
+| U2 | **Irgendwo aufstellen, dann Sync mount from PiFinder:** das Sky-Panel zeigt, wohin PiFinder zeigt; ein Klick, und Montierung und PiFinder stimmen überein | aufgenommen, *noch nicht veröffentlicht* |
+| U3 | **Multi-Point Alignment** mit zwei Sternen um das Ziel, danach ein neues Ziel | aufgenommen, *noch nicht veröffentlicht* |
 | U4 | **GoTo aus KStars auf "PiFinder LX200":** das Ziel geht an PiFinder (Push-To), die Montierung folgt in der GoTo-Kopplung | geplant |
 | U5 | **Mit den Richtungstasten nachstellen** nach der Ankunft: die neue Position bleibt | geplant |
 | U6 | **Stopp während eines GoTo:** danach fährt nichts weiter | geplant |
@@ -609,7 +609,7 @@ stehen im **[CHANGELOG.md](CHANGELOG.md)**. Die Richtung:
 - Test auf Raspberry Pi 4, auf x86 (UTM), auf einer Standard-PiFinder-SD-Karte als Client und in der Kombination Control Host / Client.
 - Kamera- und Himmelstests; Läufe mit echtem Mount über eine ganze Nacht (erste Nacht: 2026-12-05, M33 auf einem Pi 5; weitere folgen).
 - SMOS-Updates: den automatischen Boot-Fix und das Restore auf echter Hardware nachweisen ([#561](https://github.com/apos/PiFinder_Stellarmate/issues/561)).
-- Eine grundlegende HowTo-Anleitung und ein Video-Guide.
+- Eine grundlegende, geschriebene HowTo-Anleitung und die Veröffentlichung der HowTo-Videos ([Anwendungsfälle und HowTo-Videos](#anwendungsfälle-und-howto-videos)).
 
 **Später — integrieren**
 

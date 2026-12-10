@@ -126,7 +126,7 @@ astrophotography, EAA, and full equipment control. The setup script automates th
 | **SMOS updates** | an update can remove everything outside `/home`: run the post-update step (Control Center card or `bin/restore_after_smos_update.sh`). On devices that boot from NVMe/USB with renamed partitions (to keep an SD emergency system) an update can leave the device unbootable if the boot fix does not run before the reboot ([#561](https://github.com/apos/PiFinder_Stellarmate/issues/561); seen working on a Pi 5 with SMOS 2.4.0 → 2.5.0); details in [SMOS Updates](#smos-updates) |
 | Pi 5 keypad | disabled column with a Geekworm X1203 UPS shield (see above) |
 | Newer PiFinder versions | PiFinder 3.x (beta) is not supported; PFSM installs the pinned version |
-| Documentation | no HowTo or video guide yet |
+| Documentation | no written HowTo yet; the HowTo videos are not released yet (see [Use Cases and HowTo Videos](#use-cases-and-howto-videos)) |
 
 Everything else that is open: [issues](https://github.com/apos/PiFinder_Stellarmate/issues) and the
 [GitHub Project](https://github.com/users/apos/projects/15).
@@ -256,8 +256,8 @@ it was recorded with (PFSM, PiFinder, SMOS, KStars, INDI).
 | No. | Use case | Video |
 |---|---|---|
 | U1 | **GoTo from the StellarMate app:** the mount slews, lands a little off, PiFinder solves the sky and the Mount Bridge corrects it | recorded, *not released yet* |
-| U2 | **Set up anywhere, then Sync mount from PiFinder:** the Sky panel shows where PiFinder points; one click and mount and PiFinder agree | planned |
-| U3 | **Multi-Point Alignment** with two stars around the target, then a new target | planned |
+| U2 | **Set up anywhere, then Sync mount from PiFinder:** the Sky panel shows where PiFinder points; one click and mount and PiFinder agree | recorded, *not released yet* |
+| U3 | **Multi-Point Alignment** with two stars around the target, then a new target | recorded, *not released yet* |
 | U4 | **GoTo from KStars on "PiFinder LX200":** the target goes to PiFinder (Push-To), the mount follows in the GoTo coupling | planned |
 | U5 | **Fine-tune with the direction keys** after arriving: the new position is kept | planned |
 | U6 | **Stop during a GoTo:** nothing drives on afterwards | planned |
@@ -596,7 +596,7 @@ Tracked, prioritized work — issues, test cases, next steps — lives in the
 - Test on a Raspberry Pi 4, on x86 (UTM), on a standard PiFinder SD card as client, and the Control Host / Client combination.
 - Camera and sky tests; real-mount runs through a whole night (first night: 2026-12-05, M33 on a Pi 5; more to come).
 - SMOS updates: verify the automatic boot fix and restore on real hardware ([#561](https://github.com/apos/PiFinder_Stellarmate/issues/561)).
-- A basic HowTo and a video guide.
+- A basic written HowTo, and the release of the HowTo videos ([Use Cases and HowTo Videos](#use-cases-and-howto-videos)).
 
 **Later — integrate**
 
