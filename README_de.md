@@ -4,6 +4,9 @@
 
 ![PiFinder am Teleskop unter Sternenhimmel](docs/images/readme/PiFinder.jpg)
 
+**Fragen und Diskussion: [PFSM-Discord](https://discord.gg/5c9CwdF4Bz).** GitHub ist für die Entwicklung und das Melden von Bugs und
+Feature-Wünschen da, nicht für Hilfe. Hilfe steht in den Readmes und auf den Hilfeseiten des Control Centers.
+
 > ### 🚀 **Release-Hinweis — v3.6.5**
 >
 > **v3.6.5:** wenn nichts gelöst wird, sagt das Control Center jetzt warum (keine Sterne im Bild, kein Bild von der
@@ -651,6 +654,7 @@ heraus ausgeführt werden kann, das er gerade deinstalliert.
 
 ## Siehe auch
 
+*   **[PFSM-Discord](https://discord.gg/5c9CwdF4Bz)** — Fragen und Diskussion zu PiFinder StellarMate.
 *   **[FAQ](docs/FAQ_de.md)** — kurze Antworten, zum Beispiel ob PFSM bei gesperrtem Handy-Display weiterläuft. ([English version](docs/FAQ.md))
 *   **[Readme_ControlCenter_de.md](Readme_ControlCenter_de.md)** — vollständige Control-Center-Dokumentation: Architektur, Designprinzipien, Feature-Übersicht, Mount-Bridge- & Sync-Workflows, API-Referenz. ([English version](Readme_ControlCenter.md))
 *   **[Readme_PiFinder_LX200_de.md](Readme_PiFinder_LX200_de.md)** — die INDI-Schicht: bebilderte Schritt-für-Schritt-Einrichtung (Equipment-Profil im Web Manager, INDI Control Panel, KStars/Ekos, SkySafari), LX200-Kommando-/Property-Referenz, Code- und Deployment-Strategie. ([English version](Readme_PiFinder_LX200.md))

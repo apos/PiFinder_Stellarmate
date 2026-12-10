@@ -10,12 +10,16 @@ PiFinder_Stellarmate (PFSM) is an unofficial community project. It is not affili
 
 | You want to | Go to |
 |---|---|
+| ask about PFSM itself, discuss it | [PFSM Discord](https://discord.gg/5c9CwdF4Bz) |
 | report a bug in PFSM, ask for a feature | [Issues](https://github.com/apos/PiFinder_Stellarmate/issues), tracked on the [project board](https://github.com/users/apos/projects/15) |
 | ask about StellarMate, KStars/Ekos on StellarMate | [StellarMate Discord](https://discord.gg/SbQsy9Ykh) |
 | ask about PiFinder itself: hardware, building one, its software | [PiFinder Discord](https://discord.gg/wSPER2jt9) |
 | report a bug in PiFinder itself (it also happens without PFSM) | [brickbots/PiFinder on GitHub](https://github.com/brickbots/PiFinder/) |
 
 A bug that appears only on StellarMate with PFSM installed belongs here, not to PiFinder or StellarMate.
+
+GitHub is for development only: bug reports and feature requests. It is not a help desk. Help is in the [README](README.md),
+the other Readme files and the Control Center's help pages (the **i** buttons); questions go to the PFSM Discord.
 
 ## Reporting an issue
 
