@@ -5,6 +5,11 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Added
+
+- PFSM has its own Discord for questions and discussion: linked in the Control Center's Quick Links and help page, in both
+  READMEs, CONTRIBUTING.md and the bug report form. GitHub is for bug reports and feature requests only.
+
 ### Fixed
 
 - Control Center: the W of the sky picture was cut off at the right edge. The bold letter reaches past the viewBox of the drawing; it is now allowed to, so nothing else in the picture moves or shrinks.

@@ -4,6 +4,9 @@
 
 ![PiFinder mounted on a telescope under the night sky](docs/images/readme/PiFinder.jpg)
 
+**Questions and discussion: [PFSM Discord](https://discord.gg/5c9CwdF4Bz).** GitHub is for development, bug reports and feature requests;
+it is not a help desk. Help is in the READMEs and in the Control Center's help pages.
+
 > ### 🚀 **Release note — v3.6.5**
 >
 > **v3.6.5:** when nothing solves, the Control Center now says why (no stars in the picture, no picture from the camera,
@@ -637,6 +640,7 @@ repo it's uninstalling.
 
 ## See Also
 
+*   **[PFSM Discord](https://discord.gg/5c9CwdF4Bz)** — questions and discussion about PiFinder StellarMate.
 *   **[FAQ](docs/FAQ.md)** — short answers, for example whether PFSM keeps running while the phone's screen is locked. ([Deutsche Version](docs/FAQ_de.md))
 *   **[Readme_ControlCenter.md](Readme_ControlCenter.md)** — full Control Center documentation: architecture, design principles, feature walkthrough, Mount Bridge & Sync workflows, API reference. ([Deutsche Version](Readme_ControlCenter_de.md))
 *   **[Readme_PiFinder_LX200.md](Readme_PiFinder_LX200.md)** — the INDI layer: illustrated step-by-step setup (Web Manager equipment profile, INDI Control Panel, KStars/Ekos, SkySafari), LX200 command/property reference, code and deployment strategy. ([Deutsche Version](Readme_PiFinder_LX200_de.md))
