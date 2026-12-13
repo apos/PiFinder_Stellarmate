@@ -1290,26 +1290,23 @@ def _kstars_webmanager_link_status(profile: str) -> dict:
             "db_path": str(db_path), "db_warning": warning}
 
 
-# A start takes a moment: on a Raspberry Pi 5 Ekos reported Pending for under 1 s and then "Ekos loaded, INDI not yet connected"
-# (ekosStatus 2, indiStatus 0) until the devices answered (traced 2026-12-13, #823). That state looks like a profile stopped from
-# outside, so it counts as "connecting" until it has lasted this long.
-EKOS_CONNECT_GRACE_S = 30.0
-_ekos_loaded_unconnected_since = None
+# While Ekos starts a profile it reports Pending, then "Ekos loaded, INDI not yet connected" (ekosStatus 2, indiStatus 0), and
+# connected only when the devices answer (traced on a Raspberry Pi 5, 2026-12-13, #823). The same values also stay for good after
+# the session was stopped from outside, or with one device disconnected. So they count as "connecting" only for this long.
+EKOS_CONNECT_GRACE_S = 60.0
+_ekos_unconnected_since = None
 
 
 def _ekos_connecting(ekos_status, indi_status) -> bool:
-    """Whether a start is under way, from ekosStatus and indiStatus (None: unknown)."""
-    global _ekos_loaded_unconnected_since
-    if 1 in (ekos_status, indi_status):
-        _ekos_loaded_unconnected_since = None
-        return True
-    if ekos_status != 2 or indi_status != 0:
-        _ekos_loaded_unconnected_since = None
+    """Whether a start may still be under way, from ekosStatus and indiStatus (None: unknown)."""
+    global _ekos_unconnected_since
+    if ekos_status not in (1, 2) or indi_status not in (0, 1):   # idle, error, connected or unknown
+        _ekos_unconnected_since = None
         return False
     now = time.monotonic()
-    if _ekos_loaded_unconnected_since is None:
-        _ekos_loaded_unconnected_since = now
-    return now - _ekos_loaded_unconnected_since < EKOS_CONNECT_GRACE_S
+    if _ekos_unconnected_since is None:
+        _ekos_unconnected_since = now
+    return now - _ekos_unconnected_since < EKOS_CONNECT_GRACE_S
 
 
 def _ekos_indi_status() -> dict:

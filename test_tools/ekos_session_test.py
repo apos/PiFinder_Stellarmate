@@ -104,7 +104,7 @@ class NoRestartWhileConnecting(unittest.TestCase):
     def setUp(self):
         self.clock = [1000.0]
         for patch in (mock.patch.object(server.time, "monotonic", side_effect=lambda: self.clock[0]),
-                      mock.patch.object(server, "_ekos_loaded_unconnected_since", None)):
+                      mock.patch.object(server, "_ekos_unconnected_since", None)):
             patch.start()
             self.addCleanup(patch.stop)
 
@@ -123,6 +123,14 @@ class NoRestartWhileConnecting(unittest.TestCase):
         result, calls = self.run_server("_ekos_start_profile", 2, 0, "P")
         self.assertTrue(result["attempted"])
         self.assertEqual(calls[-3:], ["stop", "setProfile", "start"])
+
+    def test_pending_that_lasts_is_restarted(self):
+        """One disconnected device keeps indiStatus Pending for good (real Ekos)."""
+        self.run_server("_ekos_start_profile", 2, 1, "P")
+        self.clock[0] += server.EKOS_CONNECT_GRACE_S + 1
+        result, calls = self.run_server("_ekos_start_profile", 2, 1, "P")
+        self.assertTrue(result["attempted"])
+        self.assertIn("stop", calls)
 
     def test_the_page_is_told_that_ekos_is_connecting(self):
         for ekos, indi, pending, connected in ((1, 0, True, False), (2, 1, True, False), (2, 2, False, True), (0, 0, False, False)):
