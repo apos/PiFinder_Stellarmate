@@ -11881,15 +11881,19 @@ async function proceedPastMountLink(mode, generation) {
   if (wmEkosConnected !== true) {
     setAutoconnectStatus('Autoconnect: starting the Ekos profile…');
     let started = false;
+    let pending = false;
     try {
       const resp = await fetch(`/api/ekos_start_profile?profile=${encodeURIComponent(wmSelectedProfile)}`, { method: 'POST' });
       const data = await resp.json();
       started = data.attempted === true;
+      pending = data.pending === true;
     } catch (e) {
       // fall through to the manual fallback below
     }
     if (autoconnectMode !== mode || autoconnectGeneration !== generation) return;
-    if (!started) {
+    if (pending) {
+      setAutoconnectStatus('Autoconnect: Ekos is connecting…');
+    } else if (!started) {
       setAutoconnectStatus('Autoconnect: in KStars\' Ekos, start the profile and click "Connect" under Connect & Disconnect Devices - this continues on its own once that\'s done.');
     }
     waitForCondition(mode, generation, () => wmEkosConnected === true, () => finishAutoconnect(mode, generation), checkEkosStatus);
@@ -12407,6 +12411,10 @@ async function checkEkosStatus() {
       // it's using this same profile - those devices don't exist to connect
       // to under a different one. No separate D-Bus verification needed.
       el.textContent = '✓ Ekos is connected in KStars.';
+    } else if (data.pending) {
+      // A start is under way: no new start, and no repair attempt is counted (#823).
+      el.className = 'mb-step-widget mb-hint';
+      el.textContent = '⏳ Ekos is connecting…';
     } else {
       const canAutoHeal = !!wmSelectedProfile &&
         Date.now() > wmEkosAutoHealCooldownUntil &&

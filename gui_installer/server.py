@@ -1306,7 +1306,8 @@ def _ekos_indi_status() -> dict:
     Success=2, Error=3 - verified live via `qdbus6 org.kde.kstars
     /KStars/Ekos org.kde.kstars.Ekos.indiStatus`.
 
-    Returns {"kstars_running": bool, "connected": bool|None}. "connected"
+    Returns {"kstars_running": bool, "connected": bool|None, "pending": bool}. "pending"
+    is True while Ekos or INDI report Pending (a start is under way). "connected"
     is None when KStars isn't running at all (D-Bus name not registered) -
     nothing to report, not an error. Only ever reads this property - never
     calls Ekos's own connectDevices()/disconnectDevices() D-Bus methods,
@@ -1327,7 +1328,13 @@ def _ekos_indi_status() -> dict:
         status = int(result.stdout.strip())
     except ValueError:
         return {"kstars_running": True, "connected": None}
-    return {"kstars_running": True, "connected": status == 2}
+    pending = status == 1
+    if status != 2 and not pending:
+        try:
+            pending = int(_ekos_qdbus("org.kde.kstars.Ekos.ekosStatus").stdout.strip()) == 1
+        except (OSError, subprocess.TimeoutExpired, ValueError):
+            pass
+    return {"kstars_running": True, "connected": status == 2, "pending": pending}
 
 
 def _ekos_qdbus(*args):
@@ -1690,6 +1697,9 @@ def _ekos_start_profile(profile_name: str) -> dict:
         indi_status = None
     if indi_status == 2:
         return {"attempted": False, "reason": "Ekos already has a session in progress"}
+    if 1 in (ekos_status, indi_status):
+        # Pending: a start is under way. stop() here would tear down the very session that is being set up (#823).
+        return {"attempted": False, "pending": True, "reason": "Ekos is connecting"}
 
     try:
         if ekos_status != 0:

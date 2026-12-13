@@ -7,9 +7,11 @@ import os
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "gui_installer"))
 import ekos_session  # noqa: E402
+import server  # noqa: E402
 
 
 class Ekos:
@@ -82,6 +84,38 @@ class SetupScripts(unittest.TestCase):
             # since 3.4.2 the start goes through restore_webmanager_profile (bin/functions.sh)
             started, again = text.find("restore_webmanager_profile "), text.find("reconnect_ekos_session")
             self.assertTrue(0 <= asked < stopped < started < again, script)
+
+
+class NoRestartWhileConnecting(unittest.TestCase):
+    """Issue #823: the Control Center's page asked to start the profile while Ekos was still connecting."""
+
+    def run_server(self, function, ekos, indi, *args):
+        calls = []
+
+        def qdbus(command, **kwargs):
+            member = next(c for c in command if c.startswith("org.kde.kstars.Ekos.")).rsplit(".", 1)[-1]
+            calls.append(member)
+            out = {"ekosStatus": "%d" % ekos, "indiStatus": "%d" % indi, "setProfile": "true"}.get(member, "")
+            return subprocess.CompletedProcess(command, 0, out + "\n", "")
+
+        with mock.patch.object(server.subprocess, "run", side_effect=qdbus):
+            return getattr(server, function)(*args), calls
+
+    def test_pending_is_left_alone(self):
+        for ekos, indi in ((1, 0), (2, 1), (1, 1)):
+            result, calls = self.run_server("_ekos_start_profile", ekos, indi, "P")
+            self.assertEqual((result["attempted"], result.get("pending")), (False, True), (ekos, indi))
+            self.assertFalse({"stop", "setProfile", "start"} & set(calls), calls)
+
+    def test_a_stale_loaded_profile_is_still_restarted(self):
+        result, calls = self.run_server("_ekos_start_profile", 2, 0, "P")
+        self.assertTrue(result["attempted"])
+        self.assertEqual(calls[-3:], ["stop", "setProfile", "start"])
+
+    def test_the_page_is_told_that_ekos_is_connecting(self):
+        for ekos, indi, pending, connected in ((1, 0, True, False), (2, 1, True, False), (2, 2, False, True), (0, 0, False, False)):
+            result, _ = self.run_server("_ekos_indi_status", ekos, indi)
+            self.assertEqual((result["pending"], result["connected"]), (pending, connected), (ekos, indi))
 
 
 if __name__ == "__main__":
