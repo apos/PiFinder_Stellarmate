@@ -101,6 +101,13 @@ class NoRestartWhileConnecting(unittest.TestCase):
         with mock.patch.object(server.subprocess, "run", side_effect=qdbus):
             return getattr(server, function)(*args), calls
 
+    def setUp(self):
+        self.clock = [1000.0]
+        for patch in (mock.patch.object(server.time, "monotonic", side_effect=lambda: self.clock[0]),
+                      mock.patch.object(server, "_ekos_loaded_unconnected_since", None)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
     def test_pending_is_left_alone(self):
         for ekos, indi in ((1, 0), (2, 1), (1, 1)):
             result, calls = self.run_server("_ekos_start_profile", ekos, indi, "P")
@@ -108,6 +115,11 @@ class NoRestartWhileConnecting(unittest.TestCase):
             self.assertFalse({"stop", "setProfile", "start"} & set(calls), calls)
 
     def test_a_stale_loaded_profile_is_still_restarted(self):
+        """Loaded and not connected is also what a start looks like (real Ekos): only when it lasts is it restarted."""
+        result, calls = self.run_server("_ekos_start_profile", 2, 0, "P")
+        self.assertEqual((result["attempted"], result.get("pending")), (False, True))
+        self.assertNotIn("stop", calls)
+        self.clock[0] += server.EKOS_CONNECT_GRACE_S + 1
         result, calls = self.run_server("_ekos_start_profile", 2, 0, "P")
         self.assertTrue(result["attempted"])
         self.assertEqual(calls[-3:], ["stop", "setProfile", "start"])

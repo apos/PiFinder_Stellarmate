@@ -1290,6 +1290,28 @@ def _kstars_webmanager_link_status(profile: str) -> dict:
             "db_path": str(db_path), "db_warning": warning}
 
 
+# A start takes a moment: on a Raspberry Pi 5 Ekos reported Pending for under 1 s and then "Ekos loaded, INDI not yet connected"
+# (ekosStatus 2, indiStatus 0) until the devices answered (traced 2026-12-13, #823). That state looks like a profile stopped from
+# outside, so it counts as "connecting" until it has lasted this long.
+EKOS_CONNECT_GRACE_S = 30.0
+_ekos_loaded_unconnected_since = None
+
+
+def _ekos_connecting(ekos_status, indi_status) -> bool:
+    """Whether a start is under way, from ekosStatus and indiStatus (None: unknown)."""
+    global _ekos_loaded_unconnected_since
+    if 1 in (ekos_status, indi_status):
+        _ekos_loaded_unconnected_since = None
+        return True
+    if ekos_status != 2 or indi_status != 0:
+        _ekos_loaded_unconnected_since = None
+        return False
+    now = time.monotonic()
+    if _ekos_loaded_unconnected_since is None:
+        _ekos_loaded_unconnected_since = now
+    return now - _ekos_loaded_unconnected_since < EKOS_CONNECT_GRACE_S
+
+
 def _ekos_indi_status() -> dict:
     """Reads KStars/Ekos's *own* INDI connection status via its D-Bus
     interface (org.kde.kstars.Ekos.indiStatus). This is a different thing
@@ -1307,7 +1329,7 @@ def _ekos_indi_status() -> dict:
     /KStars/Ekos org.kde.kstars.Ekos.indiStatus`.
 
     Returns {"kstars_running": bool, "connected": bool|None, "pending": bool}. "pending"
-    is True while Ekos or INDI report Pending (a start is under way). "connected"
+    is True while a start is under way (_ekos_connecting()). "connected"
     is None when KStars isn't running at all (D-Bus name not registered) -
     nothing to report, not an error. Only ever reads this property - never
     calls Ekos's own connectDevices()/disconnectDevices() D-Bus methods,
@@ -1328,12 +1350,11 @@ def _ekos_indi_status() -> dict:
         status = int(result.stdout.strip())
     except ValueError:
         return {"kstars_running": True, "connected": None}
-    pending = status == 1
-    if status != 2 and not pending:
-        try:
-            pending = int(_ekos_qdbus("org.kde.kstars.Ekos.ekosStatus").stdout.strip()) == 1
-        except (OSError, subprocess.TimeoutExpired, ValueError):
-            pass
+    try:
+        ekos_status = int(_ekos_qdbus("org.kde.kstars.Ekos.ekosStatus").stdout.strip())
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        ekos_status = None
+    pending = _ekos_connecting(ekos_status, status)
     return {"kstars_running": True, "connected": status == 2, "pending": pending}
 
 
@@ -1697,8 +1718,8 @@ def _ekos_start_profile(profile_name: str) -> dict:
         indi_status = None
     if indi_status == 2:
         return {"attempted": False, "reason": "Ekos already has a session in progress"}
-    if 1 in (ekos_status, indi_status):
-        # Pending: a start is under way. stop() here would tear down the very session that is being set up (#823).
+    if _ekos_connecting(ekos_status, indi_status):
+        # A start is under way. stop() here would tear down the very session that is being set up (#823).
         return {"attempted": False, "pending": True, "reason": "Ekos is connecting"}
 
     try:
