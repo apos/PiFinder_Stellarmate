@@ -638,13 +638,14 @@ def _pifinder_service_sync_with_lx200_target():
     # multi-second indiserver query overhead. Best-effort: a failure here
     # isn't worth blocking the pifinder.service sync below over - the very
     # next tick retries regardless.
-    try:
-        pifinder_http_host = lx200_remote.rsplit(":", 1)[0] if lx200_remote else "127.0.0.1"
-        indi_client.set_text(
-            "PiFinder Mount Bridge", "BRIDGE_SETTINGS", {"PIFINDER_HTTP_HOST": pifinder_http_host}
-        )
-    except Exception as e:
-        _mb_log(f"Could not push PIFINDER_HTTP_HOST ('{pifinder_http_host}') to Mount Bridge: {e}")
+    if _pifinder_role_choice != "client":   # a PiFinder client runs no Mount Bridge: nothing to tell (#824)
+        try:
+            pifinder_http_host = lx200_remote.rsplit(":", 1)[0] if lx200_remote else "127.0.0.1"
+            indi_client.set_text(
+                "PiFinder Mount Bridge", "BRIDGE_SETTINGS", {"PIFINDER_HTTP_HOST": pifinder_http_host}
+            )
+        except Exception as e:
+            _mb_log(f"Could not push PIFINDER_HTTP_HOST ('{pifinder_http_host}') to Mount Bridge: {e}")
     if not service_present:
         return  # no pifinder.service here: nothing to stop or start
     if lx200_remote:
