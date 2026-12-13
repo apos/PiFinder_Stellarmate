@@ -67,6 +67,17 @@ class BridgeHost(unittest.TestCase):
         self.assertEqual(self.pushed, [("PiFinder Mount Bridge", "BRIDGE_SETTINGS", {"PIFINDER_HTTP_HOST": "192.168.0.105"})])
         self.assertEqual(self.stops, [], "no service here, nothing to stop")
 
+    def test_a_pifinder_client_sends_nothing_to_a_mount_bridge_it_does_not_run(self):
+        """Issue #824."""
+        with mock.patch.object(server, "_pifinder_role_choice", "client"):
+            self.run_sync(status(), unit_exists=True)
+        self.assertEqual(self.pushed, [])
+
+    def test_a_pifinder_host_still_tells_its_bridge(self):
+        with mock.patch.object(server, "_pifinder_role_choice", "host"):
+            self.run_sync(status(), unit_exists=True)
+        self.assertEqual(self.pushed, [("PiFinder Mount Bridge", "BRIDGE_SETTINGS", {"PIFINDER_HTTP_HOST": "127.0.0.1"})])
+
     def test_a_local_pifinder_without_the_service_stays_on_loopback(self):
         self.run_sync(status(), unit_exists=False)
         self.assertEqual(self.pushed, [("PiFinder Mount Bridge", "BRIDGE_SETTINGS", {"PIFINDER_HTTP_HOST": "127.0.0.1"})])

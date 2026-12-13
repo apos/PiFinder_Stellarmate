@@ -12,6 +12,7 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ### Fixed
 
+- PiFinder client: the Control Center no longer sends the PiFinder address to a Mount Bridge there, where none runs ([#824](https://github.com/apos/PiFinder_Stellarmate/issues/824)).
 - Control Center: the page no longer restarts Ekos while Ekos is still connecting ([#823](https://github.com/apos/PiFinder_Stellarmate/issues/823)). It shows "Ekos is connecting…" and counts no repair attempt; a profile that stays unconnected for 60 s is restarted as before.
 - README (English and German): the status table, the roadmap and the use case table no longer say that there is no video guide. The HowTo videos for U1 to U3 are recorded and not released yet.
 - Control Center: the W of the sky picture was cut off at the right edge. The bold letter reaches past the viewBox of the drawing; it is now allowed to, so nothing else in the picture moves or shrinks.
