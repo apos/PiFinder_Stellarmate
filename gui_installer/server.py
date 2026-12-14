@@ -3356,19 +3356,20 @@ def _profile_connected_mounts(active_profile=None, first_only=False) -> list:
     return found
 
 
-def _gsc_sim_pifinder_elsewhere():
-    """For gsc_sim.target(): the PiFinder client's address on a Control host (as the Mount Bridge is told), else None. A device
-    the user chose as PiFinder Client or PiFinder host runs its own PiFinder. Kept 10 s: the mode tile polls."""
+def _control_host_pifinder():
+    """The one criterion for "this computer is the Control host" (#834): the address of the PiFinder client it uses, as the Mount
+    Bridge is told, else None. A device the user chose as PiFinder Client or PiFinder host runs its own PiFinder and is never a
+    Control host. Kept 10 s: the pages and the mode tile poll."""
     if _pifinder_role_choice in ("client", "host"):
         return None
-    if time.time() - _gsc_sim_elsewhere["at"] >= 10.0:
+    if time.time() - _control_host_seen["at"] >= 10.0:
         host = _clock_pifinder_host()
-        _gsc_sim_elsewhere.update(at=time.time(), host=None if _clock_is_local(host) else host)
-    return _gsc_sim_elsewhere["host"]
+        _control_host_seen.update(at=time.time(), host=None if _clock_is_local(host) else host)
+    return _control_host_seen["host"]
 
 
-_gsc_sim_elsewhere = {"at": 0.0, "host": None}
-gsc_sim.PIFINDER_ELSEWHERE = _gsc_sim_pifinder_elsewhere
+_control_host_seen = {"at": 0.0, "host": None}
+gsc_sim.PIFINDER_ELSEWHERE = _control_host_pifinder
 
 
 def _gsc_sim_mount():
