@@ -2263,7 +2263,7 @@
      informiert... sinnvolle Lösungen angeboten" - #cc-cold-profile-notice-
      banner shares this exact same look for the same reason
      (_autostart_cold_profile()'s own "gave up" escalation). */
-  #cc-pifinder-service-notice-banner, #cc-cold-profile-notice-banner {
+  #cc-pifinder-service-notice-banner, #cc-cold-profile-notice-banner, #cc-host-guard-notice-banner {
     background: #2a2214;
     color: #e0a030;
     border-top: 1px solid #e0a030;
@@ -2274,7 +2274,7 @@
     gap: 0.8rem;
   }
   @media (max-width: 767px) {
-    #cc-pifinder-service-notice-banner, #cc-cold-profile-notice-banner { padding: 0.5rem 0.8rem; }
+    #cc-pifinder-service-notice-banner, #cc-cold-profile-notice-banner, #cc-host-guard-notice-banner { padding: 0.5rem 0.8rem; }
   }
   /* PiFinder object images (2026-12-06, Axel: ask at the start with a yellow notice at the very top, with a progress bar for the
      download). Same colours as the notices above; catalog_images.py in the server does the work. */
@@ -2628,6 +2628,9 @@
 <div id="cc-pifinder-service-notice-banner" style="display:none;">
   <span id="cc-pifinder-service-notice-text"></span>
   <button class="ql-small-btn" onclick="dismissPifinderServiceNotice()">Dismiss</button>
+</div>
+<div id="cc-host-guard-notice-banner" style="display:none;">
+  <span id="cc-host-guard-notice-text"></span>
 </div>
 <div id="cc-clock-mount-banner" style="display:none;">
   <div class="cc-clock-msg"><b id="cc-clock-head"></b>
@@ -7116,6 +7119,18 @@ async function toggleMaintenanceMode() {
 // applyMaintenanceModeState() above, whose only other update path is the
 // direct response of this tab's own toggle click) rather than only
 // updating once at page load.
+// Control host: the PiFinder used from here is a PiFinder host again (control_host_guard.py). No Dismiss: it is the current
+// state and goes away by itself.
+function applyHostGuardNotice(host) {
+  const banner = document.getElementById('cc-host-guard-notice-banner');
+  const text = document.getElementById('cc-host-guard-notice-text');
+  if (!banner || !text) return;
+  banner.style.display = host ? 'flex' : 'none';
+  text.textContent = host
+    ? `PiFinder at ${host} is a PiFinder host now: disconnected, Mount Bridge stopped. It comes back as PiFinder Client.`
+    : '';
+}
+
 function applyPifinderServiceNotice(remote) {
   const banner = document.getElementById('cc-pifinder-service-notice-banner');
   const text = document.getElementById('cc-pifinder-service-notice-text');
@@ -7149,6 +7164,7 @@ async function pollPifinderServiceNotice() {
     const resp = await fetch('/state', { cache: 'no-store' });
     const data = await resp.json();
     applyPifinderServiceNotice(data.pifinder_service_auto_stopped_for_remote);
+    applyHostGuardNotice(data.pifinder_host_guard);
     applyColdProfileStartNotice(data.cold_profile_start_gave_up, data.last_known_active_profile);
   } catch (e) {
     // transient poll failure - leave the current banner as-is, next tick retries
@@ -8452,6 +8468,7 @@ async function init() {
   }
   applyMaintenanceModeState(data.maintenance_mode_since);
   applyPifinderServiceNotice(data.pifinder_service_auto_stopped_for_remote);
+  applyHostGuardNotice(data.pifinder_host_guard);
   applyColdProfileStartNotice(data.cold_profile_start_gave_up, data.last_known_active_profile);
   if (data.sim_mismatch_ever_resolved === true) simMismatchEverResolved = true;
   _simMismatchStateKnown = true;
@@ -13360,7 +13377,14 @@ async function restorePiFinderHostProfile(card) {
     return true;  // can't tell - fall through, the shared flow below still works on whatever's selected
   }
   if (!remembered || remembered === wmLastActiveProfile) return true;
-  if (!(await ccConfirmBanner(`Switch back to your PiFinder host profile ("${remembered}")? The running profile is restarted.`, null, card))) return false;
+  let attached = [];
+  try {
+    attached = (await (await fetch('/api/control_host_attached', { cache: 'no-store' })).json()).hosts || [];
+  } catch (e) {
+    // no answer: ask without the hint
+  }
+  const inUse = attached.length ? ` ${attached.join(', ')} is using this PiFinder and will lose it.` : '';
+  if (!(await ccConfirmBanner(`Switch back to your PiFinder host profile ("${remembered}")? The running profile is restarted.${inUse}`, null, card))) return false;
   try {
     const resp = await fetch('/api/pifinder_host_profile', { method: 'POST' });
     const data = await resp.json();

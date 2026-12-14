@@ -12,6 +12,7 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ### Fixed
 
+- Control host: a PiFinder that is switched back to "PiFinder host" is disconnected and the Mount Bridge stopped, until it is a PiFinder Client again. Before, the INDI server of the Control host stopped answering, mount included. The PiFinder asks before that switch and names the computer using it ([#834](https://github.com/apos/PiFinder_Stellarmate/issues/834)).
 - Ekos is connected again after an update that brought new code: the setup now asks before it stops PiFinder
   ([#838](https://github.com/apos/PiFinder_Stellarmate/issues/838)).
 - A PiFinder host whose profile has no mount no longer gets the Mount Bridge started and written into that profile

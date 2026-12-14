@@ -1992,6 +1992,10 @@ def _mount_bridge_pids() -> list:
     return [line for line in out.stdout.split() if line]
 
 
+def mount_bridge_running() -> bool:
+    return bool(_mount_bridge_pids())
+
+
 def _pids_of(pattern: str) -> list:
     try:
         out = subprocess.run(["pgrep", "-f", pattern], capture_output=True, text=True, timeout=3)
