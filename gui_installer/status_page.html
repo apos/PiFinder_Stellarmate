@@ -2263,7 +2263,7 @@
      informiert... sinnvolle Lösungen angeboten" - #cc-cold-profile-notice-
      banner shares this exact same look for the same reason
      (_autostart_cold_profile()'s own "gave up" escalation). */
-  #cc-pifinder-service-notice-banner, #cc-cold-profile-notice-banner, #cc-host-guard-notice-banner {
+  #cc-pifinder-service-notice-banner, #cc-cold-profile-notice-banner, #cc-host-guard-notice-banner, #cc-indiserver-hung-banner {
     background: #2a2214;
     color: #e0a030;
     border-top: 1px solid #e0a030;
@@ -2274,7 +2274,7 @@
     gap: 0.8rem;
   }
   @media (max-width: 767px) {
-    #cc-pifinder-service-notice-banner, #cc-cold-profile-notice-banner, #cc-host-guard-notice-banner { padding: 0.5rem 0.8rem; }
+    #cc-pifinder-service-notice-banner, #cc-cold-profile-notice-banner, #cc-host-guard-notice-banner, #cc-indiserver-hung-banner { padding: 0.5rem 0.8rem; }
   }
   /* PiFinder object images (2026-12-06, Axel: ask at the start with a yellow notice at the very top, with a progress bar for the
      download). Same colours as the notices above; catalog_images.py in the server does the work. */
@@ -2631,6 +2631,10 @@
 </div>
 <div id="cc-host-guard-notice-banner" style="display:none;">
   <span id="cc-host-guard-notice-text"></span>
+</div>
+<div id="cc-indiserver-hung-banner" style="display:none;">
+  <span id="cc-indiserver-hung-text"></span>
+  <button class="ql-small-btn" id="cc-indiserver-restart" onclick="restartHungEkos(this)">Restart Ekos</button>
 </div>
 <div id="cc-clock-mount-banner" style="display:none;">
   <div class="cc-clock-msg"><b id="cc-clock-head"></b>
@@ -7131,6 +7135,34 @@ function applyHostGuardNotice(host) {
     : '';
 }
 
+// An indiserver that accepts connections but does not answer (indiserver_health.py). "Restart Ekos" only for this computer's own.
+function applyIndiserverHungNotice(hung) {
+  const banner = document.getElementById('cc-indiserver-hung-banner');
+  const text = document.getElementById('cc-indiserver-hung-text');
+  if (!banner || !text) return;
+  const local = (hung || []).find(s => s.where === 'local');
+  const remote = (hung || []).find(s => s.where === 'pifinder');
+  banner.style.display = local || remote ? 'flex' : 'none';
+  text.textContent = local
+    ? `indiserver (port ${local.port}) does not answer.`
+    : remote ? `indiserver on the PiFinder Client (${remote.host}) does not answer. Restart Ekos there.` : '';
+  document.getElementById('cc-indiserver-restart').style.display = local ? '' : 'none';
+}
+
+async function restartHungEkos(button) {
+  if (!(await ccConfirmBanner('Restart Ekos? A running imaging session is stopped.', null, button))) return;
+  button.disabled = true;
+  button.classList.add('cc-pending-pulse');
+  try {
+    const data = await (await fetch('/api/ekos_restart', { method: 'POST' })).json();
+    if (!data.success) await ccNoticeBanner('Could not restart Ekos: ' + (data.error || 'failed'));
+  } catch (e) {
+    await ccNoticeBanner('Could not restart Ekos: ' + e.message);
+  }
+  button.disabled = false;
+  button.classList.remove('cc-pending-pulse');
+}
+
 function applyPifinderServiceNotice(remote) {
   const banner = document.getElementById('cc-pifinder-service-notice-banner');
   const text = document.getElementById('cc-pifinder-service-notice-text');
@@ -7165,6 +7197,7 @@ async function pollPifinderServiceNotice() {
     const data = await resp.json();
     applyPifinderServiceNotice(data.pifinder_service_auto_stopped_for_remote);
     applyHostGuardNotice(data.pifinder_host_guard);
+    applyIndiserverHungNotice(data.indiserver_hung);
     applyColdProfileStartNotice(data.cold_profile_start_gave_up, data.last_known_active_profile);
   } catch (e) {
     // transient poll failure - leave the current banner as-is, next tick retries
@@ -8469,6 +8502,7 @@ async function init() {
   applyMaintenanceModeState(data.maintenance_mode_since);
   applyPifinderServiceNotice(data.pifinder_service_auto_stopped_for_remote);
   applyHostGuardNotice(data.pifinder_host_guard);
+    applyIndiserverHungNotice(data.indiserver_hung);
   applyColdProfileStartNotice(data.cold_profile_start_gave_up, data.last_known_active_profile);
   if (data.sim_mismatch_ever_resolved === true) simMismatchEverResolved = true;
   _simMismatchStateKnown = true;
