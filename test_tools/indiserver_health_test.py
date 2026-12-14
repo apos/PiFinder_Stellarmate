@@ -39,6 +39,19 @@ class Probe(unittest.TestCase):
         self.assertEqual(h.probe("127.0.0.1", port, timeout=0.3), "down")
 
 
+class NoNewConnections(unittest.TestCase):
+    """The connect itself times out: a hung server, unless its computer is off."""
+
+    def answer(self, up):
+        def connect(address, timeout):
+            raise socket.timeout()
+        return h.probe("192.0.2.5", 7624, machine_is_up=lambda host: up, connect=connect)
+
+    def test_hung_when_the_computer_answers_else_down(self):
+        self.assertEqual(self.answer(True), "silent")
+        self.assertEqual(self.answer(False), "down")
+
+
 class MonitorTest(unittest.TestCase):
     def setUp(self):
         self.answer, self.servers, self.lines = "silent", [("local", "127.0.0.1", 7624)], []
