@@ -12,6 +12,8 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ### Fixed
 
+- Ekos is connected again after an update that brought new code: the setup now asks before it stops PiFinder
+  ([#838](https://github.com/apos/PiFinder_Stellarmate/issues/838)).
 - A PiFinder host whose profile has no mount no longer gets the Mount Bridge started and written into that profile
   ([#839](https://github.com/apos/PiFinder_Stellarmate/issues/839)).
 - PiFinder client: the Control Center no longer sends the PiFinder address to a Mount Bridge there, where none runs ([#824](https://github.com/apos/PiFinder_Stellarmate/issues/824)).

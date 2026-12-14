@@ -214,6 +214,14 @@ if [ -f "${python_venv}/bin/activate" ]; then
     source "${python_venv}/bin/activate"
 fi
 
+# Before anything stops PiFinder: without it the PiFinder LX200 driver disconnects and Ekos no longer counts as connected, so
+# asking after the fact gives "no" and nobody reconnects (#838). Exported: it has to survive the script restarting itself.
+if [ -z "${PFSM_EKOS_WAS_CONNECTED:-}" ]; then
+    PFSM_EKOS_WAS_CONNECTED=false
+    ekos_session_was_connected && PFSM_EKOS_WAS_CONNECTED=true
+    export PFSM_EKOS_WAS_CONNECTED
+fi
+
 phase "Checking versions"
 
 ############################################################

@@ -138,5 +138,18 @@ class NoRestartWhileConnecting(unittest.TestCase):
             self.assertEqual((result["pending"], result["connected"]), (pending, connected), (ekos, indi))
 
 
+class AskedBeforePiFinderStops(unittest.TestCase):
+    """#838: stopping PiFinder disconnects its INDI driver, so the setup has to ask first."""
+
+    def test_the_setup_asks_before_it_stops_pifinder(self):
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+        setup = open(os.path.join(root, "pifinder_stellarmate_setup.sh")).read()
+        asked = setup.index("ekos_session_was_connected && PFSM_EKOS_WAS_CONNECTED=true")
+        self.assertLess(asked, setup.index("sudo systemctl stop pifinder\n"))
+        drivers = open(os.path.join(root, "bin", "build_and_install_indi_drivers.sh")).read()
+        self.assertLess(drivers.index('[ "${PFSM_EKOS_WAS_CONNECTED:-}" = true ]'), drivers.index("api/server/stop"))
+
+
+
 if __name__ == "__main__":
     unittest.main()
