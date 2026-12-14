@@ -12,6 +12,7 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ### Fixed
 
+- Control host: the sky picture shows the PiFinder position from the PiFinder Client when the local INDI server gives none, and says so ([#834](https://github.com/apos/PiFinder_Stellarmate/issues/834)).
 - Control Center: an indiserver that no longer answers is named as such, with a button to restart Ekos, instead of "The Bridge is not running". On a Control host the indiserver on the PiFinder Client is checked too ([#834](https://github.com/apos/PiFinder_Stellarmate/issues/834)).
 - Control host: a PiFinder that is switched back to "PiFinder host" is disconnected and the Mount Bridge stopped, until it is a PiFinder Client again. Before, the INDI server of the Control host stopped answering, mount included. The PiFinder asks before that switch and names the computer using it ([#834](https://github.com/apos/PiFinder_Stellarmate/issues/834)).
 - Ekos is connected again after an update that brought new code: the setup now asks before it stops PiFinder

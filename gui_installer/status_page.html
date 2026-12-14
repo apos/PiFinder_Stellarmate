@@ -10661,6 +10661,7 @@ function skyBuildModel(sky) {
   // A position that is missing says so inside the picture instead of silently not appearing.
   const notes = [];
   if (!sky.pifinder) notes.push('PiFinder: no position');
+  if (sky.pifinder && sky.pifinder.from_client) notes.push('PiFinder position from the PiFinder Client');
   if (sky.mount_configured && !sky.mount) notes.push('Mount: no position');
   skyPlaceNames(markers, notes);
   return { unknown: false, markers: markers, line: line, notes: notes, targetLine: skyTargetLine(sky) };

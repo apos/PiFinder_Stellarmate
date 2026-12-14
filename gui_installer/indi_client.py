@@ -889,6 +889,16 @@ def sky_panel_without_bridge(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT,
             "goto": point("TARGET_EOD_COORD"), "held": None}
 
 
+def sky_with_client_position(sky, client_sky):
+    """Control host: the local indiserver gives no PiFinder position (hung, or PiFinder LX200 is not there), so take the one from
+    the indiserver on the PiFinder Client, marked "from_client". Everything local stays as it is."""
+    if (sky and sky.get("pifinder")) or not (client_sky and client_sky.get("pifinder")):
+        return sky
+    merged = dict(sky) if sky and sky.get("location_known") else dict(client_sky, goto=None)
+    merged["pifinder"] = dict(client_sky["pifinder"], from_client=True)
+    return merged
+
+
 def mount_motion_state(props: dict):
     """The mount's state from its own standard INDI properties: "parked" (a
     parked mount wins over its tracking state), "slewing" (its coordinates are

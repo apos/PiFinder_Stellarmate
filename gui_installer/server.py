@@ -4344,6 +4344,22 @@ def _host_guard_watchdog(interval=5):
             _mb_log(f"Control host guard raised unexpectedly: {e!r}")
 
 
+def _add_client_position(drift: dict) -> dict:
+    """Control host: fills in the PiFinder position from the PiFinder Client's indiserver when the local one gives none."""
+    sky = drift.get("sky")
+    if sky and sky.get("pifinder"):
+        return drift
+    host = None if _host_guard.active() else _control_host_pifinder()
+    if not host:
+        return drift
+    try:
+        client_sky = indi_client.sky_panel_without_bridge(host=host, timeout=indi_client.TIMEOUT_FAST_POLL)
+    except indi_client.INDIClientError:
+        return drift
+    merged = indi_client.sky_with_client_position(sky, client_sky)
+    return drift if merged is sky else dict(drift, sky=merged)
+
+
 def _indiservers_to_watch():
     """This computer's indiserver, and on a Control host also the one on the PiFinder client."""
     servers = [("local", "127.0.0.1", 7624)]
@@ -6222,7 +6238,7 @@ class Handler(BaseHTTPRequestHandler):
                 drift = indi_client.mount_bridge_drift()
             except indi_client.INDIClientError as e:
                 drift = {"running": False, "error": str(e)}
-            self._send_json(drift)
+            self._send_json(_add_client_position(drift))
             return
 
         if parsed.path == "/api/pifinder_mount_apart":
