@@ -34,6 +34,7 @@ from urllib.parse import urlparse, parse_qs, urlencode
 
 import pam_auth
 import clock_status
+import control_host_guard
 import ekos_profile
 import catalog_images
 import extra_packages
@@ -3102,6 +3103,7 @@ def _save_mount_bridge_desired_state():
             "pifinder_service_auto_stopped_for_remote": _pifinder_service_auto_stopped_for_remote,
             "pifinder_service_notice_dismissed": _pifinder_service_notice_dismissed,
             "pifinder_role_choice": _pifinder_role_choice,
+            "pifinder_host_guard": _host_guard.state,
             "profiles_simulator_removed_for_remote": _profiles_simulator_removed_for_remote,
             "last_known_lx200_remote": _last_known_lx200_remote,
             "ekos_remote_pending": dict(_ekos_remote_pending),
@@ -3148,6 +3150,7 @@ def _load_mount_bridge_desired_state():
     _pifinder_service_auto_stopped_for_remote = data.get("pifinder_service_auto_stopped_for_remote")
     _pifinder_service_notice_dismissed = data.get("pifinder_service_notice_dismissed", False)
     _pifinder_role_choice = data.get("pifinder_role_choice")
+    _host_guard.state = data.get("pifinder_host_guard")
     _profiles_simulator_removed_for_remote[:] = data.get("profiles_simulator_removed_for_remote") or []
     _last_known_lx200_remote = data.get("last_known_lx200_remote")
     _ekos_remote_pending.clear()
@@ -3423,6 +3426,11 @@ def _mount_bridge_readiness_self_heal(status: dict) -> None:
     # earlier role stays stored for the way back, but must not start a Bridge here: found 2026-12-08 on smate-pi5, where the
     # restarted Bridge reached the Control host as a second "PiFinder Mount Bridge".
     if _pifinder_role_choice == "client":
+        _mb_readiness_consecutive_fails = 0
+        return
+
+    # The PiFinder used from here is a PiFinder host again: the Bridge stays stopped (control_host_guard.py).
+    if _host_guard.active():
         _mb_readiness_consecutive_fails = 0
         return
 
@@ -4290,6 +4298,50 @@ def _startup_hardware_test(timeout=120, interval=2, extended_retry_interval=15):
         _run_hardware_test()
 
 
+def _host_guard_bridge_host():
+    """The address the running Mount Bridge reads PiFinder from, or None. Only what it really uses, no remembered address."""
+    if not indi_client.mount_bridge_running():
+        return None
+    try:
+        settings = indi_client.get_properties(device="PiFinder Mount Bridge", timeout=indi_client.TIMEOUT_BACKGROUND_POLL,
+                                              stop_after={"BRIDGE_SETTINGS"})
+    except indi_client.INDIClientError:
+        return None
+    host = settings.get("PiFinder Mount Bridge", {}).get("BRIDGE_SETTINGS", {}).get("elements", {}).get("PIFINDER_HTTP_HOST")
+    return host if host and _valid_pifinder_host(host) else None
+
+
+def _host_guard_peer_role(host: str):
+    """"host", "client" or None, as the Control Center on `host` says; None also when it cannot be reached."""
+    answer = _cc_proxy_get(host, "/api/pifinder_mode", _host_guard_auth, timeout=3)
+    return answer.get("pifinder_role_choice") if isinstance(answer, dict) else None
+
+
+def _host_guard_ekos_connect():
+    try:
+        _ekos_qdbus("org.kde.kstars.Ekos.connectDevices")
+    except (OSError, subprocess.TimeoutExpired) as e:
+        _mb_log(f"Ekos could not be asked to connect again: {e}")
+
+
+# The login of the page, for asking the other Control Center (same password on both, as _cc_proxy_get() assumes).
+_host_guard_auth = None
+_host_guard = control_host_guard.Guard(
+    role_choice=lambda: _pifinder_role_choice, bridge_host=_host_guard_bridge_host, peer_role=_host_guard_peer_role,
+    bridge_fifo=indi_client.mount_bridge_fifo_path, bridge_running=indi_client.mount_bridge_running,
+    ekos_connected=lambda: _ekos_indi_status().get("connected") is True, ekos_connect=_host_guard_ekos_connect,
+    save=lambda: _save_mount_bridge_desired_state(), log=lambda line: _mb_log(line))
+
+
+def _host_guard_watchdog(interval=5):
+    while True:
+        time.sleep(interval)
+        try:
+            _host_guard.tick()
+        except Exception as e:  # a watchdog thread must never die silently
+            _mb_log(f"Control host guard raised unexpectedly: {e!r}")
+
+
 def _cc_proxy_get(host: str, path: str, auth_header: str | None, timeout: float = 5):
     """GET another device's own Control Center (PORT, falling back to LEGACY_PORT for a peer not yet updated) - category
     2b of docs/concepts/control_host_hardware_badges_mirroring.md. First
@@ -4319,6 +4371,9 @@ def _cc_proxy_get(host: str, path: str, auth_header: str | None, timeout: float 
     # reach the URL below (CodeQL py/full-ssrf flagged this line after the port change).
     if not _valid_pifinder_host(host) or not path.startswith("/"):
         return None
+    global _host_guard_auth
+    if auth_header:
+        _host_guard_auth = auth_header
 
     def _get(header: str | None, port: int):
         req = urllib.request.Request(f"http://{host}:{port}{path}")
@@ -5868,6 +5923,7 @@ class Handler(BaseHTTPRequestHandler):
                     "pifinder_service_auto_stopped_for_remote": (
                         _pifinder_service_auto_stopped_for_remote if not _pifinder_service_notice_dismissed else None
                     ),
+                    "pifinder_host_guard": _host_guard.state and _host_guard.state["host"],
                     # _autostart_cold_profile()'s own "gave up" escalation -
                     # only meaningful together, so the frontend can name the
                     # profile in its notice.
@@ -6008,6 +6064,12 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json({"running": _keyboard_bridge_running()})
             return
 
+        if parsed.path == "/api/control_host_attached":
+            # Other computers connected to this device's INDI server, e.g. a Control host using its PiFinder. Asked before the
+            # switch back to "PiFinder host".
+            hosts = {c["host"] for c in control_host_guard.links()[1] if not control_host_guard.is_local(c["host"])}
+            self._send_json({"hosts": sorted(hosts)})
+            return
         if parsed.path == "/api/mount_bridge_status":
             # Phase 1 of the Mount Bridge web integration (see
             # docs/concepts/mount_bridge_web_integration.md) - read-only
@@ -8666,6 +8728,7 @@ def main():
                 "(clears any Injected Solve flag left stuck on from before this restart, if there was one)."
             )
     threading.Thread(target=_mount_bridge_readiness_watchdog, daemon=True).start()
+    threading.Thread(target=_host_guard_watchdog, daemon=True).start()
     threading.Thread(target=_clock_observer, daemon=True).start()
     threading.Thread(target=_gsc_sim_restore_watchdog, daemon=True).start()
     # #372 (simplified) - independent of the readiness watchdog above; see
