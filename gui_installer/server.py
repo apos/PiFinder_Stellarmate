@@ -3379,6 +3379,24 @@ def _gsc_sim_mount():
                                 answers=gsc_sim.indi_device_answers)
 
 
+def _profile_has_nothing_for_a_bridge() -> bool:
+    """True only when it is certain that the running profile has neither a mount nor the Mount Bridge. Found 2026-12-13 (#839):
+    a PiFinder host that switched to a profile without a mount got the Bridge started from the remembered mount and then written
+    into that profile. Whatever cannot be told for sure (no answer, a driver from another computer, an empty catalog) is False."""
+    try:
+        profile = webmanager_client.server_status().get("active_profile")
+        if not profile or webmanager_client.pifinder_driver_status(profile).get("has_bridge") is not False:
+            return False
+        if any(not webmanager_client.is_pifinder_remote_spec(spec) for spec in webmanager_client.get_remote_drivers(profile)):
+            return False
+        others = webmanager_client.other_profile_drivers(profile)
+        if not webmanager_client.driver_families():
+            return False
+    except webmanager_client.WebManagerError:
+        return False
+    return not any(d.get("is_telescope") for d in others)
+
+
 def _mount_bridge_readiness_self_heal(status: dict) -> None:
     """One evaluation pass, called every _mount_bridge_readiness_watchdog()
     tick. Checks are ordered per the concept doc's table and this only ever
@@ -3409,6 +3427,10 @@ def _mount_bridge_readiness_self_heal(status: dict) -> None:
         return
 
     _adopt_external_off(status)
+
+    if _profile_has_nothing_for_a_bridge():
+        _mb_readiness_consecutive_fails = 0
+        return
 
     # --- Check 0: a mount is live-connected but never told to Mount Bridge -
     # Direct feedback (2026-09-19), decision matrix: "wenn ein Mount
