@@ -128,6 +128,7 @@ class ClientStartsNoBridge(unittest.TestCase):
                                  _mb_readiness_consecutive_fails=0, _mb_readiness_gave_up=False,
                                  _mb_readiness_restart_times=[], _guiding_hold_active=False), \
                 mock.patch.object(server, "_adopt_external_off"), mock.patch.object(server, "_mb_log"), \
+                mock.patch.object(server, "_profile_has_nothing_for_a_bridge", return_value=False), \
                 mock.patch.object(server._mb_readiness_retrier, "trigger", side_effect=lambda f: started.append(f)):
             for _ in range(server._MB_READINESS_CONSECUTIVE_FAILS_BEFORE_RESTART + 2):
                 server._mount_bridge_readiness_self_heal({"running": False})
