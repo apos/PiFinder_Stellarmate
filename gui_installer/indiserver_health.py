@@ -37,7 +37,7 @@ def probe(host, port, timeout=6.0, machine_is_up=lambda host: _machine_is_up(hos
         try:
             sock.settimeout(timeout)
             sock.sendall(ASK)
-            return "ok" if sock.recv(1) else "silent"
+            return "ok" if sock.recv(1) else "down"   # closed on us: stopping, not hung
         except socket.timeout:
             return "silent"
         except OSError:
