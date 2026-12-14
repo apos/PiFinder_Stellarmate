@@ -11,10 +11,26 @@ ASK = b'<getProperties version="1.7"/>\n'
 FAILURES_UNTIL_HUNG = 3
 
 
-def probe(host, port, timeout=6.0):
-    """"ok" (it answered), "silent" (connected, no answer) or "down" (nothing to connect to)."""
+def _machine_is_up(host, port):
+    """Whether the computer of a server answers, asked on the Control Center's port."""
+    if host.startswith("127."):
+        return True
     try:
-        sock = socket.create_connection((host, port), timeout=3)
+        socket.create_connection((host, port), timeout=3).close()
+        return True
+    except ConnectionRefusedError:
+        return True
+    except OSError:
+        return False
+
+
+def probe(host, port, timeout=6.0, machine_is_up=lambda host: _machine_is_up(host, 8777), connect=socket.create_connection):
+    """"ok" (it answered), "silent" (hung) or "down" (not running, or its computer cannot be reached)."""
+    try:
+        sock = connect((host, port), timeout=3)
+    except socket.timeout:
+        # A hung server soon takes no new connections either (measured 2026-12-14). A computer that is off looks the same.
+        return "silent" if machine_is_up(host) else "down"
     except OSError:
         return "down"
     with sock:
