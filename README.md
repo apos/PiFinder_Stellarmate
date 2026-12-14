@@ -558,15 +558,21 @@ Tracked, prioritized work — issues, test cases, next steps — lives in the
 ([roadmap view](https://github.com/users/apos/projects/15/views/4)). Shipped changes are in
 **[CHANGELOG.md](CHANGELOG.md)**. The direction:
 
-**3.0.x — make it stable**
+**3.x — make it stable**
 
 - Test on a Raspberry Pi 4, on x86 (UTM), on a standard PiFinder SD card as client, and the Control Host / Client combination.
 - Camera and sky tests; real-mount runs through a whole night (first night: 2026-12-05, M33 on a Pi 5; more to come).
 - SMOS updates: verify the automatic boot fix and restore on real hardware ([#561](https://github.com/apos/PiFinder_Stellarmate/issues/561)).
 - A basic written HowTo, and the release of the HowTo videos ([Use Cases and HowTo Videos](#use-cases-and-howto-videos)).
 
-**Later — integrate**
+**3.9 — mid-January 2027, the last release before 4.0** ([milestone](https://github.com/apos/PiFinder_Stellarmate/milestone/7))
 
+- Control Host and PiFinder Client work together ([issue #834](https://github.com/apos/PiFinder_Stellarmate/issues/834)).
+- The INDI server is patched ([issue #829](https://github.com/apos/PiFinder_Stellarmate/issues/829), [indilib/indi#2583](https://github.com/indilib/indi/pull/2583)).
+
+**4.0 and later — integrate**
+
+- Integration of the INDI drivers into [indi-3rdparty](https://github.com/indilib/indi-3rdparty) (4.0, [issue #464](https://github.com/apos/PiFinder_Stellarmate/issues/464)).
 - Deeper StellarMate integration, in coordination with the SMOS project —
   [issue #35](https://github.com/apos/PiFinder_Stellarmate/issues/35),
   [issue #36](https://github.com/apos/PiFinder_Stellarmate/issues/36).
