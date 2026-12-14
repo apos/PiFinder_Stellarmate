@@ -8502,7 +8502,7 @@ async function init() {
   applyMaintenanceModeState(data.maintenance_mode_since);
   applyPifinderServiceNotice(data.pifinder_service_auto_stopped_for_remote);
   applyHostGuardNotice(data.pifinder_host_guard);
-    applyIndiserverHungNotice(data.indiserver_hung);
+  applyIndiserverHungNotice(data.indiserver_hung);
   applyColdProfileStartNotice(data.cold_profile_start_gave_up, data.last_known_active_profile);
   if (data.sim_mismatch_ever_resolved === true) simMismatchEverResolved = true;
   _simMismatchStateKnown = true;
