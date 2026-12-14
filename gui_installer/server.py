@@ -40,6 +40,7 @@ import catalog_images
 import extra_packages
 import run_detect
 import gsc_sim
+import indiserver_health
 import solve_health
 import indi_client
 import webmanager_client
@@ -4343,6 +4344,50 @@ def _host_guard_watchdog(interval=5):
             _mb_log(f"Control host guard raised unexpectedly: {e!r}")
 
 
+def _indiservers_to_watch():
+    """This computer's indiserver, and on a Control host also the one on the PiFinder client."""
+    servers = [("local", "127.0.0.1", 7624)]
+    host = _control_host_pifinder()
+    if host:
+        servers.append(("pifinder", host, 7624))
+    return servers
+
+
+_indiservers = indiserver_health.Monitor(_indiservers_to_watch, lambda line: _mb_log(line))
+
+
+def _indiserver_health_watchdog(interval=15):
+    while True:
+        time.sleep(interval)
+        try:
+            _indiservers.check()
+        except Exception as e:  # a watchdog thread must never die silently
+            _mb_log(f"indiserver check raised unexpectedly: {e!r}")
+
+
+def _restart_ekos() -> dict:
+    """Stops Ekos and its indiserver and starts the running profile again. Only on the user's confirmed click: it ends a running
+    imaging session."""
+    try:
+        profile = webmanager_client.server_status().get("active_profile") or _last_known_active_profile
+    except webmanager_client.WebManagerError:
+        profile = _last_known_active_profile
+    if not profile:
+        return {"success": False, "error": "no profile known to start again"}
+    try:
+        _ekos_qdbus("org.kde.kstars.Ekos.stop")
+        time.sleep(3)
+        webmanager_client.stop_server()
+        time.sleep(3)
+        webmanager_client.start_server(profile)
+        time.sleep(5)
+    except (OSError, subprocess.TimeoutExpired, webmanager_client.WebManagerError) as e:
+        return {"success": False, "error": str(e)}
+    started = _ekos_start_profile(profile)
+    _mb_log(f"Ekos restarted with profile '{profile}': {'ok' if started.get('attempted') else started.get('reason')}.")
+    return {"success": bool(started.get("attempted")), "error": started.get("reason")}
+
+
 def _cc_proxy_get(host: str, path: str, auth_header: str | None, timeout: float = 5):
     """GET another device's own Control Center (PORT, falling back to LEGACY_PORT for a peer not yet updated) - category
     2b of docs/concepts/control_host_hardware_badges_mirroring.md. First
@@ -5925,6 +5970,7 @@ class Handler(BaseHTTPRequestHandler):
                         _pifinder_service_auto_stopped_for_remote if not _pifinder_service_notice_dismissed else None
                     ),
                     "pifinder_host_guard": _host_guard.state and _host_guard.state["host"],
+                    "indiserver_hung": _indiservers.hung(),
                     # _autostart_cold_profile()'s own "gave up" escalation -
                     # only meaningful together, so the frontend can name the
                     # profile in its notice.
@@ -7738,6 +7784,9 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 _profile_switch_in_progress = False
 
+        if parsed.path == "/api/ekos_restart":
+            self._send_json(_restart_ekos())
+            return
         if parsed.path == "/api/pifinder_role_choice":
             # docs/concepts/pifinder_client_role_and_indi_setup_review.md,
             # section 3a - the one bit that tells "PiFinder host"/"PiFinder
@@ -8730,6 +8779,7 @@ def main():
             )
     threading.Thread(target=_mount_bridge_readiness_watchdog, daemon=True).start()
     threading.Thread(target=_host_guard_watchdog, daemon=True).start()
+    threading.Thread(target=_indiserver_health_watchdog, daemon=True).start()
     threading.Thread(target=_clock_observer, daemon=True).start()
     threading.Thread(target=_gsc_sim_restore_watchdog, daemon=True).start()
     # #372 (simplified) - independent of the readiness watchdog above; see
