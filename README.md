@@ -7,46 +7,13 @@
 **Questions and discussion: [PFSM Discord](https://discord.gg/5c9CwdF4Bz).** GitHub is for development, bug reports and feature requests;
 it is not a help desk. Help is in the READMEs and in the Control Center's help pages.
 
-> ### 🚀 **Release note — v3.6.5**
+> ### Release note — v3.7.0
 >
-> **v3.6.5:** when nothing solves, the Control Center now says why (no stars in the picture, no picture from the camera,
-> solver not responding), the drift and simulation displays follow the same judgement, and the "finished successfully"
-> banner stays after an update. Run Update once to get the causes. Tested on an x86 VM, not yet on a Raspberry Pi with a
-> camera. **v3.6.4:** the "finished successfully" banner after an update is back. **v3.6.3:** when an update changes the Control Center itself, it restarts right after the self-update and the running
-> update shows again by itself (from the next update on). **v3.6.2:** the setup no longer warns "SMOS 2.5.0 is NEWER than tested version" - SMOS 2.5.0 and 2.4.0 both count
-> as tested. **v3.6.1:** fix for PiFinder's camera on StellarMate OS 2.5.0 on a Raspberry Pi.** Since SMOS 2.5.0 (libcamera 0.8.0) PiFinder
-> could not open the camera and ran on its debug camera, without a warning. 3.6.1 installs a fitting camera library
-> (python-libcamera 0.8.0) and warns when the camera library does not load. **If your Pi runs SMOS 2.5.0: run Update in
-> the Control Center.** **Still not stable** (one night under the real sky so far) - please read
-> [Status of 3.6.5](#status-of-365-not-stable-yet) first.
+> * **New:** fixes for a Control Host with a PiFinder Client and for updates. Run Update in the Control Center, on both devices.
+> * **Supported StellarMate OS:** 2.5.0 and 2.4.0. Do not update to a newer one before this page lists it.
+> * **Not stable yet:** read [Status of 3.7.0](#status-of-370-not-stable-yet) first.
 >
-> **Supported StellarMate OS:** 2.5.0 and 2.4.0 (Pi 4, Pi 5, x86). Do not update to a newer StellarMate OS before this page
-> lists it: an OS update can change libraries PiFinder depends on (as libcamera did with 2.5.0).
->
-> New in 3.6.0:
->
-> * **SMOS update on a Pi, step by step:** right after the update (before the reboot) the Control Center shows what to do:
->   post-update (boot configuration of the new system), reboot through StellarMate Tools, then the restore. A red card warns
->   when the next boot would fail ([#561](https://github.com/apos/PiFinder_Stellarmate/issues/561)). Seen on a Pi 5 booting
->   from NVMe, SMOS 2.4.0 → 2.5.0. See [SMOS Updates](#smos-updates).
-> * **Your own packages survive SMOS updates:** **Device, Data and Service › Extra packages** - choose any file with package
->   names (vim, tmux, wireguard-tools …); the restore installs it in the new system. `bin/package.list` now holds only what
->   PFSM needs.
-> * **No second restore by accident:** a restore or update started anywhere (also from the shell) is seen; the Control Center
->   and the notice on port 8777 offer no second one, and a start takes two clicks.
->
-> New in 3.5.0: PiFinder's object images in the Control Center, StellarMate OS 2.5.0 on x86.
-> New in 3.4.2: Ekos stays connected after an update.
-> New in 3.4.1: Mount Bridge starts without a saved mount, self-heal with KStars from Flatpak, the update no longer hangs.
-> New in 3.4.0: *The telescope points at …* below the horizon, Push-To kept after a move by hand, no refusal near the pole.
-> New in 3.3.3: GoTo stays on target with the Telescope Simulator.
-> New in 3.3.2: the Control Center is locked during Install/Update, fewer password checks.
-> New in 3.3.1: a number field next to the Quick keys, the Control Center can be turned off and on.
-> New in 3.3.0: RA and DEC stay apart after a late PiFinder answer, the GoTo landing error of the simulated sky can be changed
-> while it runs. New in 3.2: uncertain plate solves are not used, Ekos reconnects after an update. New in 3.1.0: park is park,
-> OnStep over USB, mounts with their own alignment. New in 3.0.0: GoTo from anywhere ends on the object, OnStep Multi-Point
-> Alignment, the simulated sky. Control Center port **8777** (see [Ports](#ports)). All changes: [CHANGELOG.md](CHANGELOG.md).
-> Contributing and bug reports: [CONTRIBUTING.md](CONTRIBUTING.md).
+> All changes: [CHANGELOG.md](CHANGELOG.md). Bug reports: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Summary
 
@@ -79,19 +46,19 @@ astrophotography, EAA, and full equipment control. The setup script automates th
 (The INDI-integration-specific elaboration of these — build choices, driver architecture — lives in
 [Readme_design_decisions.md](Readme_design_decisions.md).)
 
-> ### ⚠️ **Disclaimer**
+> ### **Disclaimer**
 >
 > * This is a community project and is not officially affiliated with PiFinder or Stellarmate.
 > * Use these scripts at your own risk. The author is not responsible for any damage to your hardware or software.
 > * This process has been tested with the PiFinder version specified in `version.txt`.
 
-> ### ✅ **Current Pinned Versions**
+> ### **Current Pinned Versions**
 >
 > * Pinned to **PiFinder 2.6.4** on **StellarMate OS 2.5.0 and 2.4.0** (Arch Linux) via `version.txt` /
 >   `pifinder_stellarmate_setup.sh` — a fixed release tag, not the upstream `release` branch's moving
 >   HEAD. PFSM 3.2.1 tested on a Pi 5, 3.4.0 on x86 (QEMU/KVM VM); Pi 4 is pending —
 >   [Version Compatibility](#version-compatibility) has the details.
-> * **Pi 5 keyboard ⚠️** — a Geekworm X1203 UPS shield shares GPIO 16 with keypad column 0 (keys
+> * **Pi 5 keyboard** — a Geekworm X1203 UPS shield shares GPIO 16 with keypad column 0 (keys
 >   7/4/1/LEFT), disabling that column. Hardware conflict between the two add-on boards, only with
 >   that shield attached; a [numpad bridge](Readme_KeyboardBridge.md) sidesteps it.
 > * **INDI integration** — standalone LX200 driver + optional Mount Bridge coupling, verified
@@ -103,18 +70,18 @@ astrophotography, EAA, and full equipment control. The setup script automates th
 
 ---
 
-## Status of 3.6.5: not stable yet
+## Status of 3.7.0: not stable yet
 
-3.6.5 is a release for people who want to help testing. It has been used for **one night under the real sky** (see below); more nights, a fresh installation and other setups are still missing.
+3.7.0 is a release for people who want to help testing. It has been used for **one night under the real sky** (see below); more nights, a fresh installation and other setups are still missing.
 
 | Area | State |
 |---|---|
 | Real sky | First night under the real sky (2026-12-05, about 19:00-00:00, PFSM 3.4.0 on the Raspberry Pi 5, SMOS 2.4.0): a long imaging session on M33 with an 80 mm APO, a Player One Ares-C Pro, guiding with a ZWO ASI120MM Mini, OnStep mount, Ekos profile "PFSM Pi5"; KStars/Ekos from a laptop, the StellarMate app from a tablet and SkySafari at the same time. The PiFinder camera (IMX296, libcamera 0.7.x) solved the real sky all night (about 1,100 solves in the journal). The sky brightness (SQM) found no usable stars and logs an error for every solve - harmless, but noisy |
 | Tested so far | Raspberry Pi 5 with the simulated sky ("Real Hardware + GSC Simulation") and the INDI simulators; a real OnStep controller driven indoors with a simulated PiFinder sky; automated regression run (`test_tools/run_regression.sh`) |
-| x86 (stellarmate-vm, QEMU/KVM, StellarMate OS 2.5.0) | SMOS update 2.4.0 → 2.5.0 through StellarMate Tools, reboot (boot entry, kernel and the new system checked before it), restore through the Control Center ("No critical warnings", all packages of `bin/package.list` back). Then the content of this release (`dev` ca8421e): full regression run (`run_regression.sh all --move`: offline, driver and live groups) with the simulated sky and the INDI simulators, KStars running: **74 passed, 1 failed** - `live_goto_refine` failed because a video recording drove the same Telescope Simulator and KStars at the same time (a second slew after the stop that the test had not sent); run again alone after a fresh sky: all 14 checks passed, the stop case also 3 of 3. `bridge_set_position_test`, `onstep_controller_test` and `live_alignment` passed. Object images: download with Pause/Resume, copy from the SMB share "Pictures" (identical to the source) and to a folder, all 16,047 objects with pictures. Earlier: 3.4.0 on SMOS 2.4.0 68 passed, 0 failed; a fresh installation on x86 not tested |
-| x86 (stellarmate-lk, thin client, StellarMate OS 2.5.0) | the content of this release (`dev` 4aa9882, plus the SD card fix checked against its mounts): update RC 0, offline regression **54 passed, 0 failed**; object images: download without WDS with Pause/Resume (16,047 objects in about 10 min), copy into the SMB share "Pictures" with Pause/Resume and back (identical). There the built-in SD card with a second StellarMate OS showed up as "USB drive" with Eject (fixed). Earlier: 3.4.0 full regression run 67 passed, 1 failed (passed when run again). The real mount of that machine was not used |
-| Raspberry Pi 5 (NVMe boot, StellarMate OS 2.4.0 → 2.5.0) | SMOS update through StellarMate Tools with the content of this release (`dev` 00dfc57): the card "SMOS 2.5.0 is installed, not booted yet" appeared before the reboot, post-update from the card, then "Ready to reboot"; the reboot through StellarMate Tools started the new system from NVMe (`smos-pre-reboot-fix` ran at the real shutdown, 0.7 s, nothing left to fix); the page on port 8777 offered the restore, restore through it: "No critical warnings", PiFinder, Control Center, the PFSM INDI drivers, KStars and the extra packages (vim, tmux, uv, wireguard-tools) back. Camera libraries: libcamera 0.8.0 on SMOS 2.5.0, the camera was tested with 0.7.x - check it with Test Hardware before a night |
-| Raspberry Pi 4 (StellarMate OS 2.5.0) | SMOS update 2.4.0 → 2.5.0 and restore (this found the restore-before-reboot fault fixed in this release); update to `dev` 224d71f RC 0 |
+| x86 (stellarmate-vm, QEMU/KVM, StellarMate OS 2.5.0) | SMOS update 2.4.0 → 2.5.0 through StellarMate Tools, reboot (boot entry, kernel and the new system checked before it), restore through the Control Center ("No critical warnings", all packages of `bin/package.list` back). Then the content of 3.6.0 (`dev` ca8421e): full regression run (`run_regression.sh all --move`: offline, driver and live groups) with the simulated sky and the INDI simulators, KStars running: **74 passed, 1 failed** - `live_goto_refine` failed because a video recording drove the same Telescope Simulator and KStars at the same time (a second slew after the stop that the test had not sent); run again alone after a fresh sky: all 14 checks passed, the stop case also 3 of 3. `bridge_set_position_test`, `onstep_controller_test` and `live_alignment` passed. Object images: download with Pause/Resume, copy from the SMB share "Pictures" (identical to the source) and to a folder, all 16,047 objects with pictures. Earlier: 3.4.0 on SMOS 2.4.0 68 passed, 0 failed; a fresh installation on x86 not tested |
+| x86 (stellarmate-lk, thin client, StellarMate OS 2.5.0) | the content of 3.6.0 (`dev` 4aa9882, plus the SD card fix checked against its mounts): update RC 0, offline regression **54 passed, 0 failed**; object images: download without WDS with Pause/Resume (16,047 objects in about 10 min), copy into the SMB share "Pictures" with Pause/Resume and back (identical). There the built-in SD card with a second StellarMate OS showed up as "USB drive" with Eject (fixed). Earlier: 3.4.0 full regression run 67 passed, 1 failed (passed when run again). The real mount of that machine was not used |
+| Raspberry Pi 5 (NVMe boot, StellarMate OS 2.4.0 → 2.5.0) | SMOS update through StellarMate Tools with the content of 3.6.0 (`dev` 00dfc57): the card "SMOS 2.5.0 is installed, not booted yet" appeared before the reboot, post-update from the card, then "Ready to reboot"; the reboot through StellarMate Tools started the new system from NVMe (`smos-pre-reboot-fix` ran at the real shutdown, 0.7 s, nothing left to fix); the page on port 8777 offered the restore, restore through it: "No critical warnings", PiFinder, Control Center, the PFSM INDI drivers, KStars and the extra packages (vim, tmux, uv, wireguard-tools) back. Camera libraries: libcamera 0.8.0 on SMOS 2.5.0, the camera was tested with 0.7.x - check it with Test Hardware before a night |
+| Raspberry Pi 4 (StellarMate OS 2.5.0) | SMOS update 2.4.0 → 2.5.0 and restore (this found the restore-before-reboot fault fixed in 3.6.0); update to `dev` 224d71f RC 0 |
 | Raspberry Pi 4 / Pi 5 (StellarMate OS 2.4.0) | update to 3.4.1 through the Control Center: both ended with "Ekos did not connect again" (fixed in 3.4.2). Offline regression with 3.4.1 51 passed, 0 failed on both; with the 3.4.2 fix 52 passed, 0 failed on both and on stellarmate-lk. Update with the fix on the Pi 5 (profile with autostart): the profile came back by itself after 8 s, no start request, Ekos connected, no critical warning. A fresh installation with 3.x on a Pi 4 not tested |
 | Standard PiFinder (own SD card) as **PiFinder Client** | not tested |
 | **Control Host / Client** combination | works in basic form, not tested thoroughly |
@@ -135,7 +102,7 @@ Everything else that is open: [issues](https://github.com/apos/PiFinder_Stellarm
 
 ## Table of Contents
 
-1. [Status of 3.6.5](#status-of-365-not-stable-yet)
+1. [Status of 3.7.0](#status-of-370-not-stable-yet)
 2. [Quick Start](#quick-start)
 3. [Key Features & Changes](#key-features--changes)
 4. [Use Cases and HowTo Videos](#use-cases-and-howto-videos)
@@ -576,13 +543,13 @@ project has been tested against. Other docs in this repo link here rather than r
 
 | PiFinder | SMOS | Pi 4 | Pi 5 | UTM x86 (dev / simulator) |
 |---|---|---|---|---|
-| 2.6.4 | 2.5.0 | ✅ PFSM 3.6.0 (dev): SMOS update 2.4.0 → 2.5.0 and restore | ✅ PFSM 3.6.0: SMOS update 2.4.0 → 2.5.0 from NVMe guided by the Control Center (post-update, reboot, restore); libcamera 0.8.0: camera works with 3.6.1 (python-libcamera 0.8.0), no sky yet | ✅ PFSM 3.5.0: SMOS update 2.4.0 → 2.5.0 and restore, full regression run, object images; also on a thin client (stellarmate-lk) |
-| 2.6.4 | 2.4.0 | — (3.x not tested yet) | ✅ PFSM 3.2.1 with the simulated sky and the INDI simulators, automated regression run, a real OnStep driven indoors; no camera or sky test; keypad column lost with the UPS shield (see above) | ✅ PFSM 3.3.0: update through the Control Center and the full regression run (offline, driver and live groups) with the simulated sky and the INDI simulators |
-| 2.6.3 | 2.4.0 | ✅ tested — real 2.3.0 → 2.4.0 update, restore, reboot from NVMe (see the NVMe note in "SMOS Updates"); camera hardware test pending | ⚠️ not verified on 2.4.0 (unreachable since the update) | ✅ tested — real 2.3.0 → 2.4.0 update and restore, Control Center, Mount Bridge vs. the PiFinder Simulator |
-| 2.6.3 | 2.3.0 | ✅ fully tested | ✅ fully tested | ✅ tested — install, Control Center, Mount Bridge vs. the PiFinder Simulator (no real plate-solving; see [Readme_UTM_dev_X86.md](Readme_UTM_dev_X86.md)) |
-| 2.6.0 | 2.2.1 | ✅ fully tested | ✅ GPS/Web UI/OLED confirmed, ⚠️ keyboard partially unusable with a Geekworm X1203 UPS attached (GPIO 16 conflict, see banner above) — camera adapter cable pending | — |
-| 2.6.0 | 2.1.1 | ✅ tested | ⚠️ not re-verified since the OLED fix (hardware-based, so expected to carry over — see 2.2.1 row) | — |
-| 2.5.1 | 2.1.1 | ✅ tested | — | — |
+| 2.6.4 | 2.5.0 | PFSM 3.6.0 (dev): SMOS update 2.4.0 → 2.5.0 and restore | PFSM 3.6.0: SMOS update 2.4.0 → 2.5.0 from NVMe guided by the Control Center (post-update, reboot, restore); libcamera 0.8.0: camera works with 3.6.1 (python-libcamera 0.8.0), no sky yet | PFSM 3.5.0: SMOS update 2.4.0 → 2.5.0 and restore, full regression run, object images; also on a thin client (stellarmate-lk) |
+| 2.6.4 | 2.4.0 | — (3.x not tested yet) | PFSM 3.2.1 with the simulated sky and the INDI simulators, automated regression run, a real OnStep driven indoors; no camera or sky test; keypad column lost with the UPS shield (see above) | PFSM 3.3.0: update through the Control Center and the full regression run (offline, driver and live groups) with the simulated sky and the INDI simulators |
+| 2.6.3 | 2.4.0 | tested — real 2.3.0 → 2.4.0 update, restore, reboot from NVMe (see the NVMe note in "SMOS Updates"); camera hardware test pending | not verified on 2.4.0 (unreachable since the update) | tested — real 2.3.0 → 2.4.0 update and restore, Control Center, Mount Bridge vs. the PiFinder Simulator |
+| 2.6.3 | 2.3.0 | fully tested | fully tested | tested — install, Control Center, Mount Bridge vs. the PiFinder Simulator (no real plate-solving; see [Readme_UTM_dev_X86.md](Readme_UTM_dev_X86.md)) |
+| 2.6.0 | 2.2.1 | fully tested | GPS/Web UI/OLED confirmed, keyboard partially unusable with a Geekworm X1203 UPS attached (GPIO 16 conflict, see banner above) — camera adapter cable pending | — |
+| 2.6.0 | 2.1.1 | tested | not re-verified since the OLED fix (hardware-based, so expected to carry over — see 2.2.1 row) | — |
+| 2.5.1 | 2.1.1 | tested | — | — |
 
 ## Roadmap
 
@@ -591,15 +558,21 @@ Tracked, prioritized work — issues, test cases, next steps — lives in the
 ([roadmap view](https://github.com/users/apos/projects/15/views/4)). Shipped changes are in
 **[CHANGELOG.md](CHANGELOG.md)**. The direction:
 
-**3.0.x — make it stable**
+**3.x — make it stable**
 
 - Test on a Raspberry Pi 4, on x86 (UTM), on a standard PiFinder SD card as client, and the Control Host / Client combination.
 - Camera and sky tests; real-mount runs through a whole night (first night: 2026-12-05, M33 on a Pi 5; more to come).
 - SMOS updates: verify the automatic boot fix and restore on real hardware ([#561](https://github.com/apos/PiFinder_Stellarmate/issues/561)).
 - A basic written HowTo, and the release of the HowTo videos ([Use Cases and HowTo Videos](#use-cases-and-howto-videos)).
 
-**Later — integrate**
+**3.9 — mid-January 2027, the last release before 4.0** ([milestone](https://github.com/apos/PiFinder_Stellarmate/milestone/7))
 
+- Control Host and PiFinder Client work together ([issue #834](https://github.com/apos/PiFinder_Stellarmate/issues/834)).
+- The INDI server is patched ([issue #829](https://github.com/apos/PiFinder_Stellarmate/issues/829), [indilib/indi#2583](https://github.com/indilib/indi/pull/2583)).
+
+**4.0 and later — integrate**
+
+- Integration of the INDI drivers into [indi-3rdparty](https://github.com/indilib/indi-3rdparty) (4.0, [issue #464](https://github.com/apos/PiFinder_Stellarmate/issues/464)).
 - Deeper StellarMate integration, in coordination with the SMOS project —
   [issue #35](https://github.com/apos/PiFinder_Stellarmate/issues/35),
   [issue #36](https://github.com/apos/PiFinder_Stellarmate/issues/36).

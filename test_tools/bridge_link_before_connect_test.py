@@ -26,7 +26,8 @@ class LinkBeforeConnect(unittest.TestCase):
     def setUp(self):
         self.calls, self.logged = [], []
         names = ("_mb_readiness_retrier", "_mb_log", "_mb_desired_mount", "_mb_desired_coupling_mode", "_mb_desired_connected",
-                 "_maintenance_mode_since", "_pifinder_role_choice", "_adopt_external_off")
+                 "_maintenance_mode_since", "_pifinder_role_choice", "_adopt_external_off",
+                 "_profile_has_nothing_for_a_bridge")
         self.originals = {n: getattr(server, n) for n in names}
         self.indi = (server.indi_client.set_mount_bridge_active_devices, server.indi_client.connect_device)
         server._mb_readiness_retrier = _Now()
@@ -36,6 +37,7 @@ class LinkBeforeConnect(unittest.TestCase):
         server._pifinder_role_choice = "host"
         server._mb_desired_coupling_mode = None
         server._adopt_external_off = lambda status: False
+        server._profile_has_nothing_for_a_bridge = lambda: False  # not the profile that runs on this device
         server.indi_client.set_mount_bridge_active_devices = lambda pifinder, mount: self.calls.append(("link", pifinder, mount))
         server.indi_client.connect_device = lambda device: self.calls.append(("connect", device))
 

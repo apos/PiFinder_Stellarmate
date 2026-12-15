@@ -5,13 +5,19 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+## [3.7.0] - 2026-12-14
+
 ### Added
 
 - PFSM has its own Discord for questions and discussion: linked in the Control Center's Quick Links and help page, in both
   READMEs, CONTRIBUTING.md and the bug report form. GitHub is for bug reports and feature requests only.
+- Control host: "Real Hardware + GSC Simulation" now works there, like Full Simulation. The simulated sky is rendered on the Control host, which has the mount, and sent to the PiFinder client the Mount Bridge points to (new `/api/test_image` on PiFinder: only the Test Mode picture, only a 512x512 greyscale PNG). Update both devices: the client needs the new PiFinder patch, the Control host needs python-numpy and python-pillow (installed by the setup). An all-in-one device works as before.
+- Control Center: the PiFinder tile names the version of the PiFinder software, a pill after the (i), e.g. "2.6.4" (2026-12-08, Axel: the header showed PiFinder_Stellarmate and SMOS, but not the PiFinder). It is read from the PiFinder the tile mirrors, so on a Control host it is the version of the remote PiFinder client; its tooltip names that device. Nothing is shown while that PiFinder is not reachable or too old to report its version.
 
 ### Fixed
 
+- Update: the requested branch now follows `origin/<branch>`. A local `dev` that tracked `origin/main` kept the old code
+  without a warning ([#820](https://github.com/apos/PiFinder_Stellarmate/issues/820)).
 - Control host: the sky picture shows the PiFinder position from the PiFinder Client when the local INDI server gives none, and says so ([#834](https://github.com/apos/PiFinder_Stellarmate/issues/834)).
 - Control Center: an indiserver that no longer answers is named as such, with a button to restart Ekos, instead of "The Bridge is not running". On a Control host the indiserver on the PiFinder Client is checked too ([#834](https://github.com/apos/PiFinder_Stellarmate/issues/834)).
 - Control host: a PiFinder that is switched back to "PiFinder host" is disconnected and the Mount Bridge stopped, until it is a PiFinder Client again. Before, the INDI server of the Control host stopped answering, mount included. The PiFinder asks before that switch and names the computer using it ([#834](https://github.com/apos/PiFinder_Stellarmate/issues/834)).
@@ -24,14 +30,6 @@ All notable changes to this project are documented in this file. Format loosely 
 - README (English and German): the status table, the roadmap and the use case table no longer say that there is no video guide. The HowTo videos for U1 to U3 are recorded and not released yet.
 - Control Center: the W of the sky picture was cut off at the right edge. The bold letter reaches past the viewBox of the drawing; it is now allowed to, so nothing else in the picture moves or shrinks.
 - Control Center: the KStars profile check read the first existing database (Flatpak or native) without saying which one. It now reports the file, and warns on the setup page when two databases exist or only the native one is found (#830).
-
-### Added
-
-- Control host: "Real Hardware + GSC Simulation" now works there, like Full Simulation. The simulated sky is rendered on the Control host, which has the mount, and sent to the PiFinder client the Mount Bridge points to (new `/api/test_image` on PiFinder: only the Test Mode picture, only a 512x512 greyscale PNG). Update both devices: the client needs the new PiFinder patch, the Control host needs python-numpy and python-pillow (installed by the setup). An all-in-one device works as before.
-- Control Center: the PiFinder tile names the version of the PiFinder software, a pill after the (i), e.g. "2.6.4" (2026-12-08, Axel: the header showed PiFinder_Stellarmate and SMOS, but not the PiFinder). It is read from the PiFinder the tile mirrors, so on a Control host it is the version of the remote PiFinder client; its tooltip names that device. Nothing is shown while that PiFinder is not reachable or too old to report its version.
-
-### Fixed
-
 - PiFinder client without a Mount Bridge: "PiFinder LX200" reconnects by itself after `pifinder.service` restarts ([#826](https://github.com/apos/PiFinder_Stellarmate/issues/826)). The Control Center's watchdog from #118 only ran where a Mount Bridge runs, so on a PiFinder client the driver stayed on the dead connection after a restart (161 write errors in 40 s sent to all INDI clients, no recovery after 145 s). Without a Mount Bridge the watchdog now reads the driver's own connection state. A reconnect attempt now waits up to 15 s for the driver to say "online" instead of reading once after 1 s; the single read took a good reconnect for a failed one, so the watchdog disconnected the working connection again every 76 s.
 - The time warning for a KStars clock that is not on real time, and the help page, named the wrong KStars menu entry. "Set Time to Now" sets the time once and does not start a paused clock; the entry is "Time, Run clock in realtime".
 - Control host with a PiFinder client: the client's address stays when Ekos starts the profile ([#819](https://github.com/apos/PiFinder_Stellarmate/issues/819)). Ekos writes the Web Manager profile again from its own profile, whose field "Remote:" was empty, so the address entered in the Control Center was gone and there was no link to the client. The Control Center now writes the address into Ekos' profile as well (over KStars' D-Bus interface, only profiles that use the Web Manager, nothing else in the profile changes) and removes it there when the address is removed. While KStars is not running the change waits. An existing setup is brought in line by itself; an address Ekos has already dropped has to be entered once more.
