@@ -25,7 +25,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Python packages of the tests
+        run: python -m pip install numpy pillow
+      - name: PiFinder's pfsm_bridge_status.py (a new file that the setup adds to PiFinder)
+        run: |
+          : > "$RUNNER_TEMP/empty"
+          patch -s -o "$RUNNER_TEMP/pfsm_bridge_status.py" "$RUNNER_TEMP/empty" diffs/pfsm_bridge_status_py.diff
       - name: Offline regression
+        env:
+          PFSM_BRIDGE_STATUS_MODULE: ${{ runner.temp }}/pfsm_bridge_status.py
         run: bash test_tools/run_regression.sh offline
       - name: Keep the raw output of every test
         if: always()

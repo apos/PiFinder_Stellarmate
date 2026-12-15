@@ -8,8 +8,14 @@ import json
 import os
 import sys
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+# The stand-in mount has UTC+1:00. The tests expect the Pi to be in the same time zone, so they set it (a fixed UTC+1:00 without
+# summer time) instead of relying on the time zone of the computer they run on.
+os.environ["TZ"] = "CET-1"
+time.tzset()
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "gui_installer"))
 import clock_status  # noqa: E402
