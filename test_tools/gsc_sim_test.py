@@ -149,13 +149,15 @@ class StartWaitsForPiFinder(Base):
     """start() returns only after PiFinder follows the mount, and says so when it does not."""
 
     def run_start(self, answer):
-        real, asked = g._wait_until_pifinder_follows, []
+        real, asked, real_availability = g._wait_until_pifinder_follows, [], g.availability
         g._wait_until_pifinder_follows = lambda device, indi: asked.append(device) or answer
+        g.availability = lambda: (True, "")  # these tests are about the waiting, not about the star catalogue tool being installed
         try:
             started = g.start("off", "Telescope Simulator", indi=FakeIndi(),
                               popen=lambda cmd, **kw: subprocess.Popen([sys.executable, str(g.FOLLOW_SCRIPT)], **kw))
         finally:
             g._wait_until_pifinder_follows = real
+            g.availability = real_availability
         return started, asked
 
     def test_start_asks_for_the_mount_it_follows(self):
