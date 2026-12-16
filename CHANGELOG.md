@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Added
+
+- Regression run: the real camera is checked on devices that have one (`run_regression.sh camera`, also part of `live` and
+  `all`) ([#855](https://github.com/apos/PiFinder_Stellarmate/issues/855)).
+- Regression run: the live tests do not start while another device is connected to the indiserver.
+
 ## [3.7.0] - 2026-12-16
 
 ### Added

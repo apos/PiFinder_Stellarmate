@@ -3,6 +3,7 @@
 #
 #   bash test_tools/run_regression.sh                 offline: page, Python and shell tests; touches nothing
 #   bash test_tools/run_regression.sh driver          + the drivers against stand-ins on their own indiservers
+#   bash test_tools/run_regression.sh camera          offline + the real camera (skipped with a note where there is none); restarts PiFinder
 #   bash test_tools/run_regression.sh live --move     + the running Full Simulation: MOVES THE TELESCOPE SIMULATOR
 #   bash test_tools/run_regression.sh all --move      everything
 #
@@ -13,8 +14,8 @@ cd "$(dirname "$0")/.." || exit 2
 REPO="$PWD"
 LEVEL="${1:-offline}"
 MOVE="${2:-}"
-case "$LEVEL" in offline | driver | live | all) ;; *)
-    sed -n '2,11p' "$0"
+case "$LEVEL" in offline | driver | camera | live | all) ;; *)
+    sed -n '2,12p' "$0"
     exit 2
     ;;
 esac
@@ -91,6 +92,10 @@ driver() {
     done
 }
 
+camera() { # the real camera: not part of the live tests' sky, it works in a dark room
+    run camera_capture 300 "$PY" test_tools/camera_capture_test.py
+}
+
 sim_restart() { # a clean simulated sky and mount model - the state every live test starts from
     timeout 120 "$PY" - <<EOF
 import sys, time
@@ -109,6 +114,15 @@ EOF
 live() {
     if [ "$MOVE" != "--move" ]; then
         echo "skip  live tests: they move the Telescope Simulator, add --move"
+        FAILED=$((FAILED + 1))
+        return
+    fi
+    # An indiserver with a client from another device (a Control Host) can back up until it stops answering (#821,
+    # fixed upstream, not released yet): the run is then not usable. Say so before it starts.
+    local remote
+    remote=$(ss -Htn state established '( sport = :7624 )' 2>/dev/null | awk '{print $NF}' | grep -vE '^(127\.|\[::1\]|\[::ffff:127\.)')
+    if [ -n "$remote" ]; then
+        echo "skip  live tests: another device is connected to this indiserver, stop its profile first: $(echo $remote)"
         FAILED=$((FAILED + 1))
         return
     fi
@@ -138,6 +152,7 @@ EOF
 echo "PFSM regression: $LEVEL, $(git rev-parse --abbrev-ref HEAD) $(git rev-parse --short HEAD), logs in $LOGS"
 offline
 [ "$LEVEL" = driver ] || [ "$LEVEL" = all ] && driver
+[ "$LEVEL" = camera ] || [ "$LEVEL" = live ] || [ "$LEVEL" = all ] && camera
 [ "$LEVEL" = live ] || [ "$LEVEL" = all ] && live
 {
     echo "PFSM regression $LEVEL on $(uname -n) $(date '+%Y-%m-%d %H:%M'), $(git rev-parse --abbrev-ref HEAD) $(git rev-parse --short HEAD)"
