@@ -5,10 +5,11 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
-## [3.7.0] - 2026-12-14
+## [3.7.0] - 2026-12-16
 
 ### Added
 
+- GitHub runs the offline tests on every pull request.
 - PFSM has its own Discord for questions and discussion: linked in the Control Center's Quick Links and help page, in both
   READMEs, CONTRIBUTING.md and the bug report form. GitHub is for bug reports and feature requests only.
 - Control host: "Real Hardware + GSC Simulation" now works there, like Full Simulation. The simulated sky is rendered on the Control host, which has the mount, and sent to the PiFinder client the Mount Bridge points to (new `/api/test_image` on PiFinder: only the Test Mode picture, only a 512x512 greyscale PNG). Update both devices: the client needs the new PiFinder patch, the Control host needs python-numpy and python-pillow (installed by the setup). An all-in-one device works as before.
