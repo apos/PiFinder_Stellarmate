@@ -339,6 +339,8 @@ class PiFinderMountBridge : public INDI::DefaultDevice
         // points") gives no idea WHICH star is currently being attempted, or
         // which ones actually got synced by the end - CURRENT_NAME mirrors
         // the star name for m_alignPointNames[m_alignPointIndex] (empty
+    // Lowest altitude the running alignment slew may report (see gotoAlignPoint()).
+    double m_alignSlewFloorDeg { -90.0 };
         // string if PiFinder's own catalog had no name for it), updated
         // every time gotoAlignPoint() fires a new point. SYNCED_NAMES is a
         // comma-separated, growing list of every point's name that actually
