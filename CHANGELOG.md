@@ -11,6 +11,10 @@ All notable changes to this project are documented in this file. Format loosely 
   `all`) ([#855](https://github.com/apos/PiFinder_Stellarmate/issues/855)).
 - Regression run: the live tests do not start while another device is connected to the indiserver.
 
+### Fixed
+
+- Sky simulation: whether there are stars is decided by where the scope really points, not by the position the mount reports. A mount that wrongly reports a position below the horizon (start of a session, not yet synced) can now be simulated: PiFinder solves the sky and *Sync mount from PiFinder* can be tried.
+
 ## [3.7.0] - 2026-12-16
 
 ### Added

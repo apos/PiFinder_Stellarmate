@@ -124,6 +124,16 @@ def altitude_deg(ra_hours, dec_deg, lat_deg, lon_deg, now=None):
 MANUAL_SETTLE_SEC = 1.5  # after the last motion switch goes off, positions that were already on their way still count as motion
 
 
+def below_horizon(ra_hours, dec_deg, offset, location, now=None) -> bool:
+    """Whether the scope really looks below the horizon. ra_hours/dec_deg is what the mount reports (JNow), offset (east, north
+    arcmin) how far the real pointing is from it. A mount that only believes it is below the horizon (not yet synced) still has
+    stars in front of its camera."""
+    if location is None:
+        return False
+    real_ra, real_dec = offset_position(ra_hours * 15.0, dec_deg, *offset)
+    return altitude_deg(real_ra / 15.0, real_dec, *location, now=now) < 0.0
+
+
 def usable_position(values) -> bool:
     """Both coordinates are real numbers. The Telescope Simulator's alignment calculation can give "nan" (2026-11-28, two
     ordinary sync points); rendering that stopped the follower, and it was restarted into the same value again and again."""
@@ -607,13 +617,13 @@ def follow(args):
                       f"{offset[0]:+.1f}' east, {offset[1]:+.1f}' north (the sky itself did not move)", flush=True)
                 last = None
             ra2000, dec2000 = offset_position(ra2000, dec2000, *offset)
-            below = watcher.location is not None and altitude_deg(ra_h, dec, *watcher.location) < 0.0
+            below = below_horizon(ra_h, dec, offset, watcher.location)
             if below:
                 # Like the real sky: below the horizon the camera sees no stars, so PiFinder gets no plate solve there.
                 if not was_below or picture.replaced():
                     was_below = picture.write(renderer.render([], [], [], size=512, seed=args.seed))
                     if was_below:
-                        print(f"{time.strftime('%H:%M:%S')} the mount points below the horizon: no stars", flush=True)
+                        print(f"{time.strftime('%H:%M:%S')} the scope points below the horizon: no stars", flush=True)
                 last = None
                 time.sleep(args.interval)
                 continue
