@@ -162,6 +162,10 @@ if [ "$MODE" = "indi_only" ]; then
         exit 1
     fi
 
+    # The GSC sky simulation renders on a Control host and sends the picture to the PiFinder client. Not fatal.
+    os_install_packages python-numpy python-pillow \
+        || add_warning "Could not install python-numpy/python-pillow: the GSC sky simulation cannot run on this Control host."
+
     phase "Building INDI drivers"
     build_and_install_indi_drivers
     python3 "${pifinder_stellarmate_dir}/bin/compat_check.py" || true
@@ -208,6 +212,14 @@ fi
 # Source python venv if it exists
 if [ -f "${python_venv}/bin/activate" ]; then
     source "${python_venv}/bin/activate"
+fi
+
+# Before anything stops PiFinder: without it the PiFinder LX200 driver disconnects and Ekos no longer counts as connected, so
+# asking after the fact gives "no" and nobody reconnects (#838). Exported: it has to survive the script restarting itself.
+if [ -z "${PFSM_EKOS_WAS_CONNECTED:-}" ]; then
+    PFSM_EKOS_WAS_CONNECTED=false
+    ekos_session_was_connected && PFSM_EKOS_WAS_CONNECTED=true
+    export PFSM_EKOS_WAS_CONNECTED
 fi
 
 phase "Checking versions"

@@ -327,7 +327,7 @@
     color: #777;
     vertical-align: middle;
   }
-  #pifinder-tile-role-pill {
+  #pifinder-tile-role-pill, #pifinder-tile-version {
     display: inline-block;
     margin-left: 0.5rem;
     font-size: 0.66rem;
@@ -615,7 +615,8 @@
   #sky-panel { display: flex; justify-content: center; width: 100%; }
   #sky-pic { position: relative; flex: none; width: 230px; max-width: 100%; }
   #sky-panel .help-link { position: absolute; left: 0; bottom: 0; margin: 0; }
-  #sky-panel-svg { display: block; width: 100%; height: auto; font-family: inherit; }
+  /* overflow: the W of the compass is wider than the room right of the rim (viewBox ends at 226, the bold letter at about 228). */
+  #sky-panel-svg { display: block; width: 100%; height: auto; font-family: inherit; overflow: visible; }
   /* The moment the picture is computed for (the Pi's clock), to compare with the clock of a KStars elsewhere. */
   .mb-drift-banner-btn-secondary { background: transparent; border: 1px solid #555; color: #9aa0a6; font-weight: 400; }
   /* Sky area and the card under it (mockup "one block, three states"): the picture with the names inside it, the time left and the date right above it, one
@@ -2262,7 +2263,7 @@
      informiert... sinnvolle Lösungen angeboten" - #cc-cold-profile-notice-
      banner shares this exact same look for the same reason
      (_autostart_cold_profile()'s own "gave up" escalation). */
-  #cc-pifinder-service-notice-banner, #cc-cold-profile-notice-banner {
+  #cc-pifinder-service-notice-banner, #cc-cold-profile-notice-banner, #cc-host-guard-notice-banner, #cc-indiserver-hung-banner {
     background: #2a2214;
     color: #e0a030;
     border-top: 1px solid #e0a030;
@@ -2273,7 +2274,7 @@
     gap: 0.8rem;
   }
   @media (max-width: 767px) {
-    #cc-pifinder-service-notice-banner, #cc-cold-profile-notice-banner { padding: 0.5rem 0.8rem; }
+    #cc-pifinder-service-notice-banner, #cc-cold-profile-notice-banner, #cc-host-guard-notice-banner, #cc-indiserver-hung-banner { padding: 0.5rem 0.8rem; }
   }
   /* PiFinder object images (2026-12-06, Axel: ask at the start with a yellow notice at the very top, with a progress bar for the
      download). Same colours as the notices above; catalog_images.py in the server does the work. */
@@ -2628,6 +2629,13 @@
   <span id="cc-pifinder-service-notice-text"></span>
   <button class="ql-small-btn" onclick="dismissPifinderServiceNotice()">Dismiss</button>
 </div>
+<div id="cc-host-guard-notice-banner" style="display:none;">
+  <span id="cc-host-guard-notice-text"></span>
+</div>
+<div id="cc-indiserver-hung-banner" style="display:none;">
+  <span id="cc-indiserver-hung-text"></span>
+  <button class="ql-small-btn" id="cc-indiserver-restart" onclick="restartHungEkos(this)">Restart Ekos</button>
+</div>
 <div id="cc-clock-mount-banner" style="display:none;">
   <div class="cc-clock-msg"><b id="cc-clock-head"></b>
     <ul id="cc-clock-problems"></ul>
@@ -2693,7 +2701,7 @@
 <div class="page">
     <div id="pifinder-glance-tile">
       <div class="tile-heading-row" style="cursor:default;">
-        <h3 class="tile-heading" title="Direct links to PiFinder's own remote page, its INDI/mount setup wizard, and this Control Center - plus the project's documentation, and a quick hardware glance.">PiFinder<a class="help-link" href="/help.html#quick-links" target="_blank" rel="noopener" title="Help">i</a><span id="pifinder-tile-role-pill" style="display:none;" title="This device's current role - set in the Mount Bridge tile's Settings."></span><span id="pifinder-tile-loc" style="display:none;" title="Where the PiFinder mirrored below actually runs."></span></h3>
+        <h3 class="tile-heading" title="Direct links to PiFinder's own remote page, its INDI/mount setup wizard, and this Control Center - plus the project's documentation, and a quick hardware glance.">PiFinder<a class="help-link" href="/help.html#quick-links" target="_blank" rel="noopener" title="Help">i</a><span id="pifinder-tile-role-pill" style="display:none;" title="This device's current role - set in the Mount Bridge tile's Settings."></span><span id="pifinder-tile-version" style="display:none;"></span><span id="pifinder-tile-loc" style="display:none;" title="Where the PiFinder mirrored below actually runs."></span></h3>
         <div id="pf-keypad-style-switch" title="Quick keys layout">
           <button id="pf-keypad-style-a-btn" class="pf-keypad-style-btn" onclick="setKeypadStyle('a')">A</button>
           <button id="pf-keypad-style-b-btn" class="pf-keypad-style-btn" onclick="setKeypadStyle('b')">B</button>
@@ -3543,7 +3551,7 @@ sudo systemctl start pifinder</pre>
           <div class="ql-section"><span class="ql-label">StellarMate Web VNC:</span><span id="sm-vnc-links"></span> (password: <code>smate</code>)</div>
           <div class="ql-section" id="onstep-web-row" style="display:none;"><span class="ql-label">OnStep Web UI:</span><span id="onstep-web-link"></span></div>
           <div class="hgroup-divider"></div>
-          <div class="ql-section"><span class="ql-label">PFSM GitHub:</span><a href="https://github.com/apos/PiFinder_Stellarmate#readme" target="_blank" rel="noopener">Project docs</a><a href="https://github.com/apos/PiFinder_Stellarmate/blob/main/Readme_PiFinder_LX200.md" target="_blank" rel="noopener">INDI / LX200 docs</a></div>
+          <div class="ql-section"><span class="ql-label">PFSM:</span><a href="https://github.com/apos/PiFinder_Stellarmate#readme" target="_blank" rel="noopener">Project docs</a><a href="https://github.com/apos/PiFinder_Stellarmate/blob/main/Readme_PiFinder_LX200.md" target="_blank" rel="noopener">INDI / LX200 docs</a><a href="https://discord.gg/5c9CwdF4Bz" target="_blank" rel="noopener">Discord</a></div>
           <div class="ql-section"><span class="ql-label">PiFinder:</span><a href="https://pifinder.readthedocs.io/en/release/user_guide.html" target="_blank" rel="noopener">User Guide</a><a href="https://www.pifinder.io/support" target="_blank" rel="noopener">Support</a><a href="https://discord.gg/wSPER2jt9" target="_blank" rel="noopener">Discord</a></div>
           <div class="ql-section"><span class="ql-label">StellarMate:</span><a href="https://stellarmate.com/" target="_blank" rel="noopener">stellarmate.com</a><a href="https://discord.gg/SbQsy9Ykh" target="_blank" rel="noopener">Discord</a></div>
         </div>
@@ -5935,6 +5943,7 @@ async function refreshDebugSolve() {
     lastPfReachable = false;
     lastPfMountType = null;
     lastPfScreenDirection = null;
+    applyPiFinderVersion(null, null);
     renderPifinderOrientationBadge();
     return null;
   }
@@ -5972,6 +5981,7 @@ async function refreshDebugSolve() {
     lastPfReachable = data.debug_solve !== null;
     lastPfMountType = data.pifinder_mount_type || null;
     lastPfScreenDirection = data.pifinder_screen_direction || null;
+    applyPiFinderVersion(data.pifinder_version, host);
     renderPifinderOrientationBadge();
     btn.disabled = false;
     return data.debug_solve;
@@ -5985,6 +5995,7 @@ async function refreshDebugSolve() {
     lastPfReachable = false;
     lastPfMountType = null;
     lastPfScreenDirection = null;
+    applyPiFinderVersion(null, null);
     renderPifinderOrientationBadge();
     return null;
   }
@@ -6723,7 +6734,9 @@ function applyBranchInfo(data) {
   if (!data.current_branch) return;
   if (!branchTouched) {
     const branchSelect = document.getElementById('branch-select');
-    const defaultBranch = data.existing_install ? data.current_branch : 'main';
+    // The branch on disk, also on a device without ~/PiFinder: a Control host never has one, and preselecting "main" there
+    // turned the next click on Install into an unwanted switch of the branch.
+    const defaultBranch = data.current_branch;
     const knownValues = Array.from(branchSelect.options).map((o) => o.value);
     if (knownValues.includes(defaultBranch)) {
       branchSelect.value = defaultBranch;
@@ -7110,6 +7123,46 @@ async function toggleMaintenanceMode() {
 // applyMaintenanceModeState() above, whose only other update path is the
 // direct response of this tab's own toggle click) rather than only
 // updating once at page load.
+// Control host: the PiFinder used from here is a PiFinder host again (control_host_guard.py). No Dismiss: it is the current
+// state and goes away by itself.
+function applyHostGuardNotice(host) {
+  const banner = document.getElementById('cc-host-guard-notice-banner');
+  const text = document.getElementById('cc-host-guard-notice-text');
+  if (!banner || !text) return;
+  banner.style.display = host ? 'flex' : 'none';
+  text.textContent = host
+    ? `PiFinder at ${host} is a PiFinder host now: disconnected, Mount Bridge stopped. It comes back as PiFinder Client.`
+    : '';
+}
+
+// An indiserver that accepts connections but does not answer (indiserver_health.py). "Restart Ekos" only for this computer's own.
+function applyIndiserverHungNotice(hung) {
+  const banner = document.getElementById('cc-indiserver-hung-banner');
+  const text = document.getElementById('cc-indiserver-hung-text');
+  if (!banner || !text) return;
+  const local = (hung || []).find(s => s.where === 'local');
+  const remote = (hung || []).find(s => s.where === 'pifinder');
+  banner.style.display = local || remote ? 'flex' : 'none';
+  text.textContent = local
+    ? `indiserver (port ${local.port}) does not answer.`
+    : remote ? `indiserver on the PiFinder Client (${remote.host}) does not answer. Restart Ekos there.` : '';
+  document.getElementById('cc-indiserver-restart').style.display = local ? '' : 'none';
+}
+
+async function restartHungEkos(button) {
+  if (!(await ccConfirmBanner('Restart Ekos? A running imaging session is stopped.', null, button))) return;
+  button.disabled = true;
+  button.classList.add('cc-pending-pulse');
+  try {
+    const data = await (await fetch('/api/ekos_restart', { method: 'POST' })).json();
+    if (!data.success) await ccNoticeBanner('Could not restart Ekos: ' + (data.error || 'failed'));
+  } catch (e) {
+    await ccNoticeBanner('Could not restart Ekos: ' + e.message);
+  }
+  button.disabled = false;
+  button.classList.remove('cc-pending-pulse');
+}
+
 function applyPifinderServiceNotice(remote) {
   const banner = document.getElementById('cc-pifinder-service-notice-banner');
   const text = document.getElementById('cc-pifinder-service-notice-text');
@@ -7143,6 +7196,8 @@ async function pollPifinderServiceNotice() {
     const resp = await fetch('/state', { cache: 'no-store' });
     const data = await resp.json();
     applyPifinderServiceNotice(data.pifinder_service_auto_stopped_for_remote);
+    applyHostGuardNotice(data.pifinder_host_guard);
+    applyIndiserverHungNotice(data.indiserver_hung);
     applyColdProfileStartNotice(data.cold_profile_start_gave_up, data.last_known_active_profile);
   } catch (e) {
     // transient poll failure - leave the current banner as-is, next tick retries
@@ -8446,6 +8501,8 @@ async function init() {
   }
   applyMaintenanceModeState(data.maintenance_mode_since);
   applyPifinderServiceNotice(data.pifinder_service_auto_stopped_for_remote);
+  applyHostGuardNotice(data.pifinder_host_guard);
+  applyIndiserverHungNotice(data.indiserver_hung);
   applyColdProfileStartNotice(data.cold_profile_start_gave_up, data.last_known_active_profile);
   if (data.sim_mismatch_ever_resolved === true) simMismatchEverResolved = true;
   _simMismatchStateKnown = true;
@@ -10604,6 +10661,7 @@ function skyBuildModel(sky) {
   // A position that is missing says so inside the picture instead of silently not appearing.
   const notes = [];
   if (!sky.pifinder) notes.push('PiFinder: no position');
+  if (sky.pifinder && sky.pifinder.from_client) notes.push('PiFinder position from the PiFinder Client');
   if (sky.mount_configured && !sky.mount) notes.push('Mount: no position');
   skyPlaceNames(markers, notes);
   return { unknown: false, markers: markers, line: line, notes: notes, targetLine: skyTargetLine(sky) };
@@ -10653,7 +10711,7 @@ function skyPlaceNames(markers, notes) {
         const x0 = c[2] === 'end' ? c[0] - w : c[2] === 'middle' ? c[0] - w / 2 : c[0];
         const b = { x0: x0, x1: x0 + w, y0: c[1] - 10, y1: c[1] + 3 };
         let score = ring * 3 + i * 0.1;
-        // inside what the picture shows (its viewBox is 14 16 212 216): a name outside it is cut off
+        // inside what the picture shows (its viewBox is 14 16 212 216): a name outside it sticks out of the picture
         if (b.x0 < 15 || b.x1 > 225 || b.y0 < 17 || b.y1 > 231) score += 5000;
         obstacles.forEach((o) => { score += skyOverlapArea(b, o) * 10; });
         if (!best || score < best.score) best = { score: score, c: c, b: b };
@@ -11816,7 +11874,7 @@ async function startAutoconnect(mode) {
   setAutoconnectStatus('Autoconnect: adding drivers…');
   if (wmHasLx200 === false) await toggleWmDriver('lx200', 'wm-lx200-btn');
   if (wmHasBridge === false) await toggleWmDriver('bridge', 'wm-bridge-btn');
-  if (wmHasSimulator === false) await ensureSimulatorDriver();
+  if (wmHasSimulator === false && !wmLx200Remote) await ensureSimulatorDriver();  // an external PiFinder has its own (#817)
   if (!wmServerRunning) await toggleWmServer();
 
   // user clicked a different preset meanwhile, or this run's own
@@ -11875,15 +11933,19 @@ async function proceedPastMountLink(mode, generation) {
   if (wmEkosConnected !== true) {
     setAutoconnectStatus('Autoconnect: starting the Ekos profile…');
     let started = false;
+    let pending = false;
     try {
       const resp = await fetch(`/api/ekos_start_profile?profile=${encodeURIComponent(wmSelectedProfile)}`, { method: 'POST' });
       const data = await resp.json();
       started = data.attempted === true;
+      pending = data.pending === true;
     } catch (e) {
       // fall through to the manual fallback below
     }
     if (autoconnectMode !== mode || autoconnectGeneration !== generation) return;
-    if (!started) {
+    if (pending) {
+      setAutoconnectStatus('Autoconnect: Ekos is connecting…');
+    } else if (!started) {
       setAutoconnectStatus('Autoconnect: in KStars\' Ekos, start the profile and click "Connect" under Connect & Disconnect Devices - this continues on its own once that\'s done.');
     }
     waitForCondition(mode, generation, () => wmEkosConnected === true, () => finishAutoconnect(mode, generation), checkEkosStatus);
@@ -12327,6 +12389,7 @@ async function checkKstarsLink() {
       // is missing.
       text = `⚠ No matching profile in KStars' own Ekos Profile Editor yet (separate from the Web Manager profile above, which is running) - create one there named "${wmSelectedProfile}" first.`;
     }
+    if (data.db_warning) text += ` ⚠ ${data.db_warning}`;  // never fall back silently (#830)
     rowIds.forEach((id) => { document.getElementById(id).className = rowClass; });
     textIds.forEach((id) => { document.getElementById(id).textContent = text; });
   } catch (e) {
@@ -12400,6 +12463,10 @@ async function checkEkosStatus() {
       // it's using this same profile - those devices don't exist to connect
       // to under a different one. No separate D-Bus verification needed.
       el.textContent = '✓ Ekos is connected in KStars.';
+    } else if (data.pending) {
+      // A start is under way: no new start, and no repair attempt is counted (#823).
+      el.className = 'mb-step-widget mb-hint';
+      el.textContent = '⏳ Ekos is connecting…';
     } else {
       const canAutoHeal = !!wmSelectedProfile &&
         Date.now() > wmEkosAutoHealCooldownUntil &&
@@ -12939,6 +13006,20 @@ function isPiFinderClientRole() {
   return pifinderRoleChoice === 'client';
 }
 
+// ---- pifinder version pill (begin) ----
+// The PiFinder software's own version as a pill in the tile heading (direct feedback 2026-12-08: the header showed PiFinder_Stellarmate
+// and SMOS, but not the PiFinder). It comes from the same host:port as the OLED mirror below it (/api/debug_solve reads that PiFinder's
+// /api/status), so on a Control host it is the version of the remote PiFinder client, never of a local one. Unknown (PiFinder not
+// reachable, or too old to report it) shows nothing.
+function applyPiFinderVersion(version, host) {
+  const el = document.getElementById('pifinder-tile-version');
+  const v = (version || '').toString().trim();
+  el.style.display = v ? '' : 'none';
+  el.textContent = v;
+  el.title = v ? 'PiFinder software ' + v + ' on ' + (host && host !== '127.0.0.1' ? host : 'this device') : '';
+}
+// ---- pifinder version pill (end) ----
+
 // Direct feedback (2026-09-12): the PiFinder tile's OLED mirror gives no clue
 // WHICH device it's actually mirroring - obvious enough on a single-device
 // setup, genuinely ambiguous once a Control host is mirroring a PiFinder
@@ -13331,7 +13412,14 @@ async function restorePiFinderHostProfile(card) {
     return true;  // can't tell - fall through, the shared flow below still works on whatever's selected
   }
   if (!remembered || remembered === wmLastActiveProfile) return true;
-  if (!(await ccConfirmBanner(`Switch back to your PiFinder host profile ("${remembered}")? The running profile is restarted.`, null, card))) return false;
+  let attached = [];
+  try {
+    attached = (await (await fetch('/api/control_host_attached', { cache: 'no-store' })).json()).hosts || [];
+  } catch (e) {
+    // no answer: ask without the hint
+  }
+  const inUse = attached.length ? ` ${attached.join(', ')} is using this PiFinder and will lose it.` : '';
+  if (!(await ccConfirmBanner(`Switch back to your PiFinder host profile ("${remembered}")? The running profile is restarted.${inUse}`, null, card))) return false;
   try {
     const resp = await fetch('/api/pifinder_host_profile', { method: 'POST' });
     const data = await resp.json();

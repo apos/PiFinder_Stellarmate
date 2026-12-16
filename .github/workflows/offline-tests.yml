@@ -1,0 +1,44 @@
+# The project's offline tests (test_tools/run_regression.sh offline): page tests, Python tests and shell tests.
+# They need no hardware, no INDI server and no running PiFinder. The driver and live levels need devices and stay manual
+# (see test_tools/README.md).
+name: Offline tests
+
+on:
+  pull_request:
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false # the regression script fetches bats-core itself
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Python packages of the tests
+        run: python -m pip install numpy pillow
+      - name: PiFinder's pfsm_bridge_status.py (a new file that the setup adds to PiFinder)
+        run: |
+          : > "$RUNNER_TEMP/empty"
+          patch -s -o "$RUNNER_TEMP/pfsm_bridge_status.py" "$RUNNER_TEMP/empty" diffs/pfsm_bridge_status_py.diff
+      - name: Offline regression
+        env:
+          PFSM_BRIDGE_STATUS_MODULE: ${{ runner.temp }}/pfsm_bridge_status.py
+        run: bash test_tools/run_regression.sh offline
+      - name: Keep the raw output of every test
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pfsm_test_logs
+          path: ~/pfsm_test_logs
+          if-no-files-found: ignore

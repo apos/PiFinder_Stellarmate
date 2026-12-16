@@ -22,6 +22,7 @@ import shutil
 import socket
 import sqlite3
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -33,10 +34,13 @@ from urllib.parse import urlparse, parse_qs, urlencode
 
 import pam_auth
 import clock_status
+import control_host_guard
+import ekos_profile
 import catalog_images
 import extra_packages
 import run_detect
 import gsc_sim
+import indiserver_health
 import solve_health
 import indi_client
 import webmanager_client
@@ -535,8 +539,10 @@ def _pifinder_service_sync_with_lx200_target():
     global _pifinder_service_auto_stopped_for_remote, _pifinder_service_notice_dismissed
     global _wm_unreachable_for_pifinder_sync_warned, _last_known_lx200_remote
     global _pifinder_role_choice
-    if not PIFINDER_SERVICE_UNIT.exists():
-        return  # nothing installed here at all (e.g. a pure INDI-only Control Host)
+    # No `return` when the unit is missing (a pure INDI-only Control Host, finding A of the Control-host test, 2026-12-08): the
+    # Mount Bridge on that host still has to be told where the PiFinder is (PIFINDER_HTTP_HOST below). It asked 127.0.0.1 there,
+    # i.e. a PiFinder that does not exist on that device, instead of the client. Only the pifinder.service part is skipped.
+    service_present = PIFINDER_SERVICE_UNIT.exists()
     try:
         wm_status = webmanager_client.server_status()
         if not wm_status.get("running") or not wm_status.get("active_profile"):
@@ -606,6 +612,12 @@ def _pifinder_service_sync_with_lx200_target():
     if lx200_remote != _last_known_lx200_remote:
         _last_known_lx200_remote = lx200_remote
         _save_mount_bridge_desired_state()
+    try:
+        if lx200_remote and (wm_status["active_profile"], lx200_remote) not in _ekos_remote_checked:
+            _queue_ekos_remote(wm_status["active_profile"], lx200_remote)
+        _apply_ekos_remote(wm_status["active_profile"])
+    except Exception as e:  # must not stop the rest of this tick
+        _mb_log(f"Could not update Ekos' profile: {e}")
     # Control Host topology (2026-09-14): the Mount Bridge driver's own HTTP
     # calls to PiFinder's REST API (solve freshness/orientation/mount-type/
     # etc.) default to 127.0.0.1 - correct only when PiFinder is local.
@@ -628,13 +640,16 @@ def _pifinder_service_sync_with_lx200_target():
     # multi-second indiserver query overhead. Best-effort: a failure here
     # isn't worth blocking the pifinder.service sync below over - the very
     # next tick retries regardless.
-    try:
-        pifinder_http_host = lx200_remote.rsplit(":", 1)[0] if lx200_remote else "127.0.0.1"
-        indi_client.set_text(
-            "PiFinder Mount Bridge", "BRIDGE_SETTINGS", {"PIFINDER_HTTP_HOST": pifinder_http_host}
-        )
-    except Exception as e:
-        _mb_log(f"Could not push PIFINDER_HTTP_HOST ('{pifinder_http_host}') to Mount Bridge: {e}")
+    if _pifinder_role_choice != "client":   # a PiFinder client runs no Mount Bridge: nothing to tell (#824)
+        try:
+            pifinder_http_host = lx200_remote.rsplit(":", 1)[0] if lx200_remote else "127.0.0.1"
+            indi_client.set_text(
+                "PiFinder Mount Bridge", "BRIDGE_SETTINGS", {"PIFINDER_HTTP_HOST": pifinder_http_host}
+            )
+        except Exception as e:
+            _mb_log(f"Could not push PIFINDER_HTTP_HOST ('{pifinder_http_host}') to Mount Bridge: {e}")
+    if not service_present:
+        return  # no pifinder.service here: nothing to stop or start
     if lx200_remote:
         if _real_service_active():
             try:
@@ -1238,10 +1253,21 @@ def _kstars_webmanager_link_status(profile: str) -> dict:
     """{"checked": bool, "kstars_profile_found": bool, "linked": bool,
     "host": str|None, "indiwebmanagerport": int|None}. "checked" is False if
     no KStars user database could be found at all (nothing to report)."""
-    db_path = next((p for p in _KSTARS_USERDB_CANDIDATES if p.exists()), None)
+    existing = [p for p in _KSTARS_USERDB_CANDIDATES if p.exists()]
+    db_path = existing[0] if existing else None
+    # No silent fallback (Axel 2026-12-09, #830): the first existing file wins, but the result always says which
+    # file was read, and warns when a second KStars database exists (e.g. a left-over native one next to the Flatpak
+    # one) or when the Flatpak path was not the one used.
+    warning = None
+    if len(existing) > 1:
+        warning = "Two KStars databases exist (%s). Using %s, ignoring the others." % (", ".join(str(p) for p in existing), db_path)
+    elif db_path and db_path != _KSTARS_USERDB_CANDIDATES[0]:
+        warning = "Flatpak KStars database not found, using %s." % db_path
+    if warning:
+        print("[kstars_userdb] " + warning, file=sys.stderr, flush=True)
     if not db_path:
         return {"checked": False, "kstars_profile_found": False, "linked": False,
-                "host": None, "indiwebmanagerport": None}
+                "host": None, "indiwebmanagerport": None, "db_path": None, "db_warning": None}
     try:
         # Open read-only via URI mode - never creates/locks the file for
         # writing even if KStars has it open at the same time.
@@ -1254,14 +1280,36 @@ def _kstars_webmanager_link_status(profile: str) -> dict:
             con.close()
     except sqlite3.Error as e:
         return {"checked": False, "kstars_profile_found": False, "linked": False,
-                "host": None, "indiwebmanagerport": None, "error": str(e)}
+                "host": None, "indiwebmanagerport": None, "error": str(e),
+                "db_path": str(db_path), "db_warning": warning}
     if not row:
         return {"checked": True, "kstars_profile_found": False, "linked": False,
-                "host": None, "indiwebmanagerport": None}
+                "host": None, "indiwebmanagerport": None,
+                "db_path": str(db_path), "db_warning": warning}
     host, _port, iwm_port = row
     linked = iwm_port is not None and str(host).lower() in ("localhost", "127.0.0.1")
     return {"checked": True, "kstars_profile_found": True, "linked": linked,
-            "host": host, "indiwebmanagerport": iwm_port}
+            "host": host, "indiwebmanagerport": iwm_port,
+            "db_path": str(db_path), "db_warning": warning}
+
+
+# While Ekos starts a profile it reports Pending, then "Ekos loaded, INDI not yet connected" (ekosStatus 2, indiStatus 0), and
+# connected only when the devices answer (traced on a Raspberry Pi 5, 2026-12-13, #823). The same values also stay for good after
+# the session was stopped from outside, or with one device disconnected. So they count as "connecting" only for this long.
+EKOS_CONNECT_GRACE_S = 60.0
+_ekos_unconnected_since = None
+
+
+def _ekos_connecting(ekos_status, indi_status) -> bool:
+    """Whether a start may still be under way, from ekosStatus and indiStatus (None: unknown)."""
+    global _ekos_unconnected_since
+    if ekos_status not in (1, 2) or indi_status not in (0, 1):   # idle, error, connected or unknown
+        _ekos_unconnected_since = None
+        return False
+    now = time.monotonic()
+    if _ekos_unconnected_since is None:
+        _ekos_unconnected_since = now
+    return now - _ekos_unconnected_since < EKOS_CONNECT_GRACE_S
 
 
 def _ekos_indi_status() -> dict:
@@ -1280,7 +1328,8 @@ def _ekos_indi_status() -> dict:
     Success=2, Error=3 - verified live via `qdbus6 org.kde.kstars
     /KStars/Ekos org.kde.kstars.Ekos.indiStatus`.
 
-    Returns {"kstars_running": bool, "connected": bool|None}. "connected"
+    Returns {"kstars_running": bool, "connected": bool|None, "pending": bool}. "pending"
+    is True while a start is under way (_ekos_connecting()). "connected"
     is None when KStars isn't running at all (D-Bus name not registered) -
     nothing to report, not an error. Only ever reads this property - never
     calls Ekos's own connectDevices()/disconnectDevices() D-Bus methods,
@@ -1301,7 +1350,12 @@ def _ekos_indi_status() -> dict:
         status = int(result.stdout.strip())
     except ValueError:
         return {"kstars_running": True, "connected": None}
-    return {"kstars_running": True, "connected": status == 2}
+    try:
+        ekos_status = int(_ekos_qdbus("org.kde.kstars.Ekos.ekosStatus").stdout.strip())
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        ekos_status = None
+    pending = _ekos_connecting(ekos_status, status)
+    return {"kstars_running": True, "connected": status == 2, "pending": pending}
 
 
 def _ekos_qdbus(*args):
@@ -1664,6 +1718,9 @@ def _ekos_start_profile(profile_name: str) -> dict:
         indi_status = None
     if indi_status == 2:
         return {"attempted": False, "reason": "Ekos already has a session in progress"}
+    if _ekos_connecting(ekos_status, indi_status):
+        # A start is under way. stop() here would tear down the very session that is being set up (#823).
+        return {"attempted": False, "pending": True, "reason": "Ekos is connecting"}
 
     try:
         if ekos_status != 0:
@@ -2286,6 +2343,7 @@ def _pifinder_service_settings_stale():
 # indi_setprop (#118's documented workaround).
 _pifinder_lx200_healed_for_start = None  # pifinder.service start time we last confirmed LX200 connected against
 _pifinder_lx200_reconnect_retrier = _BackgroundRetrier()
+_PIFINDER_LX200_CONFIRM_SECONDS = 15  # how long a reconnect attempt waits for "PiFinder LX200" to say connected
 
 
 def _pifinder_service_start_monotonic():
@@ -2357,9 +2415,21 @@ def _pifinder_lx200_auto_reconnect(status: dict) -> None:
                 indi_client.disconnect_device("PiFinder LX200")
                 time.sleep(1.0)
             indi_client.connect_device("PiFinder LX200")
-            time.sleep(1.0)
-            fresh = indi_client.get_properties(device="PiFinder LX200").get("PiFinder LX200", {})
-            now_connected = fresh.get("CONNECTION", {}).get("elements", {}).get("CONNECT") == "On"
+            # The driver needs a few seconds to say "online" (measured 2026-12-09
+            # on a PiFinder client: up to about 5 s, and its CONNECTION property
+            # is briefly gone meanwhile). Reading once after 1 s took a good
+            # reconnect for a failed one, so the next tick disconnected the
+            # working connection again, every ~76 s (#826).
+            now_connected = False
+            for _ in range(_PIFINDER_LX200_CONFIRM_SECONDS):
+                time.sleep(1.0)
+                try:
+                    fresh = indi_client.get_properties(device="PiFinder LX200").get("PiFinder LX200", {})
+                except indi_client.INDIClientError:
+                    continue
+                if fresh.get("CONNECTION", {}).get("elements", {}).get("CONNECT") == "On":
+                    now_connected = True
+                    break
             if now_connected:
                 _pifinder_lx200_healed_for_start = current_start
                 _mb_log("PiFinder LX200 auto-reconnect after pifinder.service restart succeeded")
@@ -2389,6 +2459,43 @@ def _pifinder_lx200_link_failing() -> bool:
     return props.get("PiFinder LX200", {}).get("EQUATORIAL_EOD_COORD", {}).get("state") == "Alert"
 
 
+def _pifinder_lx200_status_without_bridge():
+    """What _pifinder_lx200_auto_reconnect() needs to know, read from the
+    "PiFinder LX200" device itself, for a device that runs PiFinder but no
+    Mount Bridge (a PiFinder client next to a separate Control host). The
+    Mount Bridge's ACTIVE_DEVICES is the only place that names the PiFinder
+    device there, so without a bridge the device is simply the fixed
+    "PiFinder LX200". None when that device is not in the local indiserver
+    (nothing to reconnect) or indiserver cannot be reached (#826)."""
+    try:
+        props = indi_client.get_properties(device="PiFinder LX200", stop_after={"CONNECTION"})
+    except indi_client.INDIClientError:
+        return None
+    connection = props.get("PiFinder LX200", {}).get("CONNECTION")
+    if not connection:
+        return None
+    return {
+        "running": False,
+        "active_pifinder": "PiFinder LX200",
+        "pifinder_connected": connection.get("elements", {}).get("CONNECT") == "On",
+    }
+
+
+def _pifinder_lx200_watchdog_tick():
+    """One watchdog pass (#118). With a Mount Bridge the status comes from the
+    bridge as before; without one (#826) from "PiFinder LX200" itself - the
+    restart detection and the reconnect never depended on the bridge."""
+    try:
+        status = indi_client.mount_bridge_status()
+    except indi_client.INDIClientError:
+        return
+    if not status.get("running"):
+        status = _pifinder_lx200_status_without_bridge()
+        if status is None:
+            return
+    _pifinder_lx200_auto_reconnect(status)
+
+
 def _pifinder_lx200_reconnect_watchdog(interval=20):
     """Runs for the Control Center's whole lifetime, independent of whether
     anyone has this web page open - #118's staleness bites just as easily
@@ -2399,13 +2506,7 @@ def _pifinder_lx200_reconnect_watchdog(interval=20):
     while True:
         time.sleep(interval)
         try:
-            status = indi_client.mount_bridge_status()
-        except indi_client.INDIClientError:
-            continue
-        if not status.get("running"):
-            continue
-        try:
-            _pifinder_lx200_auto_reconnect(status)
+            _pifinder_lx200_watchdog_tick()
         except Exception as e:  # a watchdog thread must never die silently
             _mb_log(f"auto-reconnect watchdog raised unexpectedly: {e}")
 
@@ -2544,6 +2645,56 @@ _pifinder_service_notice_dismissed = False
 # correctly mean "nothing to stop" for the cache fallback, which only ever
 # acts on a truthy cached remote.
 _last_known_lx200_remote = None
+
+# #819: Ekos writes the Web Manager profile again from its own profile, so the PiFinder client's address has to be there too
+# (ekos_profile.py). Pending = changes KStars could not take yet (not running), kept over a restart of the Control Center.
+# Checked = (profile, address) already looked at since this start: an existing setup is brought in line once.
+_ekos_remote_pending = {}     # profile -> {"add": "host:port" or None, "drop": ["host:port", ...]}
+_ekos_remote_checked = set()
+_ekos_remote_waiting_said = set()
+_ekos_remote_lock = threading.Lock()
+
+
+def _queue_ekos_remote(profile: str, add, old=None):
+    """Notes that Ekos' profile has to follow: `add` is the PiFinder client's "host:port" (None: no remote PiFinder any
+    more), `old` the address the Web Manager profile had before."""
+    with _ekos_remote_lock:
+        drop = set((_ekos_remote_pending.get(profile) or {}).get("drop") or [])
+        previous = (_ekos_remote_pending.get(profile) or {}).get("add")
+        drop.update(a for a in (old, previous) if a)
+        drop.discard(add)
+        if not add and not drop:
+            return
+        _ekos_remote_pending[profile] = {"add": add, "drop": sorted(drop)}
+        _ekos_remote_checked.add((profile, add))
+    _save_mount_bridge_desired_state()
+
+
+def _apply_ekos_remote(active_profile=None):
+    """Writes the pending addresses into Ekos' profiles. Cheap when nothing is pending."""
+    done = False
+    with _ekos_remote_lock:
+        for profile, want in list(_ekos_remote_pending.items()):
+            status, detail = ekos_profile.set_remote(profile, want.get("add"), want.get("drop") or [],
+                                                     reselect=active_profile)
+            if status == ekos_profile.NO_KSTARS:
+                if profile not in _ekos_remote_waiting_said:
+                    _ekos_remote_waiting_said.add(profile)
+                    _mb_log(f"Ekos profile '{profile}': KStars is not answering, the address follows later.")
+                continue
+            if status == ekos_profile.WRITTEN:
+                _mb_log(f"Ekos profile '{profile}': \"Remote:\" is now '{detail}'.")
+            elif status == ekos_profile.NO_PROFILE:
+                _mb_log(f"Ekos has no profile '{profile}', nothing to update there.")
+            elif status == ekos_profile.FAILED:
+                todo = f"enter '@{want['add']}'" if want.get("add") else "remove the PiFinder address"
+                _mb_log(f"Ekos profile '{profile}' not updated ({detail}). In Ekos, field \"Remote:\", {todo}.")
+            _ekos_remote_waiting_said.discard(profile)
+            del _ekos_remote_pending[profile]
+            done = True
+    if done:
+        _save_mount_bridge_desired_state()
+
 
 # Direct feedback (2026-09-13), on whether self-heal should also start a
 # cold Web Manager profile after a reboot: "Ein User möchte ein
@@ -2822,6 +2973,9 @@ def _autostart_cold_profile():
 # user choice, not something derivable from the profile. "host" | "client"
 # | None (None = no explicit choice yet, e.g. a fresh install).
 _pifinder_role_choice = None
+# Profiles whose local "PiFinder Simulator" was taken out because they use an external PiFinder (#817) - it comes back when
+# the address is removed. A list that is only changed in place.
+_profiles_simulator_removed_for_remote = []
 
 # 2026-09-26, docs/concepts/optical_train_device_sync.md: which optical-train
 # device fields the Full-Simulation on/off pair changed and must restore -
@@ -2950,7 +3104,10 @@ def _save_mount_bridge_desired_state():
             "pifinder_service_auto_stopped_for_remote": _pifinder_service_auto_stopped_for_remote,
             "pifinder_service_notice_dismissed": _pifinder_service_notice_dismissed,
             "pifinder_role_choice": _pifinder_role_choice,
+            "pifinder_host_guard": _host_guard.state,
+            "profiles_simulator_removed_for_remote": _profiles_simulator_removed_for_remote,
             "last_known_lx200_remote": _last_known_lx200_remote,
+            "ekos_remote_pending": dict(_ekos_remote_pending),
             "last_known_active_profile": _last_known_active_profile,
             "last_known_host_profile": _last_known_host_profile,
             "last_known_client_profile": _last_known_client_profile,
@@ -2994,7 +3151,11 @@ def _load_mount_bridge_desired_state():
     _pifinder_service_auto_stopped_for_remote = data.get("pifinder_service_auto_stopped_for_remote")
     _pifinder_service_notice_dismissed = data.get("pifinder_service_notice_dismissed", False)
     _pifinder_role_choice = data.get("pifinder_role_choice")
+    _host_guard.state = data.get("pifinder_host_guard")
+    _profiles_simulator_removed_for_remote[:] = data.get("profiles_simulator_removed_for_remote") or []
     _last_known_lx200_remote = data.get("last_known_lx200_remote")
+    _ekos_remote_pending.clear()
+    _ekos_remote_pending.update(data.get("ekos_remote_pending") or {})
     _last_known_active_profile = data.get("last_known_active_profile")
     _last_known_host_profile = data.get("last_known_host_profile")
     _last_known_client_profile = data.get("last_known_client_profile")
@@ -3196,6 +3357,22 @@ def _profile_connected_mounts(active_profile=None, first_only=False) -> list:
     return found
 
 
+def _control_host_pifinder():
+    """The one criterion for "this computer is the Control host" (#834): the address of the PiFinder client it uses, as the Mount
+    Bridge is told, else None. A device the user chose as PiFinder Client or PiFinder host runs its own PiFinder and is never a
+    Control host. Kept 10 s: the pages and the mode tile poll."""
+    if _pifinder_role_choice in ("client", "host"):
+        return None
+    if time.time() - _control_host_seen["at"] >= 10.0:
+        host = _clock_pifinder_host()
+        _control_host_seen.update(at=time.time(), host=None if _clock_is_local(host) else host)
+    return _control_host_seen["host"]
+
+
+_control_host_seen = {"at": 0.0, "host": None}
+gsc_sim.PIFINDER_ELSEWHERE = _control_host_pifinder
+
+
 def _gsc_sim_mount():
     """(mount, error): the mount the sky simulation follows - see gsc_sim.choose_mount(). The Bridge's active mount, else the mount
     remembered for the Bridge, else the one connected mount of the profile, else the Telescope Simulator if it is there."""
@@ -3205,6 +3382,24 @@ def _gsc_sim_mount():
         bridge_active = None
     return gsc_sim.choose_mount(bridge_active=bridge_active, remembered=_mb_desired_mount, profile_mounts=_profile_connected_mounts,
                                 answers=gsc_sim.indi_device_answers)
+
+
+def _profile_has_nothing_for_a_bridge() -> bool:
+    """True only when it is certain that the running profile has neither a mount nor the Mount Bridge. Found 2026-12-13 (#839):
+    a PiFinder host that switched to a profile without a mount got the Bridge started from the remembered mount and then written
+    into that profile. Whatever cannot be told for sure (no answer, a driver from another computer, an empty catalog) is False."""
+    try:
+        profile = webmanager_client.server_status().get("active_profile")
+        if not profile or webmanager_client.pifinder_driver_status(profile).get("has_bridge") is not False:
+            return False
+        if any(not webmanager_client.is_pifinder_remote_spec(spec) for spec in webmanager_client.get_remote_drivers(profile)):
+            return False
+        others = webmanager_client.other_profile_drivers(profile)
+        if not webmanager_client.driver_families():
+            return False
+    except webmanager_client.WebManagerError:
+        return False
+    return not any(d.get("is_telescope") for d in others)
 
 
 def _mount_bridge_readiness_self_heal(status: dict) -> None:
@@ -3229,7 +3424,23 @@ def _mount_bridge_readiness_self_heal(status: dict) -> None:
     if _maintenance_mode_since is not None:
         return
 
+    # A PiFinder Client has no Mount Bridge, the Control host has the mount. A mount or coupling mode remembered from an
+    # earlier role stays stored for the way back, but must not start a Bridge here: found 2026-12-08 on smate-pi5, where the
+    # restarted Bridge reached the Control host as a second "PiFinder Mount Bridge".
+    if _pifinder_role_choice == "client":
+        _mb_readiness_consecutive_fails = 0
+        return
+
+    # The PiFinder used from here is a PiFinder host again: the Bridge stays stopped (control_host_guard.py).
+    if _host_guard.active():
+        _mb_readiness_consecutive_fails = 0
+        return
+
     _adopt_external_off(status)
+
+    if _profile_has_nothing_for_a_bridge():
+        _mb_readiness_consecutive_fails = 0
+        return
 
     # --- Check 0: a mount is live-connected but never told to Mount Bridge -
     # Direct feedback (2026-09-19), decision matrix: "wenn ein Mount
@@ -4089,6 +4300,110 @@ def _startup_hardware_test(timeout=120, interval=2, extended_retry_interval=15):
         _run_hardware_test()
 
 
+def _host_guard_bridge_host():
+    """The address the running Mount Bridge reads PiFinder from, or None. Only what it really uses, no remembered address."""
+    if not indi_client.mount_bridge_running():
+        return None
+    try:
+        settings = indi_client.get_properties(device="PiFinder Mount Bridge", timeout=indi_client.TIMEOUT_BACKGROUND_POLL,
+                                              stop_after={"BRIDGE_SETTINGS"})
+    except indi_client.INDIClientError:
+        return None
+    host = settings.get("PiFinder Mount Bridge", {}).get("BRIDGE_SETTINGS", {}).get("elements", {}).get("PIFINDER_HTTP_HOST")
+    return host if host and _valid_pifinder_host(host) else None
+
+
+def _host_guard_peer_role(host: str):
+    """"host", "client" or None, as the Control Center on `host` says; None also when it cannot be reached."""
+    answer = _cc_proxy_get(host, "/api/pifinder_mode", _host_guard_auth, timeout=3)
+    return answer.get("pifinder_role_choice") if isinstance(answer, dict) else None
+
+
+def _host_guard_ekos_connect():
+    try:
+        _ekos_qdbus("org.kde.kstars.Ekos.connectDevices")
+    except (OSError, subprocess.TimeoutExpired) as e:
+        _mb_log(f"Ekos could not be asked to connect again: {e}")
+
+
+# The login of the page, for asking the other Control Center (same password on both, as _cc_proxy_get() assumes).
+_host_guard_auth = None
+_host_guard = control_host_guard.Guard(
+    role_choice=lambda: _pifinder_role_choice, bridge_host=_host_guard_bridge_host, peer_role=_host_guard_peer_role,
+    bridge_fifo=indi_client.mount_bridge_fifo_path, bridge_running=indi_client.mount_bridge_running,
+    ekos_connected=lambda: _ekos_indi_status().get("connected") is True, ekos_connect=_host_guard_ekos_connect,
+    save=lambda: _save_mount_bridge_desired_state(), log=lambda line: _mb_log(line))
+
+
+def _host_guard_watchdog(interval=5):
+    while True:
+        time.sleep(interval)
+        try:
+            _host_guard.tick()
+        except Exception as e:  # a watchdog thread must never die silently
+            _mb_log(f"Control host guard raised unexpectedly: {e!r}")
+
+
+def _add_client_position(drift: dict) -> dict:
+    """Control host: fills in the PiFinder position from the PiFinder Client's indiserver when the local one gives none."""
+    sky = drift.get("sky")
+    if sky and sky.get("pifinder"):
+        return drift
+    host = None if _host_guard.active() else _control_host_pifinder()
+    if not host:
+        return drift
+    try:
+        client_sky = indi_client.sky_panel_without_bridge(host=host, timeout=indi_client.TIMEOUT_FAST_POLL)
+    except indi_client.INDIClientError:
+        return drift
+    merged = indi_client.sky_with_client_position(sky, client_sky)
+    return drift if merged is sky else dict(drift, sky=merged)
+
+
+def _indiservers_to_watch():
+    """This computer's indiserver, and on a Control host also the one on the PiFinder client."""
+    servers = [("local", "127.0.0.1", 7624)]
+    host = _control_host_pifinder()
+    if host:
+        servers.append(("pifinder", host, 7624))
+    return servers
+
+
+_indiservers = indiserver_health.Monitor(_indiservers_to_watch, lambda line: _mb_log(line))
+
+
+def _indiserver_health_watchdog(interval=15):
+    while True:
+        time.sleep(interval)
+        try:
+            _indiservers.check()
+        except Exception as e:  # a watchdog thread must never die silently
+            _mb_log(f"indiserver check raised unexpectedly: {e!r}")
+
+
+def _restart_ekos() -> dict:
+    """Stops Ekos and its indiserver and starts the running profile again. Only on the user's confirmed click: it ends a running
+    imaging session."""
+    try:
+        profile = webmanager_client.server_status().get("active_profile") or _last_known_active_profile
+    except webmanager_client.WebManagerError:
+        profile = _last_known_active_profile
+    if not profile:
+        return {"success": False, "error": "no profile known to start again"}
+    try:
+        _ekos_qdbus("org.kde.kstars.Ekos.stop")
+        time.sleep(3)
+        webmanager_client.stop_server()
+        time.sleep(3)
+        webmanager_client.start_server(profile)
+        time.sleep(5)
+    except (OSError, subprocess.TimeoutExpired, webmanager_client.WebManagerError) as e:
+        return {"success": False, "error": str(e)}
+    started = _ekos_start_profile(profile)
+    _mb_log(f"Ekos restarted with profile '{profile}': {'ok' if started.get('attempted') else started.get('reason')}.")
+    return {"success": bool(started.get("attempted")), "error": started.get("reason")}
+
+
 def _cc_proxy_get(host: str, path: str, auth_header: str | None, timeout: float = 5):
     """GET another device's own Control Center (PORT, falling back to LEGACY_PORT for a peer not yet updated) - category
     2b of docs/concepts/control_host_hardware_badges_mirroring.md. First
@@ -4118,6 +4433,9 @@ def _cc_proxy_get(host: str, path: str, auth_header: str | None, timeout: float 
     # reach the URL below (CodeQL py/full-ssrf flagged this line after the port change).
     if not _valid_pifinder_host(host) or not path.startswith("/"):
         return None
+    global _host_guard_auth
+    if auth_header:
+        _host_guard_auth = auth_header
 
     def _get(header: str | None, port: int):
         req = urllib.request.Request(f"http://{host}:{port}{path}")
@@ -4261,7 +4579,7 @@ def _pifinder_solve_status(port: str, host: str = "127.0.0.1"):
         # Why nothing gets solved (solve_health.py). A simulated sky is no missing camera - but only the local simulation is
         # known here (the page names this device by its network name, hence _clock_is_local).
         health = data.get("solve_health")
-        problem, problem_age = solve_health.judge(health, simulation=_clock_is_local(host) and gsc_sim.is_running())
+        problem, problem_age = solve_health.judge(health, simulation=gsc_sim.simulates(host, _clock_is_local(host)))
         return {
             "solve_health_supported": health is not None,
             "solve_problem": problem,
@@ -4269,6 +4587,9 @@ def _pifinder_solve_status(port: str, host: str = "127.0.0.1"):
             "stars_in_picture": (health or {}).get("centroids"),
             "pifinder_mount_type": pifinder_mount_type,
             "pifinder_screen_direction": pifinder_screen_direction,
+            # PiFinder's own software version (its /api/status "software_version", the content of its version.txt) - read
+            # from the same host:port as everything else here, so the PiFinder tile names the version of the PiFinder it mirrors.
+            "pifinder_version": data.get("software_version"),
             "debug_solve": data.get("debug_solve"),
             # Fake-Solve (see #106/#128) - a synthetic RA/Dec injected via
             # PiFinder's /api/fake_solve, with real IMU dead-reckoning taking
@@ -4409,7 +4730,7 @@ def _pifinder_align_from_mount(port: str, host: str = "127.0.0.1") -> dict:
     # PiFinder can only align on something its camera sees. In the sky simulation the "camera" is our rendered picture: if it shows
     # another part of the sky, the picture is wrong, and what the user asked for - PiFinder where the mount points - is reached by
     # rendering the sky there again (direct feedback, 2026-11-27: a sensible action must not just be refused).
-    if data.get("reason") == "outside_fov" and host in ("127.0.0.1", "localhost") and gsc_sim.recentre():
+    if data.get("reason") == "outside_fov" and gsc_sim.simulates(host, host in ("127.0.0.1", "localhost")) and gsc_sim.recentre():
         _mb_log("Sync PiFinder from mount: the simulated sky was elsewhere - rendering it at the mount's position again.")
         return {"success": True, "method": "simulation_recentred", "mount_ra_deg": ra_deg, "mount_dec_deg": dec_deg}
     return data
@@ -5664,6 +5985,8 @@ class Handler(BaseHTTPRequestHandler):
                     "pifinder_service_auto_stopped_for_remote": (
                         _pifinder_service_auto_stopped_for_remote if not _pifinder_service_notice_dismissed else None
                     ),
+                    "pifinder_host_guard": _host_guard.state and _host_guard.state["host"],
+                    "indiserver_hung": _indiservers.hung(),
                     # _autostart_cold_profile()'s own "gave up" escalation -
                     # only meaningful together, so the frontend can name the
                     # profile in its notice.
@@ -5804,6 +6127,12 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json({"running": _keyboard_bridge_running()})
             return
 
+        if parsed.path == "/api/control_host_attached":
+            # Other computers connected to this device's INDI server, e.g. a Control host using its PiFinder. Asked before the
+            # switch back to "PiFinder host".
+            hosts = {c["host"] for c in control_host_guard.links()[1] if not control_host_guard.is_local(c["host"])}
+            self._send_json({"hosts": sorted(hosts)})
+            return
         if parsed.path == "/api/mount_bridge_status":
             # Phase 1 of the Mount Bridge web integration (see
             # docs/concepts/mount_bridge_web_integration.md) - read-only
@@ -5909,7 +6238,7 @@ class Handler(BaseHTTPRequestHandler):
                 drift = indi_client.mount_bridge_drift()
             except indi_client.INDIClientError as e:
                 drift = {"running": False, "error": str(e)}
-            self._send_json(drift)
+            self._send_json(_add_client_position(drift))
             return
 
         if parsed.path == "/api/pifinder_mount_apart":
@@ -6930,6 +7259,29 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json({"success": False, "error": str(e)}, status=400)
                 return
 
+            # #817: an external PiFinder brings its own "PiFinder Simulator" - the local one leaves the profile with the same
+            # restart, and comes back when the address is removed.
+            removed_before = profile in _profiles_simulator_removed_for_remote
+            removed_after = removed_before
+            old_remote = None
+            try:
+                before = webmanager_client.pifinder_driver_status(profile)
+            except webmanager_client.WebManagerError as e:
+                _mb_log(f"PiFinder Simulator not checked, profile '{profile}' could not be read: {e}")
+            else:
+                old_remote = before.get("lx200_remote")
+                planned, removed_after = webmanager_client.plan_simulator_for_external_pifinder(
+                    raw_changes, before, removed_before)
+                if planned != raw_changes:
+                    if ("simulator", "add", None) in planned and ("simulator", "add", None) not in raw_changes:
+                        _mb_log("PiFinder Simulator: the external PiFinder is gone - bringing the local one back.")
+                    else:
+                        _mb_log("PiFinder Simulator: the external PiFinder brings its own - no local one in this profile.")
+                    changes = [_build_change(driver, action, remote) for driver, action, remote in planned]
+                if not changes:
+                    self._send_json({"success": True})
+                    return
+
             # indiserver only reads a profile's driver list at startup - a
             # driver added/removed here never takes effect on an already-
             # running indiserver until it's restarted (found live: "LX200
@@ -6965,6 +7317,26 @@ class Handler(BaseHTTPRequestHandler):
                     self._send_json({"success": False, "error": str(e)}, status=502)
                     return
                 _mb_log(f"  done.")
+
+            if removed_after != removed_before:
+                if removed_after:
+                    _profiles_simulator_removed_for_remote.append(profile)
+                else:
+                    _profiles_simulator_removed_for_remote.remove(profile)
+                _save_mount_bridge_desired_state()
+
+            # #819: Ekos' own profile has to carry the same address, or its next start drops it again.
+            for driver, action, remote in raw_changes:
+                if driver != "lx200":
+                    continue
+                new_remote = None
+                if action == "add_remote":
+                    new_remote = remote.strip() if ":" in remote else remote.strip() + ":7624"
+                try:
+                    _queue_ekos_remote(profile, new_remote, old_remote)
+                    _apply_ekos_remote(srv_status["active_profile"] if srv_status["running"] else None)
+                except Exception as e:  # the Web Manager profile is already changed
+                    _mb_log(f"Could not update Ekos' profile: {e}")
 
             if was_running:
                 _mb_log(f"restarting profile '{profile}'...")
@@ -7342,7 +7714,9 @@ class Handler(BaseHTTPRequestHandler):
                 remembered_qualifies = False
                 if remembered:
                     try:
-                        remembered_qualifies = not webmanager_client.pifinder_driver_status(remembered)["has_bridge"]
+                        # A Mount Bridge or a REMOTE PiFinder LX200 make it a profile of another role (all-in-one, Control host).
+                        _remembered_status = webmanager_client.pifinder_driver_status(remembered)
+                        remembered_qualifies = not _remembered_status["has_bridge"] and not _remembered_status["lx200_remote"]
                     except webmanager_client.WebManagerError:
                         remembered_qualifies = False  # profile no longer exists at all
 
@@ -7370,13 +7744,24 @@ class Handler(BaseHTTPRequestHandler):
                         return
                     if changed:
                         reason = (
-                            f"'{remembered}' no longer qualifies (Mount Bridge present)"
+                            f"'{remembered}' no longer qualifies (Mount Bridge or a remote PiFinder LX200 present)"
                             if remembered else "first time this role has been used"
                         )
                         _mb_log(
                             f"using default PiFinder Client profile '{profile}' ({reason}) - "
                             "PiFinder LX200 + PiFinder Simulator only."
                         )
+                # Finding C of the Control-host test (2026-12-08): a remembered or chosen Client profile was taken as it was, also
+                # without "PiFinder LX200" - the one driver a Control host takes from this device. The host could not couple. Add
+                # only that driver (what the user chose stays); the restart below applies it.
+                try:
+                    if not webmanager_client.pifinder_driver_status(profile)["has_lx200"]:
+                        webmanager_client.set_pifinder_lx200(profile, True)
+                        changed = True
+                        _mb_log(f"added PiFinder LX200 to the PiFinder Client profile '{profile}' - a Control host takes it from here.")
+                except webmanager_client.WebManagerError as e:
+                    self._send_json({"success": False, "error": str(e)}, status=502)
+                    return
                 try:
                     srv_status = webmanager_client.server_status()
                 except webmanager_client.WebManagerError:
@@ -7415,6 +7800,9 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 _profile_switch_in_progress = False
 
+        if parsed.path == "/api/ekos_restart":
+            self._send_json(_restart_ekos())
+            return
         if parsed.path == "/api/pifinder_role_choice":
             # docs/concepts/pifinder_client_role_and_indi_setup_review.md,
             # section 3a - the one bit that tells "PiFinder host"/"PiFinder
@@ -8406,6 +8794,8 @@ def main():
                 "(clears any Injected Solve flag left stuck on from before this restart, if there was one)."
             )
     threading.Thread(target=_mount_bridge_readiness_watchdog, daemon=True).start()
+    threading.Thread(target=_host_guard_watchdog, daemon=True).start()
+    threading.Thread(target=_indiserver_health_watchdog, daemon=True).start()
     threading.Thread(target=_clock_observer, daemon=True).start()
     threading.Thread(target=_gsc_sim_restore_watchdog, daemon=True).start()
     # #372 (simplified) - independent of the readiness watchdog above; see

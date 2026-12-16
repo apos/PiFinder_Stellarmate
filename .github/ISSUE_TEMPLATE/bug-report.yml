@@ -6,8 +6,9 @@ body:
     attributes:
       value: |
         Please read [how to report an issue](https://github.com/apos/PiFinder_Stellarmate/blob/main/CONTRIBUTING.md#reporting-an-issue)
-        first. Issues without this information are closed with a request to file them again. Questions about StellarMate or PiFinder
-        itself belong to their Discord channels (links there). Remove passwords, tokens, addresses and coordinates: issues are public.
+        first. Issues without this information are closed with a request to file them again. Issues are not for help: questions
+        about PFSM go to the PFSM Discord, questions about StellarMate or PiFinder itself to their Discord channels (links there).
+        Remove passwords, tokens, addresses and coordinates: issues are public.
   - type: textarea
     id: context
     attributes:

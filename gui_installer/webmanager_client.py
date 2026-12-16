@@ -163,6 +163,20 @@ def get_remote_drivers(
     return [s.strip() for s in raw.split(",") if s.strip()]
 
 
+# The Control host's remote entry. The Web Manager's driver watcher (found 2026-12-08 on stellarmate-lk, Web Manager 2.4.3, and on
+# stellarmate-vm, 2.4.2) knows a remote entry only as "@host:port". It takes "Label@host:port" for a local driver, looks 10 s for its
+# process, finds none, restarts it three times and gives up - every restart opens another connection to the client, until the
+# indiserver of the host hangs. Written since 2026-12-08 as "@host:port"; the form "PiFinder LX200@host:port" (3.6.5 and before, from
+# 2026-07-28) is still read.
+def is_pifinder_remote_spec(spec: str) -> bool:
+    return spec.startswith("@") or spec.startswith(PIFINDER_LX200_LABEL + "@")
+
+
+def pifinder_remote_target(spec: str) -> str:
+    """The "host:port" of a PiFinder remote entry, in either form."""
+    return spec.split("@", 1)[1]
+
+
 def _get_profile_meta(profile: str, host: str, port: int, timeout: float) -> dict:
     for p in list_profiles(host, port, timeout):
         if p.get("name") == profile:
@@ -220,6 +234,31 @@ def _set_driver_membership(profile: str, label: str, present: bool, host: str, p
         _recreate_profile_with_drivers(profile, new_labels, meta, host, port, timeout, remote_specs=remote_specs)
 
 
+def plan_simulator_for_external_pifinder(changes: list, status: dict, removed_before: bool) -> tuple:
+    """#817: with an external PiFinder (a remote entry) the profile keeps no local "PiFinder Simulator". The client has its own
+    under the same device name, as a Control host does not use its own camera either.
+
+    `changes` are (driver, action, remote) triples as the Control Center received them, `status` is pifinder_driver_status()
+    before them, `removed_before` says that the simulator was taken out of this profile for a client earlier. Returns the
+    changes to apply and the new value of `removed_before`: leaving the client brings the simulator back only if it was
+    taken out here."""
+    lx200 = [action for driver, action, _ in changes if driver == "lx200"]
+    remote_after = lx200[-1] == "add_remote" if lx200 else bool(status.get("lx200_remote"))
+    simulator = [action for driver, action, _ in changes if driver == "simulator"]
+    planned, removed = list(changes), removed_before
+    if remote_after:
+        planned = [c for c in planned if tuple(c[:2]) != ("simulator", "add")]
+        if status.get("has_simulator"):
+            if "remove" not in simulator:
+                planned.append(("simulator", "remove", None))
+            removed = True
+    elif lx200 and status.get("lx200_remote"):
+        if removed_before and not simulator and not status.get("has_simulator"):
+            planned.append(("simulator", "add", None))
+        removed = False
+    return planned, removed
+
+
 def set_pifinder_lx200(
     profile: str, present: bool, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, timeout: float = DEFAULT_TIMEOUT
 ) -> None:
@@ -258,12 +297,12 @@ def set_pifinder_lx200_state(
     local_labels = [l for l in labels if l not in remote_labels]
 
     other_locals = [l for l in local_labels if l != PIFINDER_LX200_LABEL]
-    other_remotes = [s for s in remote_specs if not s.startswith(PIFINDER_LX200_LABEL + "@")]
+    other_remotes = [s for s in remote_specs if not is_pifinder_remote_spec(s)]
     had_local = PIFINDER_LX200_LABEL in local_labels
     had_remote = len(other_remotes) != len(remote_specs)
 
     new_locals = other_locals + ([PIFINDER_LX200_LABEL] if state == "local" else [])
-    new_remotes = other_remotes + ([f"{PIFINDER_LX200_LABEL}@{remote}"] if state == "remote" else [])
+    new_remotes = other_remotes + ([f"@{remote}"] if state == "remote" else [])
 
     # Removing needs the delete-and-recreate workaround in BOTH directions:
     # a local label for the known reason (module docstring), and a remote
@@ -451,9 +490,7 @@ def pifinder_driver_status(
     """
     labels = get_profile_labels(profile, host, port, timeout)
     remote_specs = get_remote_drivers(profile, host, port, timeout)
-    lx200_remote = next(
-        (s.split("@", 1)[1] for s in remote_specs if s.startswith(PIFINDER_LX200_LABEL + "@")), None
-    )
+    lx200_remote = next((pifinder_remote_target(s) for s in remote_specs if is_pifinder_remote_spec(s)), None)
     return {
         "has_lx200": PIFINDER_LX200_LABEL in labels or lx200_remote is not None,
         "lx200_remote": lx200_remote,

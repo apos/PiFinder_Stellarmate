@@ -42,7 +42,8 @@ def default_runner(cmd, timeout=10, env=None):
 class Context:
     """Where things are, and how to run a command: both replaceable in tests."""
 
-    def __init__(self, home=None, pfsm_dir=None, runner=default_runner, bin_dir="/usr/bin", system_python="/usr/bin/python3"):
+    def __init__(self, home=None, pfsm_dir=None, runner=default_runner, bin_dir="/usr/bin", system_python="/usr/bin/python3",
+                 service_unit="/etc/systemd/system/pifinder.service"):
         self.home = Path(home or os.path.expanduser("~"))
         self.pfsm_dir = Path(pfsm_dir or Path(__file__).resolve().parent.parent)
         self.pifinder_dir = self.home / "PiFinder"
@@ -51,6 +52,11 @@ class Context:
         self.run = runner
         self.bin_dir = Path(bin_dir)
         self.system_python = system_python
+        self.service_unit = Path(service_unit)
+
+    def has_pifinder_application(self):
+        """False on a device set up with --mode=indi_only (a Control host): neither PiFinder's checkout nor its service is there."""
+        return self.pifinder_dir.exists() or self.service_unit.exists()
 
 
 def result(check_id, title, status, detail, action=""):
@@ -179,11 +185,19 @@ def check_pifinder(ctx: Context):
 
 
 CHECKS = [check_venv, check_drivers, check_libcamera, check_kstars, check_pifinder]
+# What only matters where the PiFinder application runs. A Control host (--mode=indi_only) has none of it and would show three
+# failures that are no faults (finding D of the Control-host test, 2026-12-08, stellarmate-lk).
+PIFINDER_APPLICATION_CHECKS = (check_venv, check_libcamera, check_pifinder)
 
 
 def run_checks(ctx: Context):
     results = []
     for fn in CHECKS:
+        if fn in PIFINDER_APPLICATION_CHECKS and not ctx.has_pifinder_application():
+            check_id = fn.__name__.replace("check_", "")
+            results.append(result(check_id, fn.__name__, UNKNOWN,
+                                  "No PiFinder application on this device (INDI-only setup, e.g. a Control host): nothing to check."))
+            continue
         try:
             results.append(fn(ctx))
         except Exception as exc:  # a broken check must never hide the others

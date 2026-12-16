@@ -360,6 +360,13 @@ Checked on the real device: start, a `CAM` solve after a few seconds, the old de
 (`test_tools/gsc_sim_test.py`, `test_tools/gsc_tile_test.js`).
 
 
+### On a Control host (2026-12-08)
+
+The Control host has the mount, PiFinder runs on the client. The follower runs on the Control host (`--pifinder-url`), reads the
+local mount and sends each picture to the client's `PUT /api/test_image`; `DELETE` restores PiFinder's own picture, `GET`
+returns the alignment point and the current picture's checksum and, with `?keep_awake=1`, keeps PiFinder awake. Test Mode and
+solve status are asked on the client. The client's address is the one the Mount Bridge is told (`PIFINDER_HTTP_HOST`).
+
 ## Use cases played through in the simulation (2026-11-26)
 
 | Use case | Mode | Result |

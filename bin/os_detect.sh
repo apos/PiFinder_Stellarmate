@@ -71,6 +71,12 @@ os_package_name() {
         git:pacman) echo "git" ;;
         git:apt) echo "git" ;;
         git:nix) echo "git" ;;
+        python-numpy:pacman) echo "python-numpy" ;;
+        python-numpy:apt) echo "python3-numpy" ;;
+        python-numpy:nix) echo "python3Packages.numpy" ;;
+        python-pillow:pacman) echo "python-pillow" ;;
+        python-pillow:apt) echo "python3-pil" ;;
+        python-pillow:nix) echo "python3Packages.pillow" ;;
         *) echo "" ;;
     esac
 }

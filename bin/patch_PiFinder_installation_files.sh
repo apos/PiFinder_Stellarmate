@@ -645,6 +645,12 @@ echo "🔧 Registering POST /api/bridge_positioning in api_extensions.py ..."
 apply_patch_or_warn "$api_extensions_py" "${pifinder_stellarmate_dir}/diffs/api_extensions_bridge_status_py.diff"
 python3 -m py_compile "$api_extensions_py" && echo "✅ Syntax OK" || echo "❌ Syntax ERROR due to patch"
 
+echo "🔧 Adding pfsm_test_image.py (GSC sky simulation run by a Control host) ..."
+apply_patch_or_warn "${pfsm_test_image_py}" "${pifinder_stellarmate_dir}/diffs/pfsm_test_image_py.diff"
+python3 -m py_compile "${pfsm_test_image_py}" && echo "✅ Syntax OK" || echo "❌ Syntax ERROR due to patch"
+apply_patch_or_warn "$api_extensions_py" "${pifinder_stellarmate_dir}/diffs/api_extensions_test_image_py.diff"
+python3 -m py_compile "$api_extensions_py" && echo "✅ Syntax OK" || echo "❌ Syntax ERROR due to patch"
+
 echo "🔧 Updating ui/base.py (title bar) ..."
 cp "$ui_base_py" "$ui_base_py.bak"
 apply_patch_or_warn "$ui_base_py" "${pifinder_stellarmate_dir}/diffs/ui_base_py.diff"

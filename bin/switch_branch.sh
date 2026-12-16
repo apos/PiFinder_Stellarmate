@@ -16,6 +16,29 @@
 # be an explicit, occasional action, not something that silently discards
 # work in progress.
 
+# The branch of a given name always follows origin/<name>: self_update.sh follows the upstream, so a
+# local "dev" that tracks origin/main would keep the old code without a word (#820). A branch that does
+# not exist on origin keeps its upstream.
+follow_origin_branch() {
+    local repo_dir="$1"
+    local branch="$2"
+    local upstream
+
+    upstream="$(git -C "$repo_dir" rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null)" || upstream=""
+    if [ "$upstream" = "origin/${branch}" ]; then
+        return 0
+    fi
+    if ! git -C "$repo_dir" fetch --quiet origin "$branch" 2>/dev/null; then
+        echo "⚠️  Branch: '${branch}' follows '${upstream:-nothing}', and origin/${branch} could not be fetched." >&2
+        return 0
+    fi
+    if ! git -C "$repo_dir" branch --quiet --set-upstream-to="origin/${branch}" "$branch"; then
+        echo "❌ Branch switch FAILED: could not make '${branch}' follow 'origin/${branch}'." >&2
+        exit 1
+    fi
+    echo "🔄 Branch: '${branch}' followed '${upstream:-nothing}', now follows 'origin/${branch}'."
+}
+
 switch_pifinder_stellarmate_branch() {
     local repo_dir="$1"
     local target_branch="$2"
@@ -33,6 +56,7 @@ switch_pifinder_stellarmate_branch() {
     current_branch="$(git -C "$repo_dir" symbolic-ref --short -q HEAD)"
     if [ "$current_branch" = "$target_branch" ]; then
         echo "✅ Branch: already on '${target_branch}'."
+        follow_origin_branch "$repo_dir" "$target_branch"
         return 0
     fi
 
@@ -63,6 +87,7 @@ switch_pifinder_stellarmate_branch() {
             echo "   cd ${repo_dir} && git status" >&2
             exit 1
         fi
+        follow_origin_branch "$repo_dir" "$target_branch"
     else
         if ! git -C "$repo_dir" checkout --quiet -t "origin/${target_branch}"; then
             echo "❌ Branch switch FAILED: 'git checkout -t origin/${target_branch}' did not" >&2

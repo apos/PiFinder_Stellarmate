@@ -1,0 +1,97 @@
+--- python/PiFinder/pfsm_test_image.py.orig
++++ python/PiFinder/pfsm_test_image.py
+@@ -0,0 +1,94 @@
++"""PiFinder_Stellarmate: PiFinder's Test Mode picture over the network, for the GSC sky simulation run by a Control host.
++
++A Control host has the mount, PiFinder runs on another device: the Control host renders the sky where its mount points and sends
++the picture here (PUT /api/test_image). DELETE puts PiFinder's own picture back. GET tells the sender what it needs (the
++alignment point, and whether the picture is still the one it sent) and, with ?keep_awake=1, keeps PiFinder awake, because
++POST /api/keep_awake is loopback only. Only this one file can be written, and only with a 512x512 greyscale PNG.
++"""
++import hashlib
++import io
++import json
++import os
++import subprocess
++import tempfile
++from pathlib import Path
++
++from PIL import Image
++
++REPO = Path(__file__).resolve().parents[2]
++IMAGE_NAME = "test_images/pifinder_debug_02.png"
++CONFIG = Path.home() / "PiFinder_data" / "config.json"
++SIZE = (512, 512)
++MAX_BYTES = 1_000_000
++
++
++def check_picture(data):
++    """None when `data` is a picture PiFinder's Test Mode can read, else why not."""
++    if not data or len(data) > MAX_BYTES:
++        return "the picture is empty or larger than %d bytes" % MAX_BYTES
++    try:
++        with Image.open(io.BytesIO(data)) as picture:
++            if picture.format != "PNG" or picture.size != SIZE or picture.mode != "L":
++                return "expected a %dx%d greyscale PNG" % SIZE
++            picture.load()
++    except Exception:
++        return "not a readable PNG"
++    return None
++
++
++def write_picture(data):
++    """Replace the picture in one step: the camera process reads it at every capture and ends on a half written one."""
++    target = REPO / IMAGE_NAME
++    fd, tmp = tempfile.mkstemp(suffix=".png", dir=str(target.parent))
++    try:
++        with os.fdopen(fd, "wb") as handle:
++            handle.write(data)
++        os.chmod(tmp, 0o644)
++        os.replace(tmp, target)
++    finally:
++        if os.path.exists(tmp):
++            os.unlink(tmp)
++
++
++def restore_picture():
++    """Put PiFinder's own picture (the one in its git checkout) back. False when git does not give it."""
++    shown = subprocess.run(["git", "-C", str(REPO), "show", "HEAD:" + IMAGE_NAME], capture_output=True, timeout=10)
++    if shown.returncode != 0 or not shown.stdout:
++        return False
++    write_picture(shown.stdout)
++    return True
++
++
++def info():
++    try:
++        digest = hashlib.sha256((REPO / IMAGE_NAME).read_bytes()).hexdigest()
++    except OSError:
++        digest = None
++    try:
++        config = json.loads(CONFIG.read_text())
++    except (OSError, ValueError):
++        config = {}
++    return {"sha256": digest, "target_pixel": config.get("target_pixel"), "equipment": config.get("equipment")}
++
++
++def register(app, shared_state=None):
++    from flask import jsonify, request
++
++    @app.route("/api/test_image", methods=["GET", "PUT", "DELETE"])
++    def api_test_image():
++        if request.method == "PUT":
++            if (request.content_length or 0) > MAX_BYTES:
++                return jsonify({"error": "picture too large"}), 413
++            data = request.get_data()
++            problem = check_picture(data)
++            if problem:
++                return jsonify({"error": problem}), 400
++            write_picture(data)
++            return jsonify({"success": True, "sha256": hashlib.sha256(data).hexdigest()})
++        if request.method == "DELETE":
++            if not restore_picture():
++                return jsonify({"error": "PiFinder's own picture could not be restored"}), 500
++            return jsonify({"success": True})
++        if request.args.get("keep_awake") == "1" and shared_state is not None:
++            shared_state.register_external_activity()
++        return jsonify(info())

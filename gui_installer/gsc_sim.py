@@ -6,6 +6,9 @@ test_tools/pifinder_sky_follow.py, which watches the mount over INDI and rewrite
 stops it as a background process, switches PiFinder's Test Mode with it and keeps the old "PiFinder Simulator" INDI device out of the
 way while the simulation runs (it would show a stale second PiFinder in KStars).
 
+On a Control host the mount is here and PiFinder runs elsewhere: the follower still runs here and sends the picture over PiFinder's
+/api/test_image; Test Mode and status are asked there (target()).
+
 Everything that touches the system takes its paths from the module constants, so the tests can point them at a temporary directory.
 """
 import json
@@ -55,14 +58,89 @@ _switch_lock = threading.RLock()
 _switch_depth = 0
 
 
+# Set by the Control Center: () -> the host PiFinder runs on when that is another computer (a Control host), else None.
+PIFINDER_ELSEWHERE = None
+_NOT_PINNED = object()
+_pinned_target = _NOT_PINNED
+_remote_base = {}
+
+
+def target():
+    """The computer PiFinder runs on, None for this one. A simulation that exists keeps the one it was started for."""
+    if _pinned_target is not _NOT_PINNED:
+        return _pinned_target
+    state = read_state()
+    if state.get("pid"):
+        return state.get("pifinder_host")
+    return PIFINDER_ELSEWHERE() if PIFINDER_ELSEWHERE else None
+
+
+@contextlib.contextmanager
+def _keeping_target(host):
+    """A restart removes the state file before it starts anew: keep the PiFinder it was started for."""
+    global _pinned_target
+    before, _pinned_target = _pinned_target, host
+    try:
+        yield
+    finally:
+        _pinned_target = before
+
+
+def _base_url():
+    """PiFinder's web address. Elsewhere: 8080 (StellarMate) first, 80 for a PiFinder on its own OS."""
+    host = target()
+    if host is None:
+        return PF_URL
+    if host not in _remote_base:
+        for port in (8080, 80):
+            base = "http://%s:%d" % (host, port)
+            try:
+                with urllib.request.urlopen(base + "/api/status", timeout=3) as response:
+                    json.loads(response.read().decode())
+            except Exception:
+                continue
+            _remote_base[host] = base
+            break
+    return _remote_base.get(host, "http://%s:8080" % host)
+
+
+def _follower_python():
+    """PiFinder's Python where PiFinder is installed, else the Control Center's own (a Control host without PiFinder)."""
+    return PF_PYTHON if PF_PYTHON.exists() else Path(sys.executable)
+
+
+_renderers = set()   # Pythons known to have numpy and pillow: asked once, the mode tile polls
+
+
+def _can_render():
+    python = str(_follower_python())
+    if python not in _renderers:
+        try:
+            if subprocess.run([python, "-c", "import numpy, PIL"], capture_output=True, timeout=20).returncode == 0:
+                _renderers.add(python)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return python in _renderers
+
+
 def availability():
     """(ok, reason): whether this device can run the simulation at all."""
     if not FOLLOW_SCRIPT.exists():
         return False, "The sky follower script is missing (test_tools/pifinder_sky_follow.py)."
-    if not PF_PYTHON.exists():
-        return False, "PiFinder is not installed on this device: the simulation needs its Python environment."
-    if not PF_TEST_IMAGE.parent.exists():
-        return False, "PiFinder's test picture folder is missing: the simulation needs PiFinder on this device."
+    host = target()
+    if host is None:
+        if not PF_PYTHON.exists():
+            return False, "PiFinder is not installed on this device: the simulation needs its Python environment."
+        if not PF_TEST_IMAGE.parent.exists():
+            return False, "PiFinder's test picture folder is missing: the simulation needs PiFinder on this device."
+    elif not _alive(read_state().get("pid")):
+        # only before a start: while it runs, a restarting PiFinder must not lock the tile (it could not be stopped then)
+        if not _can_render():
+            return False, "The Python packages numpy and pillow are missing on this device: run the PiFinder Stellarmate update here."
+        try:
+            _http_json("/api/test_image")
+        except Exception:
+            return False, "PiFinder on %s does not answer, or needs the PiFinder Stellarmate update first." % host
     if shutil.which(GSC_BINARY) is None and not (Path("/usr/local/bin") / GSC_BINARY).exists():
         return False, "The GSC star catalogue tool (gsc) is not installed."
     if not Path(GSC_DATA).exists():
@@ -70,11 +148,13 @@ def availability():
     return True, ""
 
 
-def build_command(landing="typical", device=DEFAULT_MOUNT, restore=None):
+def build_command(landing="typical", device=DEFAULT_MOUNT, restore=None, pifinder_url=None):
     """The command line that starts the follower."""
     if landing not in LANDING:
         raise ValueError("unknown landing error '%s'" % landing)
-    cmd = [str(PF_PYTHON), str(FOLLOW_SCRIPT), "--device", device]
+    cmd = [str(_follower_python() if pifinder_url else PF_PYTHON), str(FOLLOW_SCRIPT), "--device", device]
+    if pifinder_url:
+        cmd += ["--pifinder-url", pifinder_url]
     error = LANDING[landing]
     if error is not None:
         cmd += ["--goto-error-east", str(error[0]), "--goto-error-north", str(error[1])]
@@ -151,10 +231,14 @@ def write_state(state):
 
 
 def _http_json(path, method="GET", timeout=4):
-    request = urllib.request.Request(PF_URL + path, method=method, data=b"{}" if method == "POST" else None,
+    request = urllib.request.Request(_base_url() + path, method=method, data=b"{}" if method == "POST" else None,
                                      headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        return json.loads(response.read().decode())
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return json.loads(response.read().decode())
+    except OSError:
+        _remote_base.clear()   # look for the port again next time
+        raise
 
 
 def pifinder_status():
@@ -308,7 +392,9 @@ def _start(landing, device, indi, popen):
     warning = prepare_simulator_mount(device, indi)
     if warning:
         warnings.append(warning)
-    _back_up_original_image()
+    host = target()
+    if host is None:
+        _back_up_original_image()   # elsewhere PiFinder restores its own picture
     pf = pifinder_status()
     test_mode_was_on = bool(pf.get("debug_solve")) if pf else False
     env = dict(os.environ, GSCDAT=GSC_DATA)
@@ -316,12 +402,16 @@ def _start(landing, device, indi, popen):
     write_landing_file(landing)   # before the follower starts: it must not pick up the value of an earlier run
     log = open(LOG_PATH, "ab")
     try:
-        proc = popen(build_command(landing, device, ORIGINAL_IMAGE_BACKUP), stdout=log, stderr=subprocess.STDOUT, env=env,
+        command = (build_command(landing, device, ORIGINAL_IMAGE_BACKUP) if host is None
+                   else build_command(landing, device, pifinder_url=_base_url()))
+        proc = popen(command, stdout=log, stderr=subprocess.STDOUT, env=env,
                      start_new_session=True, cwd=str(REPO))
     finally:
         log.close()  # the child has its own copy of the descriptor
     state = {"pid": proc.pid, "started": time.time(), "landing": landing, "device": device,
              "test_mode_was_on": test_mode_was_on, "old_simulator_disconnected": False}
+    if host is not None:
+        state["pifinder_host"] = host
     if set_test_mode(True) is None:
         warnings.append("PiFinder does not answer: Test Mode could not be switched on.")
     if indi is not None:
@@ -415,7 +505,12 @@ def _stop_follower(pid, wait=8.0):
             except OSError:
                 pass
             warnings.append("The follower had to be killed; PiFinder's test picture may not be restored.")
-            if ORIGINAL_IMAGE_BACKUP.exists():
+            if target() is not None:
+                try:
+                    _http_json("/api/test_image", method="DELETE")
+                except Exception:
+                    pass
+            elif ORIGINAL_IMAGE_BACKUP.exists():
                 try:
                     _copy_atomically(ORIGINAL_IMAGE_BACKUP, PF_TEST_IMAGE)
                 except OSError:
@@ -493,7 +588,8 @@ def _set_landing(landing, popen):
         STATE_PATH.unlink()
     except OSError:
         pass
-    result = _start(landing, state.get("device", DEFAULT_MOUNT), None, popen)
+    with _keeping_target(state.get("pifinder_host")):
+        result = _start(landing, state.get("device", DEFAULT_MOUNT), None, popen)
     fresh = read_state() if result.get("ok") else dict(state)
     fresh["test_mode_was_on"] = state.get("test_mode_was_on", False)
     fresh["old_simulator_disconnected"] = state.get("old_simulator_disconnected", False)
@@ -512,6 +608,14 @@ SOLVE_STALLED_SEC = solve_health.STALL_SEC
 def is_running():
     """Is the sky simulation (the follower) running? Light enough for a status poll."""
     return bool(_alive(read_state().get("pid")))
+
+
+def simulates(host, host_is_local):
+    """Whether the PiFinder at `host` is the one the running simulation feeds."""
+    if not is_running():
+        return False
+    fed = read_state().get("pifinder_host")
+    return host_is_local if fed is None else host == fed
 
 
 def simulation_state(running, test_mode, solve_source, solve_age=None, problem=None):
@@ -612,7 +716,8 @@ def _follow_changed_mount(state, indi, popen, now, mount_answers, active_mount, 
         STATE_PATH.unlink()
     except OSError:
         pass
-    result = start(state.get("landing", "typical"), wanted, indi=None, popen=popen)
+    with _keeping_target(state.get("pifinder_host")):
+        result = start(state.get("landing", "typical"), wanted, indi=None, popen=popen)
     fresh = read_state() if result.get("ok") else dict(state)
     fresh["test_mode_was_on"] = state.get("test_mode_was_on", False)
     fresh["old_simulator_disconnected"] = state.get("old_simulator_disconnected", False)
@@ -675,7 +780,8 @@ def _restore(indi, popen, now, mount_answers, active_mount):
         STATE_PATH.unlink()          # start() refuses to start while the old state names a living follower; it is dead, so write anew
     except OSError:
         pass
-    result = start(state.get("landing", "typical"), state.get("device", DEFAULT_MOUNT), indi=None, popen=popen)
+    with _keeping_target(state.get("pifinder_host")):
+        result = start(state.get("landing", "typical"), state.get("device", DEFAULT_MOUNT), indi=None, popen=popen)
     if not result.get("ok"):
         write_state(state)           # keep the wish, try again later
         return "unavailable"

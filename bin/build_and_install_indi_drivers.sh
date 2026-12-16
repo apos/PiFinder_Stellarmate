@@ -73,6 +73,8 @@ build_and_install_indi_drivers() {
     local ekos_was_connected=false
     if [ -n "${active_profile}" ]; then
         ekos_session_was_connected && ekos_was_connected=true
+        # the setup asked before it stopped PiFinder (#838); by now the connection may already be gone
+        [ "${PFSM_EKOS_WAS_CONNECTED:-}" = true ] && ekos_was_connected=true
         curl -s --max-time 60 -X POST http://localhost:8624/api/server/stop >/dev/null 2>&1 || true
     fi
     pkill -f "^(/[^ ]*/)?indi_pifinder_lx200( |\$)" 2>/dev/null || true
