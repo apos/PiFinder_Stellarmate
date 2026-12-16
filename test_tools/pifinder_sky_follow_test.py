@@ -1,3 +1,4 @@
+import datetime
 import math
 import os
 import sys
@@ -482,6 +483,25 @@ class CopyAtomicallyTest(unittest.TestCase):
             self.assertEqual(seen, [], "a reader saw %s" % seen[:3])
             self.assertEqual(os.listdir(tmp).count("debug.png"), 1)
             self.assertEqual(len(os.listdir(tmp)), 3, "no temporary file is left behind")
+
+
+class BelowHorizonTest(unittest.TestCase):
+    """The camera sees stars according to where the scope really points (offset), not what the mount reports."""
+    NOW = datetime.datetime(2026, 12, 16, 9, 0, tzinfo=datetime.timezone.utc).timestamp()
+    SITE = (49.5, 8.45)
+    PARKED = (0.0, -80.0)   # far south: below the horizon at this latitude at any time
+
+    def below(self, offset):
+        return f.below_horizon(*self.PARKED, offset, self.SITE, now=self.NOW)
+
+    def test_aligned_mount_below_the_horizon_has_no_stars(self):
+        self.assertTrue(self.below((0.0, 0.0)))
+
+    def test_mount_only_believes_it_is_below(self):
+        self.assertFalse(self.below((0.0, 130.0 * 60)))   # the scope really looks at dec +50: circumpolar here
+
+    def test_without_a_location_there_are_stars(self):
+        self.assertFalse(f.below_horizon(*self.PARKED, (0.0, 0.0), None, now=self.NOW))
 
 
 if __name__ == "__main__":

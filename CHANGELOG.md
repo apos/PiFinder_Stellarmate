@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Fixed
+
+- Sky simulation: whether there are stars is decided by where the scope really points, not by the position the mount reports. A mount that wrongly reports a position below the horizon (start of a session, not yet synced) can now be simulated: PiFinder solves the sky and *Sync mount from PiFinder* can be tried.
+
 ## [3.7.0] - 2026-12-14
 
 ### Added
