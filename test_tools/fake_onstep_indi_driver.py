@@ -58,6 +58,7 @@ align_status = {str(n): "Not Updated" for n in range(8)}
 align_status.update({"5": "9", "6": "0", "7": "0"})
 status = {":GU# return": "nNp/Eo060"}
 slewing = False
+aborts = 0
 
 
 def define():
@@ -67,6 +68,8 @@ def define():
     vector("Switch", "CONNECTION_MODE", {"CONNECTION_SERIAL": "On" if serial else "Off", "CONNECTION_TCP": "Off" if serial else "On"})
     vector("Text", "DEVICE_ADDRESS", {"ADDRESS": "127.0.0.1", "PORT": "9999"})
     vector("Switch", "ON_COORD_SET", on_coord)
+    vector("Switch", "TELESCOPE_ABORT_MOTION", {"ABORT": "Off"})
+    vector("Number", "TEST_ABORTS", {"COUNT": aborts})
     vector("Number", "EQUATORIAL_EOD_COORD", position)
     vector("Number", "TARGET_EOD_COORD", target, state="Idle")
     vector("Switch", "AlignStars", align_stars)
@@ -102,6 +105,11 @@ for line in sys.stdin:
             if wanted.get("RA") and wanted.get("DEC"):
                 position.update({"RA": float(wanted["RA"]), "DEC": float(wanted["DEC"])})
                 vector("Number", "EQUATORIAL_EOD_COORD", position, state="Busy" if slewing else "Ok", verb="set")
+        elif item.get("device") == DEVICE and item.get("name") == "TELESCOPE_ABORT_MOTION":
+            aborts += 1
+            slewing = False
+            vector("Number", "TEST_ABORTS", {"COUNT": aborts}, verb="set")
+            vector("Number", "EQUATORIAL_EOD_COORD", position, verb="set")
         elif item.get("device") == DEVICE and item.get("name") == "ON_COORD_SET":
             chosen = [e.get("name") for e in item if (e.text or "").strip() == "On"]
             if chosen:
@@ -125,4 +133,5 @@ for line in sys.stdin:
                 vector("Number", "TARGET_EOD_COORD", target, state="Idle", verb="set")
             else:
                 to_controller(":CM#")
-            vector("Number", "EQUATORIAL_EOD_COORD", position, verb="set")
+            moving = slewing and on_coord["SYNC"] != "On"  # BUSY "1": a GoTo stays under way until BUSY "0"
+            vector("Number", "EQUATORIAL_EOD_COORD", position, state="Busy" if moving else "Ok", verb="set")

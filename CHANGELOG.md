@@ -13,6 +13,7 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ### Fixed
 
+- Multi-Point Alignment: the Mount Bridge stops a slew on which the mount reports a position below the horizon (it checked the target only, not the way there). Seen with the Telescope Simulator after a Sync that was more than 90 degrees wrong: the way to the next star led far below the horizon. With a correct or slightly wrong alignment the way stays above the horizon, a meridian flip included (measured). A mount that reports a position above the horizon while it physically points below it cannot be caught this way.
 - Sky simulation: whether there are stars is decided by where the scope really points, not by the position the mount reports. A mount that wrongly reports a position below the horizon (start of a session, not yet synced) can now be simulated: PiFinder solves the sky and *Sync mount from PiFinder* can be tried.
 
 ## [3.7.0] - 2026-12-16

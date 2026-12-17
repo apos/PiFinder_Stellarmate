@@ -219,6 +219,38 @@ def main(argv):
             check("6 Start again continues the same alignment", ok and state("MULTI_POINT_ALIGN") == "Ok" and synced() == 3
                   and syncs() == 2 and not any(w.startswith(":A") for w in controller.writes)
                   and count("continuing the alignment") == 1, "writes %s, synced %d" % (controller.writes, synced()))
+            # The way there: only the target is checked before a GoTo, so the mount's reports are watched during the slew. Seen
+            # from the pole the altitude is the declination.
+            indi_client.set_number(PIFINDER, "GEOGRAPHIC_COORD", {"LAT": 89.9, "LONG": 8.45, "ELEV": 0}, port=PORT)
+            time.sleep(5)
+
+            def mount(**values):
+                indi_client.set_text(MOUNT, "TEST_CONTROL", values, port=PORT)
+                time.sleep(3)
+
+            def aborts():
+                return int(float((read(MOUNT, "TEST_ABORTS") or {}).get("elements", {}).get("COUNT", -1)))
+
+            stops = "below the horizon. Stopping it"
+            mount(BUSY="1")
+            before = aborts()
+            press("MULTI_POINT_ALIGN", "ALIGN_START")
+            time.sleep(4)
+            mount(RA="3", DEC="-60")
+            check("8 a slew that goes below the horizon is stopped", until(finished, 15)
+                  and state("MULTI_POINT_ALIGN") == "Alert" and aborts() > before and count(stops) == 1,
+                  "state %s, aborts %d, messages %d" % (state("MULTI_POINT_ALIGN"), aborts(), count(stops)))
+
+            mount(BUSY="0", RA="3", DEC="-60")   # the mount stands below the horizon before the run
+            mount(BUSY="1")
+            before = aborts()
+            press("MULTI_POINT_ALIGN", "ALIGN_START")
+            time.sleep(4)
+            mount(RA="3", DEC="-40")
+            climbing = state("MULTI_POINT_ALIGN") == "Busy" and aborts() == before
+            mount(RA="3", DEC="-75")
+            check("9 from below the horizon the way up is allowed, further down is not", climbing and until(finished, 15)
+                  and aborts() > before and count(stops) == 2, "climbing kept %s, messages %d" % (climbing, count(stops)))
             check("7 the Bridge's reading connection sent only get commands (%d questions)" % controller.asked, not controller.forbidden)
         finally:
             os.close(pipe)
