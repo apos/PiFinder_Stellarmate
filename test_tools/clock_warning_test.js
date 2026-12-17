@@ -60,6 +60,8 @@ ok(/mount may point wrongly/.test(T.clockNoticeModel(Object.assign({}, differ, {
   'a wrong mount line: the head says the mount may point wrongly');
 ok(!/mount may point/.test(T.clockNoticeModel(Object.assign({}, differ, { rows: [{ source: "PiFinder's computer (x)", wrong: ['time'] }] }), ui).head),
   'only the other computer differs: nothing is claimed about the mount');
+ok(!T.clockNoticeModel(differ, ui).canFixClient, 'no button for the client location unless the server says so');
+ok(T.clockNoticeModel(Object.assign({}, differ, { can_set_client_location: true }), ui).canFixClient, 'the server says so: the button is offered');
 T.clockNoticeUpdate(ui, agree);
 n = T.clockNoticeModel(agree, ui);
 ok(n.show && /agree now/.test(n.head) && n.problems.length === 0, 'it stays open when everything agrees, and says so');

@@ -4054,6 +4054,36 @@ def _clock_fix_mount() -> dict:
     return done()
 
 
+def _clock_fix_client(auth_header: str | None = None) -> dict:
+    """Control Host: puts the KStars of the PiFinder Client at the location of this computer's KStars (#834, step 5). Each step
+    is told to the user; nothing is sent when a precondition fails. Same shape as _clock_fix_mount()."""
+    steps = []
+
+    def step(ok, text):
+        steps.append({"ok": bool(ok), "text": text})
+        return ok
+
+    def done():
+        return {"success": bool(steps) and all(s["ok"] for s in steps), "steps": steps}
+
+    host = _control_host_pifinder()
+    if not step(host, "this computer uses a PiFinder Client" if host else "this computer is not a Control Host - nothing was sent"):
+        return done()
+    kstars = clock_status.read_kstars()
+    if not step(kstars and kstars.get("location"), "KStars on this computer gives its location" if kstars and kstars.get("location")
+                else "KStars on this computer does not answer - nothing was sent"):
+        return done()
+    latitude, longitude = kstars["location"]
+    answer, problem, message = _cc_proxy_post(host, control_host_link.PREFIX + "kstars_location", auth_header, {
+        "latitude": latitude, "longitude": longitude, "elevation": kstars.get("elevation") or 0.0, "tz0": kstars.get("tz0")}, timeout=20)
+    if not step(problem is None, "the PiFinder Client (%s) took the location %.4f, %.4f from KStars" % (host, latitude, longitude)
+                if problem is None else control_host_link.describe(problem, host, message)):
+        return done()
+    got = (answer or {}).get("location")
+    step(bool(got), "KStars on the PiFinder Client reports %.4f, %.4f" % tuple(got) if got else "KStars on the PiFinder Client reports no location")
+    return done()
+
+
 def _clock_observer(interval=20):
     """Looks at the mount's TIME_UTC often enough to see when it is set (see clock_status.TimeObservations)."""
     while True:
@@ -4451,7 +4481,39 @@ def _control_host_action_ping(body: dict) -> dict:
     return {"success": True, "version": version, "unreleased": unreleased, "role": _pifinder_role_choice}
 
 
-_CONTROL_HOST_ACTIONS = {"ping": _control_host_action_ping}
+def _control_host_action_kstars_location(body: dict) -> dict:
+    """The Control Host asks this PiFinder Client to put its KStars at the Control Host's location (#834, step 5). Verified by
+    reading KStars back: PiFinder takes its location from this KStars."""
+    try:
+        latitude, longitude = float(body["latitude"]), float(body["longitude"])
+        elevation = float(body.get("elevation") or 0.0)
+        tz0 = float(body["tz0"]) if body.get("tz0") is not None else None
+    except (KeyError, TypeError, ValueError):
+        return {"success": False, "code": "bad_body", "error": "latitude and longitude are needed"}
+    if not (-90.0 <= latitude <= 90.0 and -180.0 <= longitude <= 360.0 and -500.0 <= elevation <= 9000.0
+            and (tz0 is None or -14.0 <= tz0 <= 14.0)):
+        return {"success": False, "code": "bad_body", "error": "location out of range"}
+    before = clock_status.read_kstars()
+    if not before:
+        return {"success": False, "code": "no_kstars", "error": "KStars on the PiFinder Client does not answer - nothing was changed"}
+    if tz0 is None:
+        tz0 = before.get("tz0") if before.get("tz0") is not None else before.get("offset") or 0.0
+    env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/%d/bus" % os.getuid())
+    try:
+        run = subprocess.run(["qdbus6", "org.kde.kstars", "/KStars", "org.kde.kstars.setGPSLocation", repr(longitude), repr(latitude),
+                              repr(elevation), repr(tz0)], env=env, capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return {"success": False, "code": "dbus", "error": "KStars could not be asked: %s" % e}
+    after = clock_status.read_kstars()
+    got = after.get("location") if after else None
+    ok = bool(run.returncode == 0 and got and clock_status.distance_km(got, (latitude, clock_status.east_longitude(longitude))) <= 1.0)
+    if ok:
+        _mb_log("KStars location set from the Control Host: %.4f, %.4f" % got)
+    return {"success": ok, "location": list(got) if got else None,
+            "error": None if ok else "KStars did not take the new location (it reports %s)" % (str(tuple(got)) if got else "nothing")}
+
+
+_CONTROL_HOST_ACTIONS = {"ping": _control_host_action_ping, "kstars_location": _control_host_action_kstars_location}
 
 
 def _cc_proxy_get(host: str, path: str, auth_header: str | None, timeout: float = 5):
@@ -8444,6 +8506,14 @@ class Handler(BaseHTTPRequestHandler):
             result = _clock_fix_mount()
             for step in result["steps"]:
                 _mb_log("Mount time and location from KStars: %s %s" % ("ok -" if step["ok"] else "FAILED -", step["text"]))
+            self._send_json(result)
+            return
+
+        if parsed.path == "/api/clock_fix_client":
+            # User-triggered only, Control Host only: KStars' location here to KStars on the PiFinder Client.
+            result = _clock_fix_client(self.headers.get("Authorization"))
+            for step in result["steps"]:
+                _mb_log("Location of the PiFinder Client from KStars: %s %s" % ("ok -" if step["ok"] else "FAILED -", step["text"]))
             self._send_json(result)
             return
 

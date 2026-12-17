@@ -125,6 +125,79 @@ class WritePath(unittest.TestCase):
         self.assertEqual(problem, link.FAILED)
 
 
+class ClientLocation(unittest.TestCase):
+    """#834 step 5: the Control Host puts the PiFinder Client's KStars at its own location."""
+
+    HOME = (49.4776, 8.4508)
+
+    def setUp(self):
+        self.kstars = {"location": self.HOME, "offset": 1.0, "tz0": 1.0, "elevation": 100.0, "realtime": True}
+        self.client_kstars = {"location": (47.0, 8.0), "offset": 1.0, "tz0": 1.0, "elevation": 0.0, "realtime": True}
+        self.ran = []
+
+        def fake_run(cmd, **kw):
+            self.ran.append(cmd)
+            if self.take:
+                self.client_kstars["location"] = (float(cmd[5]), float(cmd[4]))
+            return mock.Mock(returncode=0, stdout="true", stderr="")
+        self.take = True
+        self.patches = [mock.patch.object(server.subprocess, "run", side_effect=fake_run),
+                        mock.patch.object(server.clock_status, "read_kstars", side_effect=lambda *a, **k: dict(self.client_kstars)),
+                        mock.patch.object(server, "_mb_log"),
+                        mock.patch.object(server, "_pifinder_role_choice", "client")]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+
+    def test_client_sets_kstars_and_reads_it_back(self):
+        r = server._control_host_action_kstars_location({"latitude": 49.4776, "longitude": 8.4508, "elevation": 100, "tz0": 1})
+        self.assertTrue(r["success"], r)
+        self.assertEqual(self.ran[0][:4], ["qdbus6", "org.kde.kstars", "/KStars", "org.kde.kstars.setGPSLocation"])
+        self.assertEqual(self.ran[0][4:], ["8.4508", "49.4776", "100.0", "1.0"])   # D-Bus order: longitude, latitude, elevation, tz0
+
+    def test_kstars_that_does_not_take_it_is_reported(self):
+        self.take = False
+        r = server._control_host_action_kstars_location({"latitude": 49.4776, "longitude": 8.4508})
+        self.assertFalse(r["success"])
+        self.assertIn("did not take", r["error"])
+
+    def test_nothing_is_sent_without_kstars_or_with_nonsense(self):
+        for body in ({}, {"latitude": 95, "longitude": 8}, {"latitude": "x", "longitude": 8}, {"latitude": 49, "longitude": 8, "tz0": 40}):
+            self.assertFalse(server._control_host_action_kstars_location(body)["success"], body)
+        self.assertEqual(self.ran, [])
+        server.clock_status.read_kstars.side_effect = lambda *a, **k: None
+        r = server._control_host_action_kstars_location({"latitude": 49.4776, "longitude": 8.4508})
+        self.assertEqual((r["success"], r["code"]), (False, "no_kstars"))
+        self.assertEqual(self.ran, [])
+
+    def test_whole_way_host_to_client_over_http(self):
+        # The Control Host's side (_clock_fix_client) against the real handler as the client.
+        with Client() as c, mock.patch.object(server, "_control_host_pifinder", return_value="127.0.0.1"):
+            host_kstars = dict(self.kstars)
+            with mock.patch.object(server.clock_status, "read_kstars", side_effect=[host_kstars, dict(self.client_kstars), dict(self.client_kstars)]):
+                # first call: the host's own KStars; the client's side then reads before and after
+                self.client_kstars["location"] = (47.0, 8.0)
+                result = server._clock_fix_client(basic(PASSWORD))
+        self.assertEqual([s["ok"] for s in result["steps"]][:2], [True, True], result)
+
+    def test_host_refuses_when_it_is_not_a_control_host(self):
+        with mock.patch.object(server, "_control_host_pifinder", return_value=None):
+            r = server._clock_fix_client(basic(PASSWORD))
+        self.assertFalse(r["success"])
+        self.assertEqual(self.ran, [])
+
+    def test_older_client_is_told_to_update(self):
+        with mock.patch.object(server, "_control_host_pifinder", return_value="127.0.0.1"), \
+                mock.patch.object(server.clock_status, "read_kstars", return_value=dict(self.kstars)), \
+                mock.patch.object(server, "_cc_proxy_post", return_value=(None, link.OLD_VERSION, "")):
+            r = server._clock_fix_client(basic(PASSWORD))
+        self.assertFalse(r["success"])
+        self.assertIn("older version", r["steps"][-1]["text"])
+
+
 class Describe(unittest.TestCase):
     def test_classify(self):
         self.assertEqual(link.classify(None, None)[0], link.UNREACHABLE)
