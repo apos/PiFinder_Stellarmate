@@ -7,6 +7,12 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ### Added
 
+- Control Host: the Control Center can now ask the Control Center of its PiFinder Client to do something, not only read from it
+  ([#834](https://github.com/apos/PiFinder_Stellarmate/issues/834), step 4). It uses its own URL space, `/api/control_host/`, with
+  the same login as for reading, only on a computer set to the role PiFinder Client, and only for actions that are listed. The first
+  action is a check ("ping": version and role); the page route `/api/client_ping` tells apart "does not answer", "other password",
+  "older version, update it" and "not a PiFinder Client". All other requests keep the old rule (only the page that holds control may
+  change anything); a PiFinder Host and a PiFinder Client on their own never use the new path.
 - Regression run: the real camera is checked on devices that have one (`run_regression.sh camera`, also part of `live` and
   `all`) ([#855](https://github.com/apos/PiFinder_Stellarmate/issues/855)).
 - Regression run: the live tests do not start while another device is connected to the indiserver.
