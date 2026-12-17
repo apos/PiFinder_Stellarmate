@@ -4991,7 +4991,9 @@ function collectActiveShowstoppers() {
     // click would ever see.
     const pfBelowHorizon = _pifinderBelowHorizon && _pifinderAltitudeDeg !== null;
     const syncWarning = pfBelowHorizon
-      ? ` PiFinder's own position is currently ${Math.abs(_pifinderAltitudeDeg).toFixed(0)}° below the horizon - Sync would be refused, disabled until it's back above.`
+      ? (isControlHostRole()
+        ? ` PiFinder's own position is currently ${Math.abs(_pifinderAltitudeDeg).toFixed(0)}° below the horizon - the Sync asks for confirmation first.`
+        : ` PiFinder's own position is currently ${Math.abs(_pifinderAltitudeDeg).toFixed(0)}° below the horizon - Sync would be refused, disabled until it's back above.`)
       : '';
     items.push({
       id: 'sim-mismatch',
@@ -5002,8 +5004,8 @@ function collectActiveShowstoppers() {
         { label: 'Sync PiFinder from mount', onclick: 'triggerSyncPiFinderFromMount()', action: 'sync-pifinder-from-mount' },
         {
           label: 'Sync mount from PiFinder', onclick: 'triggerSyncToPiFinderVisible()', action: 'sync-to-visible',
-          disabled: pfBelowHorizon,
-          title: pfBelowHorizon ? "PiFinder's position is below the horizon - the mount would refuse this Sync." : undefined,
+          disabled: pfBelowHorizon && !isControlHostRole(),   // a Control Host may sync anyway after a confirmation (#834 step 6)
+          title: pfBelowHorizon && !isControlHostRole() ? "PiFinder's position is below the horizon - the mount would refuse this Sync." : undefined,
         },
       ],
     });
@@ -11133,13 +11135,23 @@ async function onDecoupleClick() {
 // stays fresh-CAM-solve-gated for normal operation. This one syncs to
 // whatever PiFinder is CURRENTLY showing, no freshness check at all - "PF
 // in KStars zeigt eine Position. Das ist für mich bindend."
+// The question before a Sync from a PiFinder position below the horizon (Control Host only).
+function syncBelowHorizonQuestion(altitudeDeg) {
+  return 'Sync mount from PiFinder\n\nPiFinder points ' + Math.abs(altitudeDeg).toFixed(0) + '\u00b0 below the horizon.\n' +
+    'The mount does not move. Its model gets this position.\n\nSync anyway?';
+}
 async function triggerSyncToPiFinderVisible() {
   const btns = Array.from(document.querySelectorAll('[data-mb-action="sync-to-visible"]'));
   if (btns.some((b) => b.dataset.busy === '1')) return;
   // Plausibility first (issue #596): the driver refuses a sync from a position
   // below the horizon and only logs it. Do not send it, and say whose position
   // is wrong - the mount was not touched; the other direction is the fix.
-  if (_pifinderBelowHorizon && _pifinderAltitudeDeg !== null) {
+  let syncBelowHorizon = false;
+  if (_pifinderBelowHorizon && _pifinderAltitudeDeg !== null && isControlHostRole()) {
+    // Control Host only (#834 step 6): the user may say "Sync anyway" once. Everywhere else the refusal below stays.
+    if (!window.confirm(syncBelowHorizonQuestion(_pifinderAltitudeDeg))) return;
+    syncBelowHorizon = true;
+  } else if (_pifinderBelowHorizon && _pifinderAltitudeDeg !== null) {
     const below = Math.abs(_pifinderAltitudeDeg).toFixed(0);
     setSyncFeedback('warn', 'Not synced',
       `PiFinder is ${below}° below the horizon; the mount keeps its position. Use "Sync PiFinder from mount"`,
@@ -11152,7 +11164,7 @@ async function triggerSyncToPiFinderVisible() {
   let failure = null;
   let verify = null;
   try {
-    const resp = await fetch('/api/mount_bridge_sync_to_pifinder_visible', { method: 'POST' });
+    const resp = await fetch('/api/mount_bridge_sync_to_pifinder_visible' + (syncBelowHorizon ? '?below_horizon=1' : ''), { method: 'POST' });
     const data = await resp.json();
     if (!data.success) failure = data.error || 'failed';
     verify = data;

@@ -9,6 +9,13 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ### Added
 
+- Control Host: "Sync mount from PiFinder" can now be done from a PiFinder position below the horizon, after a confirmation
+  ("PiFinder points 17 degrees below the horizon. The mount does not move. Its model gets this position. Sync anyway?")
+  ([#834](https://github.com/apos/PiFinder_Stellarmate/issues/834), step 6). The Mount Bridge has a new one-time switch
+  `ARM_SYNC_BELOW_HORIZON`: off by default, never saved, valid for 60 seconds and for one Sync to explicit coordinates. Every other
+  command to the mount keeps the horizon check, and so does a PiFinder Host or PiFinder Client on its own: the Control Center
+  refuses the request there and the page keeps the disabled button. "Sync PiFinder from mount" without a plate solve already
+  worked from a Control Host (the injected position releases itself again); this was checked against a real PiFinder Client.
 - Control Host: a button "Set location of the PiFinder Client from KStars" in the time and location notice, shown only when the
   KStars on the PiFinder Client has another location than the KStars on the Control Host
   ([#834](https://github.com/apos/PiFinder_Stellarmate/issues/834), step 5). It asks the Control Center of the PiFinder Client (new
