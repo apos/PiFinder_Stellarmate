@@ -4481,6 +4481,14 @@ bool PiFinderMountBridge::gotoAlignPoint(size_t index)
     applySlewRateForDrift(m_client->getMountRADE(mountRA, mountDec)
                                ? angularSeparationArcmin(ra, dec, mountRA, mountDec)
                                : SLEW_RATE_LOG_MAX_ARCMIN);
+    // How low this slew may go: the horizon margin, or lower only as far as the mount already stands at the start.
+    m_alignSlewFloorDeg = HORIZON_SAFETY_MARGIN_DEG;
+    double startAltitude = 90.0;
+    if (m_client->getMountRADE(mountRA, mountDec))
+    {
+        isAboveHorizon(mountRA, mountDec, startAltitude);
+        m_alignSlewFloorDeg = std::min(m_alignSlewFloorDeg, startAltitude - 1.0);
+    }
     if (!sendMountCoordsSafe(ra, dec, "TRACK"))
     {
         LOGF_ERROR("Multi-Point Alignment: failed to send Goto for point %zu/%zu (RA %.4fh, DEC %.4f deg).",
@@ -4686,6 +4694,22 @@ void PiFinderMountBridge::handleMultiPointAlignment()
 
         case AlignState::SLEWING:
         {
+            // Only the target is checked before a GoTo; the way there is the mount's own. A mount with a badly wrong
+            // alignment can pass below the horizon on it: stop as soon as it reports that.
+            double slewRA = 0.0, slewDec = 0.0, slewAltitude = 90.0;
+            if (m_client->isMountSlewing() && m_client->getMountRADE(slewRA, slewDec))
+            {
+                isAboveHorizon(slewRA, slewDec, slewAltitude);
+                if (slewAltitude < m_alignSlewFloorDeg)
+                {
+                    LOGF_ERROR("Multi-Point Alignment: on the way to point %zu/%zu the mount reports %.0f deg altitude - "
+                               "below the horizon. Stopping it. Check where the telescope really points, clear the mount's "
+                               "alignment points and Sync again with the telescope above the horizon.",
+                               m_alignPointIndex + 1, m_alignPoints.size(), slewAltitude);
+                    stopMultiPointAlignment("mount below the horizon during the slew");
+                    break;
+                }
+            }
             if (!m_client->isMountSlewing())
             {
                 m_alignSettleTicksRemaining = SETTLE_TICKS;

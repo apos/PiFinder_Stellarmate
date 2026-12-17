@@ -5,6 +5,32 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+## [3.7.1] - 2026-12-17
+
+### Added
+
+- Control Host: a button "Set location of the PiFinder Client from KStars" in the time and location notice, shown only when the
+  KStars on the PiFinder Client has another location than the KStars on the Control Host
+  ([#834](https://github.com/apos/PiFinder_Stellarmate/issues/834), step 5). It asks the Control Center of the PiFinder Client (new
+  action `kstars_location` of the write path) to set its KStars through D-Bus (`setGPSLocation`) and reads it back. PiFinder takes its
+  location from that KStars. Nothing changes on a PiFinder Host, a PiFinder Client alone or a push-to host: there is no client row, so the
+  button is never offered.
+- Control Host: the Control Center can now ask the Control Center of its PiFinder Client to do something, not only read from it
+  ([#834](https://github.com/apos/PiFinder_Stellarmate/issues/834), step 4). It uses its own URL space, `/api/control_host/`, with
+  the same login as for reading, only on a computer set to the role PiFinder Client, and only for actions that are listed. The first
+  action is a check ("ping": version and role); the page route `/api/client_ping` tells apart "does not answer", "other password",
+  "older version, update it" and "not a PiFinder Client". All other requests keep the old rule (only the page that holds control may
+  change anything); a PiFinder Host and a PiFinder Client on their own never use the new path.
+- Regression run: the real camera is checked on devices that have one (`run_regression.sh camera`, also part of `live` and
+  `all`) ([#855](https://github.com/apos/PiFinder_Stellarmate/issues/855)).
+- Regression run: the live tests do not start while another device is connected to the indiserver.
+
+### Fixed
+
+- Setup: the messages "Public keyring not found ... key ... is unknown ... keyring is not writable" of a fresh system ([#851](https://github.com/apos/PiFinder_Stellarmate/issues/851)) come from `pacman -Sy` in the step "Installing system packages": pacman cannot verify StellarMate's signed package database without its keyring. The setup now says so in its summary, with what follows from it, instead of leaving the messages unexplained in the log. It does not change the keyring (StellarMate's key is not part of a standard keyring package, so `pacman-key --init` would not bring it back). Why the keyring was missing on that run is not known.
+- Multi-Point Alignment: the Mount Bridge stops a slew on which the mount reports a position below the horizon (it checked the target only, not the way there). Seen with the Telescope Simulator after a Sync that was more than 90 degrees wrong: the way to the next star led far below the horizon. With a correct or slightly wrong alignment the way stays above the horizon, a meridian flip included (measured). A mount that reports a position above the horizon while it physically points below it cannot be caught this way.
+- Sky simulation: whether there are stars is decided by where the scope really points, not by the position the mount reports. A mount that wrongly reports a position below the horizon (start of a session, not yet synced) can now be simulated: PiFinder solves the sky and *Sync mount from PiFinder* can be tried.
+
 ## [3.7.0] - 2026-12-16
 
 ### Added

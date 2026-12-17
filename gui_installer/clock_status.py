@@ -169,7 +169,8 @@ def read_kstars(run=subprocess.run):
         if not place:
             return None
         result = {"location": location(place.get("latitude"), place.get("longitude")), "offset": number(place.get("tz")),
-                  "elevation": number(place.get("elevation")) or 0.0, "name": place.get("name") or "", "realtime": None}
+                  "elevation": number(place.get("elevation")) or 0.0, "name": place.get("name") or "", "realtime": None,
+                  "tz0": number(place.get("tz0"))}
         states = ask("getToggleableActionStates")
         if isinstance(states, dict) and "clock_realtime" in states:
             result["realtime"] = bool(states["clock_realtime"])
@@ -378,4 +379,8 @@ def evaluate(inputs, now_mono, first_seen=None, immediately=False):
         "mount_skew_sec": skew,
         "mount_device": mount.get("device") if mount else None,
         "can_set_mount": bool(mount and kstars and kstars.get("location") and kstars.get("realtime") is not False),
+        # Control Host only (a PiFinder Client's KStars is the "peer" row): the KStars of that computer is somewhere else
+        # than this one's and can be set from here (#834, step 5). Without a peer this is always False.
+        "can_set_client_location": bool(inputs.get("peer") and inputs["peer"].get("reachable") and kstars and kstars.get("location")
+                                        and "peer_location" in active),
     }

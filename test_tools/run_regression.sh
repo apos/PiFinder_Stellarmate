@@ -3,6 +3,7 @@
 #
 #   bash test_tools/run_regression.sh                 offline: page, Python and shell tests; touches nothing
 #   bash test_tools/run_regression.sh driver          + the drivers against stand-ins on their own indiservers
+#   bash test_tools/run_regression.sh camera          offline + the real camera (skipped with a note where there is none); restarts PiFinder
 #   bash test_tools/run_regression.sh live --move     + the running Full Simulation: MOVES THE TELESCOPE SIMULATOR
 #   bash test_tools/run_regression.sh all --move      everything
 #
@@ -13,8 +14,8 @@ cd "$(dirname "$0")/.." || exit 2
 REPO="$PWD"
 LEVEL="${1:-offline}"
 MOVE="${2:-}"
-case "$LEVEL" in offline | driver | live | all) ;; *)
-    sed -n '2,11p' "$0"
+case "$LEVEL" in offline | driver | camera | live | all) ;; *)
+    sed -n '2,12p' "$0"
     exit 2
     ;;
 esac
@@ -55,7 +56,7 @@ offline() {
     # some of the others press GPIO keys, restart PiFinder or move a mount.
     for f in alignment_hold bridge_binding bridge_link_before_connect bridge_needs_mount control_host_guard control_host_criterion indiserver_health sky_from_client bridge_restart_fifo clock_server readiness_watchdog_survives_reset clock_status cold_profile_autostart compat_check coupling_off_respected \
         driver_port_order driver_stdout driver_watch ekos_session field_problem gsc_sim gsc_sim_mount_server lx200_reconnect mount_silence patch_drift_check \
-        live_targets mpa_real_mounts cc_auth_cache pfsm_bridge_status pfsm_control_center pfsm_version pifinder_key_codes pifinder_sky_follow pifinder_sky_renderer set_position sky_math solver_arch_patch target_status webmanager_curl_timeout webmanager_profile_restore catalog_images smos_update_guard extra_packages smos_staged cc_reattach solve_health webmanager_remote_entry control_host_findings gsc_sim_control_host control_host_client_duplicates ekos_profile; do
+        live_targets mpa_real_mounts cc_auth_cache pfsm_bridge_status pfsm_control_center pfsm_version pifinder_key_codes pifinder_sky_follow pifinder_sky_renderer set_position sky_math solver_arch_patch target_status webmanager_curl_timeout webmanager_profile_restore catalog_images smos_update_guard extra_packages smos_staged cc_reattach solve_health webmanager_remote_entry control_host_findings gsc_sim_control_host control_host_client_duplicates control_host_write_path ekos_profile; do
         run "${f}_test" 300 "$PY" "test_tools/${f}_test.py"
     done
     # bats-core is a git submodule that the setup's install/update path does not fetch (developer tooling only), so a device that
@@ -91,6 +92,10 @@ driver() {
     done
 }
 
+camera() { # the real camera: not part of the live tests' sky, it works in a dark room
+    run camera_capture 300 "$PY" test_tools/camera_capture_test.py
+}
+
 sim_restart() { # a clean simulated sky and mount model - the state every live test starts from
     timeout 120 "$PY" - <<EOF
 import sys, time
@@ -109,6 +114,15 @@ EOF
 live() {
     if [ "$MOVE" != "--move" ]; then
         echo "skip  live tests: they move the Telescope Simulator, add --move"
+        FAILED=$((FAILED + 1))
+        return
+    fi
+    # An indiserver with a client from another device (a Control Host) can back up until it stops answering (#821,
+    # fixed upstream, not released yet): the run is then not usable. Say so before it starts.
+    local remote
+    remote=$(ss -Htn state established '( sport = :7624 )' 2>/dev/null | awk '{print $NF}' | grep -vE '^(127\.|\[::1\]|\[::ffff:127\.)')
+    if [ -n "$remote" ]; then
+        echo "skip  live tests: another device is connected to this indiserver, stop its profile first: $(echo $remote)"
         FAILED=$((FAILED + 1))
         return
     fi
@@ -138,6 +152,7 @@ EOF
 echo "PFSM regression: $LEVEL, $(git rev-parse --abbrev-ref HEAD) $(git rev-parse --short HEAD), logs in $LOGS"
 offline
 [ "$LEVEL" = driver ] || [ "$LEVEL" = all ] && driver
+[ "$LEVEL" = camera ] || [ "$LEVEL" = live ] || [ "$LEVEL" = all ] && camera
 [ "$LEVEL" = live ] || [ "$LEVEL" = all ] && live
 {
     echo "PFSM regression $LEVEL on $(uname -n) $(date '+%Y-%m-%d %H:%M'), $(git rev-parse --abbrev-ref HEAD) $(git rev-parse --short HEAD)"

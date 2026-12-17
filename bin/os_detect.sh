@@ -111,6 +111,13 @@ os_pacman_has_atomic_updates_script() {
     [ -f /etc/stellarmate/atomic-updates.sh ]
 }
 
+# Pure: does the text printed by a pacman call show that pacman's keyring is missing, unknown to it or not writable?
+# That is what `pacman -Sy` prints when /etc/pacman.d/gnupg is not found (#851): the signed [smos] database cannot be
+# verified, "key ... is unknown", and the sync fails. Takes the output text as its argument.
+os_pacman_output_has_keyring_problem() {
+    printf '%s\n' "$1" | grep -qE "Public keyring not found|keyring is not writable|key \"[0-9A-F]+\" is unknown"
+}
+
 # Impure: drives StellarMate's own official unlock/relock script
 # non-interactively. Deliberately uses StellarMate's own mechanism rather
 # than reimplementing it - see docs/concepts/setup_indi_only_install_mode.md
