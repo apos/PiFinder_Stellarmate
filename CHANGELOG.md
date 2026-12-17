@@ -13,6 +13,7 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ### Fixed
 
+- Setup: the messages "Public keyring not found ... key ... is unknown ... keyring is not writable" of a fresh system ([#851](https://github.com/apos/PiFinder_Stellarmate/issues/851)) come from `pacman -Sy` in the step "Installing system packages": pacman cannot verify StellarMate's signed package database without its keyring. The setup now says so in its summary, with what follows from it, instead of leaving the messages unexplained in the log. It does not change the keyring (StellarMate's key is not part of a standard keyring package, so `pacman-key --init` would not bring it back). Why the keyring was missing on that run is not known.
 - Multi-Point Alignment: the Mount Bridge stops a slew on which the mount reports a position below the horizon (it checked the target only, not the way there). Seen with the Telescope Simulator after a Sync that was more than 90 degrees wrong: the way to the next star led far below the horizon. With a correct or slightly wrong alignment the way stays above the horizon, a meridian flip included (measured). A mount that reports a position above the horizon while it physically points below it cannot be caught this way.
 - Sky simulation: whether there are stars is decided by where the scope really points, not by the position the mount reports. A mount that wrongly reports a position below the horizon (start of a session, not yet synced) can now be simulated: PiFinder solves the sky and *Sync mount from PiFinder* can be tried.
 
