@@ -4471,6 +4471,20 @@ function refreshRemotePifinderRoleChoice() {
   });
 }
 
+// #834 step 7: on a Control Host one status answer from the PiFinder Client's Control Center (mode, the port its PiFinder answers on,
+// location, solve, position) instead of probing ports 8080, 80 and 8081 on that computer. null = no answer (not a Control Host, a
+// PiFinder Host, or a client that does not know it yet): everything then works as before.
+let remoteClientStatus = null;
+function refreshRemoteClientStatus() {
+  if (!isControlHostRole() || !pifinderHost()) { remoteClientStatus = null; return Promise.resolve(); }
+  return fetch('/api/client_status', { method: 'POST', cache: 'no-store' }).then(r => r.json()).then(d => {
+    remoteClientStatus = (d && d.success && d.status && d.status.success) ? d.status : null;
+    updateRealHardwareTile();
+  }).catch(() => { remoteClientStatus = null; });
+}
+// The mode of the PiFinder Client ('real', 'fake', 'none') when it said so, else null.
+function remoteClientMode() { return remoteClientStatus ? (remoteClientStatus.mode || null) : null; }
+
 // Control host only - this device's OWN local PiFinder service state,
 // independent of the mirrored remote PiFinder shown in #pifinder-status-line
 // above. Reuses the same lastRealServiceState/lastPifinderMode
@@ -5642,10 +5656,11 @@ function updateRealHardwareTile() {
   const gscOn = gscTile?.classList.contains('tile-on') || gscTile?.classList.contains('tile-pending');
   // The GSC simulation runs ON the real hardware (its real solver and drivers); only its camera picture is simulated. The
   // plain Real Hardware tile is still the "nothing simulated" state, so it is off while the sky is simulated.
-  const active = !simOn && !fakeOn && !gscOn;
+  const clientFake = isControlHostRole() && remoteClientMode() === 'fake';   // #834 step 7: the PiFinder Client itself simulates
+  const active = !simOn && !fakeOn && !gscOn && !clientFake;
   tile.classList.toggle('tile-on', active);
   setHwDot(dotEl, 'status-dot ' + (active ? 'dot-green' : 'dot-white'));
-  subEl.textContent = active ? 'current mode' : 'inactive while a simulation mode is on';
+  subEl.textContent = active ? 'current mode' : (clientFake && !simOn && !fakeOn && !gscOn ? 'inactive: the PiFinder Client runs in Fake Mode' : 'inactive while a simulation mode is on');
   updateModeSummaryLine();
 }
 
@@ -5692,6 +5707,11 @@ function updateModeSummaryLine() {
     nameEl = 'PiFinder-only Fake Mode (legacy)';
     subText = document.getElementById('mode-tile-fake-sub')?.textContent || '';
     dotClass = 'dot-green';
+  } else if (isControlHostRole() && remoteClientMode() === 'fake') {
+    // The PiFinder Client itself runs in Fake Mode: "Real Hardware" would be wrong here (#834 step 7).
+    nameEl = 'PiFinder Client in Fake Mode';
+    subText = 'the PiFinder Client simulates its hardware (port ' + (remoteClientStatus.port || '?') + ')';
+    dotClass = 'dot-yellow';
   } else {
     nameEl = 'Real Hardware';
     subText = document.getElementById('mode-tile-real-sub')?.textContent || '';
@@ -8388,6 +8408,9 @@ function piFinderProbeUrls() {
   // setup" stuck on "not available yet" and the OLED mirror frozen, even
   // though the fake instance was reachable the whole time, just on a port
   // this probe never looked at.
+  const reported = isControlHostRole() && remoteClientStatus && remoteClientStatus.reachable ? String(remoteClientStatus.port || '') : '';
+  if (reported === '8080' || reported === '8081') return [`http://${host}:${reported}/image`];   // the client said where (#834 step 7)
+  if (reported === '80') return [`http://${host}/image`];
   return [`http://${host}:8080/image`, `http://${host}/image`, `http://${host}:8081/image`];
 }
 
@@ -13226,6 +13249,7 @@ function updateProfileRoleLine() {
   updateLocalPifinderStatusLine();
   refreshRemoteSystemLoad();
   refreshRemotePifinderRoleChoice();
+  refreshRemoteClientStatus();
   refreshRemoteMountBridgeCoupling();
   // The status line/diagram/caption are entirely derived from Mount
   // Bridge's own reported state (PiFinder/Bridge/Mount connection, drift,
@@ -14259,6 +14283,7 @@ refreshSystemLoad();
 ccRegisterPoll(refreshSystemLoad, 30000);
 ccRegisterPoll(refreshRemoteSystemLoad, 30000);
 ccRegisterPoll(refreshRemotePifinderRoleChoice, 30000);
+ccRegisterPoll(refreshRemoteClientStatus, 10000);
 
 refreshDisplayBridge();
 ccRegisterPoll(refreshDisplayBridge, 5000);

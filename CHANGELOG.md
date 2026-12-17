@@ -9,6 +9,12 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ### Added
 
+- Control Host: one status answer from the PiFinder Client's Control Center ([#834](https://github.com/apos/PiFinder_Stellarmate/issues/834),
+  step 7). New client action `status` (mode, the port its PiFinder really answers on - 8080, 80 or Fake Mode 8081 -, location,
+  solve state, position) and the Control Host route `/api/client_status`. The Control Host page uses it for the mode shown
+  ("PiFinder Client in Fake Mode" instead of "Real Hardware - current mode") and for where it looks for the PiFinder picture;
+  the time and location check asks the client instead of probing ports 8080 and 80. Without an answer (a PiFinder Host, a
+  PiFinder Client on its own, a client with an older version) everything is probed exactly as before.
 - Control Host: "Sync mount from PiFinder" can now be done from a PiFinder position below the horizon, after a confirmation
   ("PiFinder points 17 degrees below the horizon. The mount does not move. Its model gets this position. Sync anyway?")
   ([#834](https://github.com/apos/PiFinder_Stellarmate/issues/834), step 6). The Mount Bridge has a new one-time switch
