@@ -7,6 +7,12 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ### Added
 
+- Control Host: a button "Set location of the PiFinder Client from KStars" in the time and location notice, shown only when the
+  KStars on the PiFinder Client has another location than the KStars on the Control Host
+  ([#834](https://github.com/apos/PiFinder_Stellarmate/issues/834), step 5). It asks the Control Center of the PiFinder Client (new
+  action `kstars_location` of the write path) to set its KStars through D-Bus (`setGPSLocation`) and reads it back. PiFinder takes its
+  location from that KStars. Nothing changes on a PiFinder Host, a PiFinder Client alone or a push-to host: there is no client row, so the
+  button is never offered.
 - Control Host: the Control Center can now ask the Control Center of its PiFinder Client to do something, not only read from it
   ([#834](https://github.com/apos/PiFinder_Stellarmate/issues/834), step 4). It uses its own URL space, `/api/control_host/`, with
   the same login as for reading, only on a computer set to the role PiFinder Client, and only for actions that are listed. The first

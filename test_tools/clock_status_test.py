@@ -115,6 +115,17 @@ class HostAndClient(unittest.TestCase):
         self.assertEqual([row["source"] for row in r["rows"]][-3:],
                          ["PiFinder (pifinder.local)", "PiFinder's computer (pifinder.local)", "This Pi"])
 
+    def test_the_client_location_can_be_set_only_when_its_place_is_wrong(self):   # #834, step 5
+        self.assertFalse(check(self.data())["can_set_client_location"])
+        self.assertTrue(check(self.data(location=(47.0, 8.45)))["can_set_client_location"])
+        self.assertFalse(check(self.data(location=(47.0, 8.45), reachable=False))["can_set_client_location"])
+        self.assertFalse(check(self.data(time_utc=ago(900)))["can_set_client_location"])      # the clock is not the location
+
+    def test_without_a_peer_the_button_is_never_offered(self):   # PiFinder Host, push-to host, Client alone
+        data = inputs()
+        self.assertNotIn("peer", data)
+        self.assertFalse(check(data)["can_set_client_location"])
+
     def test_the_other_computers_clock_offset_and_place(self):
         r = check(self.data(time_utc=ago(900), offset=2.0, location=(47.0, 8.45)))
         self.assertEqual(len(r["current"]), 3)
