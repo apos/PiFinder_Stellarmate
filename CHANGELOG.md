@@ -5,7 +5,7 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
-## [3.7.1] - 2026-12-17
+## [3.7.2] - 2026-12-17
 
 ### Added
 
@@ -22,6 +22,11 @@ All notable changes to this project are documented in this file. Format loosely 
   command to the mount keeps the horizon check, and so does a PiFinder Host or PiFinder Client on its own: the Control Center
   refuses the request there and the page keeps the disabled button. "Sync PiFinder from mount" without a plate solve already
   worked from a Control Host (the injected position releases itself again); this was checked against a real PiFinder Client.
+
+## [3.7.1] - 2026-12-17
+
+### Added
+
 - Control Host: a button "Set location of the PiFinder Client from KStars" in the time and location notice, shown only when the
   KStars on the PiFinder Client has another location than the KStars on the Control Host
   ([#834](https://github.com/apos/PiFinder_Stellarmate/issues/834), step 5). It asks the Control Center of the PiFinder Client (new
