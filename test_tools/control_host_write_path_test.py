@@ -130,6 +130,8 @@ class Describe(unittest.TestCase):
         self.assertEqual(link.classify(None, None)[0], link.UNREACHABLE)
         self.assertEqual(link.classify(401, {})[0], link.PASSWORD)
         self.assertEqual(link.classify(404, {})[0], link.OLD_VERSION)   # a client without the route: its 404 has no code
+        self.assertEqual(link.classify(428, {"success": False, "error": "missing client id - reload the page"})[0], link.OLD_VERSION)
+        self.assertEqual(link.classify(409, {"success": False, "error": "controlled by another client"})[0], link.OLD_VERSION)
         self.assertEqual(link.classify(409, {"code": link.NOT_CLIENT})[0], link.NOT_CLIENT)
         self.assertEqual(link.classify(200, {"success": True}), (None, ""))
         self.assertEqual(link.classify(200, {"success": False, "error": "x"}), (link.REFUSED, "x"))

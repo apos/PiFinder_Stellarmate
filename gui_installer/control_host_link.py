@@ -31,7 +31,9 @@ def classify(status, body):
     message = body.get("error", "") if isinstance(body, dict) else ""
     if status == 401:
         return PASSWORD, message
-    if status == 404 and not (isinstance(body, dict) and body.get("code")):
+    # A client without this feature answers a POST under the new prefix with its old rules: 404, or 428/409 from the page-lease rule
+    # ("missing client id", measured on a Pi 4 on dev 51e1b47). Every refusal of the new rule carries a "code".
+    if status in (404, 409, 428) and not (isinstance(body, dict) and body.get("code")):
         return OLD_VERSION, message
     if isinstance(body, dict) and body.get("code") == NOT_CLIENT:
         return NOT_CLIENT, message
