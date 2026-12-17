@@ -5,6 +5,8 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+## [3.7.1] - 2026-12-17
+
 ### Added
 
 - Control Host: a button "Set location of the PiFinder Client from KStars" in the time and location notice, shown only when the
