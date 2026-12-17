@@ -8418,7 +8418,13 @@ class Handler(BaseHTTPRequestHandler):
             # freshness/source check (see sync_mount_to_pifinder_visible_
             # position()'s own docstring for why this is a deliberately
             # separate primitive from /api/mount_bridge_manual_sync).
-            _mb_log("syncing mount to PiFinder's currently visible position...")
+            below_horizon = parse_qs(parsed.query).get("below_horizon", ["0"])[0] == "1"
+            if below_horizon and not _control_host_pifinder():
+                # A PiFinder Host, a PiFinder Client and any other computer keep the refusal below the horizon (#834 step 6).
+                self._send_json({"success": False, "error": "a Sync below the horizon is only possible on a Control Host"}, status=409)
+                return
+            _mb_log("syncing mount to PiFinder's currently visible position%s..." % (
+                " (below the horizon, confirmed by the user)" if below_horizon else ""))
             # A parked mount ignores Sync (INDI refuses motion/sync commands
             # while parked) - say so instead of sending something that goes
             # nowhere (found live 2026-11-24, OnStep "At Home and Parked").
@@ -8435,7 +8441,7 @@ class Handler(BaseHTTPRequestHandler):
             except indi_client.INDIClientError:
                 pass  # can't tell - fall through and let the sync + read-back decide
             try:
-                target = indi_client.sync_mount_to_pifinder_visible_position()
+                target = indi_client.sync_mount_to_pifinder_visible_position(allow_below_horizon=below_horizon)
             except indi_client.INDIClientError as e:
                 _mb_log(f"  failed: {e}")
                 self._send_json({"success": False, "error": str(e)}, status=502)

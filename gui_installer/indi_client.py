@@ -1534,6 +1534,7 @@ def sync_mount_to_pifinder_visible_position(
     host: str = DEFAULT_HOST,
     port: int = DEFAULT_PORT,
     timeout: float = DEFAULT_TIMEOUT,
+    allow_below_horizon: bool = False,
 ) -> None:
     """Below-horizon recovery action (2026-09-09, direct feedback): syncs the
     mount to whatever "PiFinder LX200" is CURRENTLY reporting - the exact
@@ -1592,6 +1593,10 @@ def sync_mount_to_pifinder_visible_position(
     # this function's concern (see the module-level docstring above it) -
     # same as a manual Sync in KStars' own INDI panel.
     set_number("PiFinder Mount Bridge", "SYNC_TO_COORDS", {"RA": float(ra), "DEC": float(dec)}, host, port, timeout)
+    if allow_below_horizon:
+        # #834 step 6: the user confirmed this one Sync below the horizon. The Bridge takes it for 60 s and for one Sync to
+        # explicit coordinates (ARM_SYNC_BELOW_HORIZON). Only the Control Host's route asks for it.
+        set_switch("PiFinder Mount Bridge", "ARM_SYNC_BELOW_HORIZON_P", "ARM_SYNC_BELOW_HORIZON", host, port, timeout)
     # _send_switch_and_confirm (not plain set_switch, 2026-09-09 direct
     # feedback): watches "PiFinder Mount Bridge" AND "LX200 OnStep" - a
     # rejection can come from either (our own horizon-safety refusal, or
