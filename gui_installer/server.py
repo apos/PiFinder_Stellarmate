@@ -3940,9 +3940,17 @@ def _clock_pifinder_host() -> str:
     return host if host and _valid_pifinder_host(host) else "127.0.0.1"
 
 
-def _clock_pifinder_inputs(host: str):
+def _clock_pifinder_inputs(host: str, auth_header: str | None = None):
     remote = not _clock_is_local(host)
-    status = _pifinder_status_snapshot(ports=("8080", "80"), host=host)
+    status = None
+    if remote and _control_host_pifinder():
+        # #834 step 7: on a Control Host the PiFinder Client says itself where its PiFinder answers (8080, 80 or Fake Mode 8081).
+        answer, problem, _ = _cc_proxy_post(host, control_host_link.PREFIX + "status", auth_header, timeout=12)
+        if problem is None and answer and answer.get("reachable"):
+            status = {"location": {"lat": answer["location"]["lat"], "lon": answer["location"]["lon"], "lock": answer["location"]["lock"]},
+                      "datetime": {"utc": answer.get("utc")}}
+    if status is None:   # PiFinder Host, Client alone, or a client that does not know "status" yet: as before
+        status = _pifinder_status_snapshot(ports=("8080", "80"), host=host)
     if not status:
         return {"location": None, "utc": None, "host": host} if remote else None
     place = status.get("location") or {}
@@ -3956,7 +3964,7 @@ def _clock_check(recheck: bool, auth_header: str | None = None, local_only: bool
     peer = None
     if not local_only and not _clock_is_local(host):
         peer = clock_status.parse_peer(host, _cc_proxy_get(host, "/api/clock_status?local=1", auth_header, timeout=8))
-    inputs = {"mount": _clock_mount_inputs(recheck), "pifinder": _clock_pifinder_inputs(host),
+    inputs = {"mount": _clock_mount_inputs(recheck), "pifinder": _clock_pifinder_inputs(host, auth_header),
               "kstars": clock_status.read_kstars(), "ntp": clock_status.ntp_synchronized(),
               "pi_offset": clock_status.pi_offset_hours(), "peer": peer}
     inputs["now"] = datetime.datetime.now(datetime.timezone.utc)
@@ -4513,7 +4521,41 @@ def _control_host_action_kstars_location(body: dict) -> dict:
             "error": None if ok else "KStars did not take the new location (it reports %s)" % (str(tuple(got)) if got else "nothing")}
 
 
-_CONTROL_HOST_ACTIONS = {"ping": _control_host_action_ping, "kstars_location": _control_host_action_kstars_location}
+def _client_status_summary(status: dict | None, port: str | None) -> dict:
+    """What a PiFinder answers on /api/status, reduced to what the Control Host needs (#834, step 7)."""
+    status = status if isinstance(status, dict) else {}
+    place = status.get("location") or {}
+    sol = status.get("solution") or {}
+    return {
+        "reachable": bool(port),
+        "port": port,
+        "location": {"lat": place.get("lat"), "lon": place.get("lon"), "lock": bool(place.get("lock"))},
+        "solve": {"state": status.get("solve_state"), "fake_solve_active": bool(status.get("fake_solve_active")),
+                  "last_success": sol.get("last_solve_success"), "source": sol.get("solve_source"),
+                  "camera_type": status.get("camera_type")},
+        "position": {"ra": sol.get("RA"), "dec": sol.get("Dec"), "alt": sol.get("Alt"), "az": sol.get("Az")},
+        "utc": (status.get("datetime") or {}).get("utc"),
+    }
+
+
+def _control_host_action_status(body: dict) -> dict:
+    """One answer for the Control Host about this PiFinder Client (#834, step 7): mode, the port its PiFinder really answers on,
+    location, solve state and position - so the Control Host does not probe ports 8080, 80 and 8081 on this computer itself."""
+    snapshot = _current_pifinder_mode_snapshot()
+    port, status = None, None
+    for candidate in ("8080", "80", str(FAKE_MODE_PORT)):
+        status = _pifinder_status_snapshot(ports=(candidate,))
+        if status is not None:
+            port = candidate
+            break
+    answer = _client_status_summary(status, port)
+    answer.update({"success": True, "mode": snapshot["mode"], "transitioning": snapshot["transitioning"], "error": snapshot["error"],
+                   "real_service_state": snapshot["real_service_state"], "role": _pifinder_role_choice})
+    return answer
+
+
+_CONTROL_HOST_ACTIONS = {"ping": _control_host_action_ping, "kstars_location": _control_host_action_kstars_location,
+                         "status": _control_host_action_status}
 
 
 def _cc_proxy_get(host: str, path: str, auth_header: str | None, timeout: float = 5):
@@ -6888,6 +6930,17 @@ class Handler(BaseHTTPRequestHandler):
                              "error": None if problem is None else control_host_link.describe(problem, host, message)})
             return
 
+        if parsed.path == "/api/client_status":
+            # Control Host page: one status answer from the PiFinder Client's Control Center (#834, step 7).
+            host = _control_host_pifinder()
+            if not host:
+                self._send_json({"success": False, "error": "this computer is not a Control Host"}, status=409)
+                return
+            answer, problem, message = _cc_proxy_post(host, control_host_link.PREFIX + "status", self.headers.get("Authorization"), timeout=12)
+            self._send_json({"success": problem is None, "host": host, "problem": problem, "status": answer,
+                             "error": None if problem is None else control_host_link.describe(problem, host, message)})
+            return
+
         if parsed.path == "/api/host/claim":
             self._send_json({"success": True, "is_host": _host_claim(self._client_id())})
             return
@@ -8418,7 +8471,13 @@ class Handler(BaseHTTPRequestHandler):
             # freshness/source check (see sync_mount_to_pifinder_visible_
             # position()'s own docstring for why this is a deliberately
             # separate primitive from /api/mount_bridge_manual_sync).
-            _mb_log("syncing mount to PiFinder's currently visible position...")
+            below_horizon = parse_qs(parsed.query).get("below_horizon", ["0"])[0] == "1"
+            if below_horizon and not _control_host_pifinder():
+                # A PiFinder Host, a PiFinder Client and any other computer keep the refusal below the horizon (#834 step 6).
+                self._send_json({"success": False, "error": "a Sync below the horizon is only possible on a Control Host"}, status=409)
+                return
+            _mb_log("syncing mount to PiFinder's currently visible position%s..." % (
+                " (below the horizon, confirmed by the user)" if below_horizon else ""))
             # A parked mount ignores Sync (INDI refuses motion/sync commands
             # while parked) - say so instead of sending something that goes
             # nowhere (found live 2026-11-24, OnStep "At Home and Parked").
@@ -8435,7 +8494,7 @@ class Handler(BaseHTTPRequestHandler):
             except indi_client.INDIClientError:
                 pass  # can't tell - fall through and let the sync + read-back decide
             try:
-                target = indi_client.sync_mount_to_pifinder_visible_position()
+                target = indi_client.sync_mount_to_pifinder_visible_position(allow_below_horizon=below_horizon)
             except indi_client.INDIClientError as e:
                 _mb_log(f"  failed: {e}")
                 self._send_json({"success": False, "error": str(e)}, status=502)
