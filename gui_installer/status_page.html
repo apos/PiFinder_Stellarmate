@@ -5660,7 +5660,7 @@ function updateRealHardwareTile() {
   const active = !simOn && !fakeOn && !gscOn && !clientFake;
   tile.classList.toggle('tile-on', active);
   setHwDot(dotEl, 'status-dot ' + (active ? 'dot-green' : 'dot-white'));
-  subEl.textContent = active ? 'current mode' : (clientFake && !simOn && !fakeOn && !gscOn ? 'inactive: the PiFinder Client runs in Fake Mode' : 'inactive while a simulation mode is on');
+  subEl.textContent = active ? 'current mode' : (clientFake ? 'inactive: the PiFinder Client runs in Fake Mode' : 'inactive while a simulation mode is on');
   updateModeSummaryLine();
 }
 
@@ -5699,6 +5699,12 @@ function updateModeSummaryLine() {
     // and "actually fully set up" are different questions (2026-09-07,
     // direct feedback).
     dotClass = wmSimAllReady ? 'dot-green' : 'dot-yellow';
+  } else if (isControlHostRole() && remoteClientMode() === 'fake') {
+    // The PiFinder Client itself runs in Fake Mode: whatever else is on, this is what the user has to know (#834 step 7). It comes
+    // before the GSC branch: a simulated picture sent to a client in Fake Mode is not used there.
+    nameEl = 'PiFinder Client in Fake Mode';
+    subText = 'the PiFinder Client simulates its hardware (port ' + (remoteClientStatus.port || '?') + ')';
+    dotClass = 'dot-yellow';
   } else if (document.getElementById('mode-tile-gsc')?.classList.contains('tile-on') || document.getElementById('mode-tile-gsc')?.classList.contains('tile-pending')) {
     nameEl = 'Real Hardware + GSC Simulation';
     subText = document.getElementById('mode-tile-gsc-sub')?.textContent || '';
