@@ -35,6 +35,7 @@ from urllib.parse import urlparse, parse_qs, urlencode
 import pam_auth
 import clock_status
 import control_host_guard
+import control_host_link
 import ekos_profile
 import catalog_images
 import extra_packages
@@ -3939,9 +3940,17 @@ def _clock_pifinder_host() -> str:
     return host if host and _valid_pifinder_host(host) else "127.0.0.1"
 
 
-def _clock_pifinder_inputs(host: str):
+def _clock_pifinder_inputs(host: str, auth_header: str | None = None):
     remote = not _clock_is_local(host)
-    status = _pifinder_status_snapshot(ports=("8080", "80"), host=host)
+    status = None
+    if remote and _control_host_pifinder():
+        # #834 step 7: on a Control Host the PiFinder Client says itself where its PiFinder answers (8080, 80 or Fake Mode 8081).
+        answer, problem, _ = _cc_proxy_post(host, control_host_link.PREFIX + "status", auth_header, timeout=12)
+        if problem is None and answer and answer.get("reachable"):
+            status = {"location": {"lat": answer["location"]["lat"], "lon": answer["location"]["lon"], "lock": answer["location"]["lock"]},
+                      "datetime": {"utc": answer.get("utc")}}
+    if status is None:   # PiFinder Host, Client alone, or a client that does not know "status" yet: as before
+        status = _pifinder_status_snapshot(ports=("8080", "80"), host=host)
     if not status:
         return {"location": None, "utc": None, "host": host} if remote else None
     place = status.get("location") or {}
@@ -3955,7 +3964,7 @@ def _clock_check(recheck: bool, auth_header: str | None = None, local_only: bool
     peer = None
     if not local_only and not _clock_is_local(host):
         peer = clock_status.parse_peer(host, _cc_proxy_get(host, "/api/clock_status?local=1", auth_header, timeout=8))
-    inputs = {"mount": _clock_mount_inputs(recheck), "pifinder": _clock_pifinder_inputs(host),
+    inputs = {"mount": _clock_mount_inputs(recheck), "pifinder": _clock_pifinder_inputs(host, auth_header),
               "kstars": clock_status.read_kstars(), "ntp": clock_status.ntp_synchronized(),
               "pi_offset": clock_status.pi_offset_hours(), "peer": peer}
     inputs["now"] = datetime.datetime.now(datetime.timezone.utc)
@@ -4050,6 +4059,36 @@ def _clock_fix_mount() -> dict:
             if real.get("location"):
                 km = clock_status.distance_km(real["location"], (latitude, longitude))
                 step(km <= clock_status.ONSTEP_LOCATION_THRESHOLD_KM, "the controller's stored site is %.1f km from KStars'" % km)
+    return done()
+
+
+def _clock_fix_client(auth_header: str | None = None) -> dict:
+    """Control Host: puts the KStars of the PiFinder Client at the location of this computer's KStars (#834, step 5). Each step
+    is told to the user; nothing is sent when a precondition fails. Same shape as _clock_fix_mount()."""
+    steps = []
+
+    def step(ok, text):
+        steps.append({"ok": bool(ok), "text": text})
+        return ok
+
+    def done():
+        return {"success": bool(steps) and all(s["ok"] for s in steps), "steps": steps}
+
+    host = _control_host_pifinder()
+    if not step(host, "this computer uses a PiFinder Client" if host else "this computer is not a Control Host - nothing was sent"):
+        return done()
+    kstars = clock_status.read_kstars()
+    if not step(kstars and kstars.get("location"), "KStars on this computer gives its location" if kstars and kstars.get("location")
+                else "KStars on this computer does not answer - nothing was sent"):
+        return done()
+    latitude, longitude = kstars["location"]
+    answer, problem, message = _cc_proxy_post(host, control_host_link.PREFIX + "kstars_location", auth_header, {
+        "latitude": latitude, "longitude": longitude, "elevation": kstars.get("elevation") or 0.0, "tz0": kstars.get("tz0")}, timeout=20)
+    if not step(problem is None, "the PiFinder Client (%s) took the location %.4f, %.4f from KStars" % (host, latitude, longitude)
+                if problem is None else control_host_link.describe(problem, host, message)):
+        return done()
+    got = (answer or {}).get("location")
+    step(bool(got), "KStars on the PiFinder Client reports %.4f, %.4f" % tuple(got) if got else "KStars on the PiFinder Client reports no location")
     return done()
 
 
@@ -4402,6 +4441,121 @@ def _restart_ekos() -> dict:
     started = _ekos_start_profile(profile)
     _mb_log(f"Ekos restarted with profile '{profile}': {'ok' if started.get('attempted') else started.get('reason')}.")
     return {"success": bool(started.get("attempted")), "error": started.get("reason")}
+
+
+def _cc_proxy_post(host: str, path: str, auth_header: str | None, body: dict | None = None, timeout: float = 8):
+    """POST to the Control Center of the PiFinder Client (#834, step 4; see control_host_link.py). Only for paths under
+    /api/control_host/. Same login as _cc_proxy_get (the page's own, then the fleet default). Returns (answer dict or None,
+    problem code or None, message): the problem says why it failed, so the page can tell "update the client" from "not reachable"."""
+    if not _valid_pifinder_host(host) or not path.startswith(control_host_link.PREFIX):
+        return None, control_host_link.FAILED, "invalid request"
+    payload = json.dumps(body or {}).encode("utf-8")
+
+    def _post(header, port):
+        req = urllib.request.Request(f"http://{host}:{port}{path}", data=payload, method="POST")
+        req.add_header("Content-Type", "application/json")
+        if header:
+            req.add_header("Authorization", header)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.status, json.loads(resp.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            try:
+                return e.code, json.loads(e.read() or b"{}")
+            except ValueError:
+                return e.code, {}
+
+    def _try(header):
+        try:
+            return _post(header, PORT)
+        except (urllib.error.URLError, OSError):
+            try:
+                return _post(header, LEGACY_PORT)
+            except (urllib.error.URLError, OSError, ValueError):
+                return None, None
+
+    status, answer = _try(auth_header)
+    if status == 401:
+        fallback = "Basic " + base64.b64encode(f"{AUTH_USER}:{_PIFINDER_REMOTE_PASSWORD}".encode()).decode()
+        status, answer = _try(fallback)
+    problem, message = control_host_link.classify(status, answer)
+    return (answer if problem is None else None), problem, message
+
+
+# What a Control Host may ask a PiFinder Client's Control Center to do. Each entry takes the JSON body, returns a dict.
+# Step 4 only knows "ping"; the next steps add their actions here.
+def _control_host_action_ping(body: dict) -> dict:
+    version, unreleased = _pfsm_version()
+    return {"success": True, "version": version, "unreleased": unreleased, "role": _pifinder_role_choice}
+
+
+def _control_host_action_kstars_location(body: dict) -> dict:
+    """The Control Host asks this PiFinder Client to put its KStars at the Control Host's location (#834, step 5). Verified by
+    reading KStars back: PiFinder takes its location from this KStars."""
+    try:
+        latitude, longitude = float(body["latitude"]), float(body["longitude"])
+        elevation = float(body.get("elevation") or 0.0)
+        tz0 = float(body["tz0"]) if body.get("tz0") is not None else None
+    except (KeyError, TypeError, ValueError):
+        return {"success": False, "code": "bad_body", "error": "latitude and longitude are needed"}
+    if not (-90.0 <= latitude <= 90.0 and -180.0 <= longitude <= 360.0 and -500.0 <= elevation <= 9000.0
+            and (tz0 is None or -14.0 <= tz0 <= 14.0)):
+        return {"success": False, "code": "bad_body", "error": "location out of range"}
+    before = clock_status.read_kstars()
+    if not before:
+        return {"success": False, "code": "no_kstars", "error": "KStars on the PiFinder Client does not answer - nothing was changed"}
+    if tz0 is None:
+        tz0 = before.get("tz0") if before.get("tz0") is not None else before.get("offset") or 0.0
+    env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/%d/bus" % os.getuid())
+    try:
+        run = subprocess.run(["qdbus6", "org.kde.kstars", "/KStars", "org.kde.kstars.setGPSLocation", repr(longitude), repr(latitude),
+                              repr(elevation), repr(tz0)], env=env, capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return {"success": False, "code": "dbus", "error": "KStars could not be asked: %s" % e}
+    after = clock_status.read_kstars()
+    got = after.get("location") if after else None
+    ok = bool(run.returncode == 0 and got and clock_status.distance_km(got, (latitude, clock_status.east_longitude(longitude))) <= 1.0)
+    if ok:
+        _mb_log("KStars location set from the Control Host: %.4f, %.4f" % got)
+    return {"success": ok, "location": list(got) if got else None,
+            "error": None if ok else "KStars did not take the new location (it reports %s)" % (str(tuple(got)) if got else "nothing")}
+
+
+def _client_status_summary(status: dict | None, port: str | None) -> dict:
+    """What a PiFinder answers on /api/status, reduced to what the Control Host needs (#834, step 7)."""
+    status = status if isinstance(status, dict) else {}
+    place = status.get("location") or {}
+    sol = status.get("solution") or {}
+    return {
+        "reachable": bool(port),
+        "port": port,
+        "location": {"lat": place.get("lat"), "lon": place.get("lon"), "lock": bool(place.get("lock"))},
+        "solve": {"state": status.get("solve_state"), "fake_solve_active": bool(status.get("fake_solve_active")),
+                  "last_success": sol.get("last_solve_success"), "source": sol.get("solve_source"),
+                  "camera_type": status.get("camera_type")},
+        "position": {"ra": sol.get("RA"), "dec": sol.get("Dec"), "alt": sol.get("Alt"), "az": sol.get("Az")},
+        "utc": (status.get("datetime") or {}).get("utc"),
+    }
+
+
+def _control_host_action_status(body: dict) -> dict:
+    """One answer for the Control Host about this PiFinder Client (#834, step 7): mode, the port its PiFinder really answers on,
+    location, solve state and position - so the Control Host does not probe ports 8080, 80 and 8081 on this computer itself."""
+    snapshot = _current_pifinder_mode_snapshot()
+    port, status = None, None
+    for candidate in ("8080", "80", str(FAKE_MODE_PORT)):
+        status = _pifinder_status_snapshot(ports=(candidate,))
+        if status is not None:
+            port = candidate
+            break
+    answer = _client_status_summary(status, port)
+    answer.update({"success": True, "mode": snapshot["mode"], "transitioning": snapshot["transitioning"], "error": snapshot["error"],
+                   "real_service_state": snapshot["real_service_state"], "role": _pifinder_role_choice})
+    return answer
+
+
+_CONTROL_HOST_ACTIONS = {"ping": _control_host_action_ping, "kstars_location": _control_host_action_kstars_location,
+                         "status": _control_host_action_status}
 
 
 def _cc_proxy_get(host: str, path: str, auth_header: str | None, timeout: float = 5):
@@ -5819,6 +5973,24 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
 
+    def _control_host_write(self, action):
+        """The PiFinder Client's side of the write path (control_host_link.py). The login was checked in do_POST."""
+        if _pifinder_role_choice != "client":
+            self._send_json({"success": False, "code": control_host_link.NOT_CLIENT,
+                             "error": "this computer is not set to the role PiFinder Client"}, status=409)
+            return
+        handler = _CONTROL_HOST_ACTIONS.get(action)
+        if handler is None:
+            self._send_json({"success": False, "code": "unknown_action", "error": "unknown action '%s'" % action}, status=400)
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(length) or b"{}") if length else {}
+        except (ValueError, OSError):
+            self._send_json({"success": False, "code": "bad_body", "error": "the request body is not JSON"}, status=400)
+            return
+        self._send_json(handler(body if isinstance(body, dict) else {}))
+
     def _send_json(self, obj, status=200):
         body = json.dumps(obj).encode("utf-8")
         self.send_response(status)
@@ -6739,7 +6911,34 @@ class Handler(BaseHTTPRequestHandler):
             "/shutdown", "/api/host/claim", "/api/host/heartbeat",
             "/api/host/release", "/api/host/take_control",
         }
+        # #834 step 4: a Control Host's Control Center writes to its PiFinder Client under its own prefix with its own rule
+        # (login above, role "client", listed actions only). Everything else keeps the page-lease rule.
+        if parsed.path.startswith(control_host_link.PREFIX):
+            self._control_host_write(parsed.path[len(control_host_link.PREFIX):])
+            return
         if parsed.path not in _HOST_EXEMPT_PATHS and not self._require_host():
+            return
+
+        if parsed.path == "/api/client_ping":
+            # Control Host page: is the PiFinder Client's Control Center there, a version that takes writes, and the same login?
+            host = _control_host_pifinder()
+            if not host:
+                self._send_json({"success": False, "error": "this computer is not a Control Host"}, status=409)
+                return
+            answer, problem, message = _cc_proxy_post(host, control_host_link.PREFIX + "ping", self.headers.get("Authorization"))
+            self._send_json({"success": problem is None, "host": host, "problem": problem, "answer": answer,
+                             "error": None if problem is None else control_host_link.describe(problem, host, message)})
+            return
+
+        if parsed.path == "/api/client_status":
+            # Control Host page: one status answer from the PiFinder Client's Control Center (#834, step 7).
+            host = _control_host_pifinder()
+            if not host:
+                self._send_json({"success": False, "error": "this computer is not a Control Host"}, status=409)
+                return
+            answer, problem, message = _cc_proxy_post(host, control_host_link.PREFIX + "status", self.headers.get("Authorization"), timeout=12)
+            self._send_json({"success": problem is None, "host": host, "problem": problem, "status": answer,
+                             "error": None if problem is None else control_host_link.describe(problem, host, message)})
             return
 
         if parsed.path == "/api/host/claim":
@@ -8272,7 +8471,13 @@ class Handler(BaseHTTPRequestHandler):
             # freshness/source check (see sync_mount_to_pifinder_visible_
             # position()'s own docstring for why this is a deliberately
             # separate primitive from /api/mount_bridge_manual_sync).
-            _mb_log("syncing mount to PiFinder's currently visible position...")
+            below_horizon = parse_qs(parsed.query).get("below_horizon", ["0"])[0] == "1"
+            if below_horizon and not _control_host_pifinder():
+                # A PiFinder Host, a PiFinder Client and any other computer keep the refusal below the horizon (#834 step 6).
+                self._send_json({"success": False, "error": "a Sync below the horizon is only possible on a Control Host"}, status=409)
+                return
+            _mb_log("syncing mount to PiFinder's currently visible position%s..." % (
+                " (below the horizon, confirmed by the user)" if below_horizon else ""))
             # A parked mount ignores Sync (INDI refuses motion/sync commands
             # while parked) - say so instead of sending something that goes
             # nowhere (found live 2026-11-24, OnStep "At Home and Parked").
@@ -8289,7 +8494,7 @@ class Handler(BaseHTTPRequestHandler):
             except indi_client.INDIClientError:
                 pass  # can't tell - fall through and let the sync + read-back decide
             try:
-                target = indi_client.sync_mount_to_pifinder_visible_position()
+                target = indi_client.sync_mount_to_pifinder_visible_position(allow_below_horizon=below_horizon)
             except indi_client.INDIClientError as e:
                 _mb_log(f"  failed: {e}")
                 self._send_json({"success": False, "error": str(e)}, status=502)
@@ -8360,6 +8565,14 @@ class Handler(BaseHTTPRequestHandler):
             result = _clock_fix_mount()
             for step in result["steps"]:
                 _mb_log("Mount time and location from KStars: %s %s" % ("ok -" if step["ok"] else "FAILED -", step["text"]))
+            self._send_json(result)
+            return
+
+        if parsed.path == "/api/clock_fix_client":
+            # User-triggered only, Control Host only: KStars' location here to KStars on the PiFinder Client.
+            result = _clock_fix_client(self.headers.get("Authorization"))
+            for step in result["steps"]:
+                _mb_log("Location of the PiFinder Client from KStars: %s %s" % ("ok -" if step["ok"] else "FAILED -", step["text"]))
             self._send_json(result)
             return
 

@@ -2644,6 +2644,7 @@
   </div>
   <div class="cc-clock-buttons">
     <button class="ql-small-btn" id="cc-clock-fix" onclick="setMountFromKStars()">Set mount from KStars</button>
+    <button class="ql-small-btn" id="cc-clock-fix-client" style="display:none" onclick="setClientLocationFromKStars()">Set location of the PiFinder Client from KStars</button>
     <button class="ql-small-btn" id="cc-clock-recheck" onclick="recheckClocks()" style="display:none;">Recheck</button>
     <button class="ql-small-btn" onclick="dismissClockNotice()">Dismiss</button>
   </div>
@@ -4470,6 +4471,20 @@ function refreshRemotePifinderRoleChoice() {
   });
 }
 
+// #834 step 7: on a Control Host one status answer from the PiFinder Client's Control Center (mode, the port its PiFinder answers on,
+// location, solve, position) instead of probing ports 8080, 80 and 8081 on that computer. null = no answer (not a Control Host, a
+// PiFinder Host, or a client that does not know it yet): everything then works as before.
+let remoteClientStatus = null;
+function refreshRemoteClientStatus() {
+  if (!isControlHostRole() || !pifinderHost()) { remoteClientStatus = null; return Promise.resolve(); }
+  return fetch('/api/client_status', { method: 'POST', cache: 'no-store' }).then(r => r.json()).then(d => {
+    remoteClientStatus = (d && d.success && d.status && d.status.success) ? d.status : null;
+    updateRealHardwareTile();
+  }).catch(() => { remoteClientStatus = null; });
+}
+// The mode of the PiFinder Client ('real', 'fake', 'none') when it said so, else null.
+function remoteClientMode() { return remoteClientStatus ? (remoteClientStatus.mode || null) : null; }
+
 // Control host only - this device's OWN local PiFinder service state,
 // independent of the mirrored remote PiFinder shown in #pifinder-status-line
 // above. Reuses the same lastRealServiceState/lastPifinderMode
@@ -4990,7 +5005,9 @@ function collectActiveShowstoppers() {
     // click would ever see.
     const pfBelowHorizon = _pifinderBelowHorizon && _pifinderAltitudeDeg !== null;
     const syncWarning = pfBelowHorizon
-      ? ` PiFinder's own position is currently ${Math.abs(_pifinderAltitudeDeg).toFixed(0)}° below the horizon - Sync would be refused, disabled until it's back above.`
+      ? (isControlHostRole()
+        ? ` PiFinder's own position is currently ${Math.abs(_pifinderAltitudeDeg).toFixed(0)}° below the horizon - the Sync asks for confirmation first.`
+        : ` PiFinder's own position is currently ${Math.abs(_pifinderAltitudeDeg).toFixed(0)}° below the horizon - Sync would be refused, disabled until it's back above.`)
       : '';
     items.push({
       id: 'sim-mismatch',
@@ -5001,8 +5018,8 @@ function collectActiveShowstoppers() {
         { label: 'Sync PiFinder from mount', onclick: 'triggerSyncPiFinderFromMount()', action: 'sync-pifinder-from-mount' },
         {
           label: 'Sync mount from PiFinder', onclick: 'triggerSyncToPiFinderVisible()', action: 'sync-to-visible',
-          disabled: pfBelowHorizon,
-          title: pfBelowHorizon ? "PiFinder's position is below the horizon - the mount would refuse this Sync." : undefined,
+          disabled: pfBelowHorizon && !isControlHostRole(),   // a Control Host may sync anyway after a confirmation (#834 step 6)
+          title: pfBelowHorizon && !isControlHostRole() ? "PiFinder's position is below the horizon - the mount would refuse this Sync." : undefined,
         },
       ],
     });
@@ -5639,10 +5656,11 @@ function updateRealHardwareTile() {
   const gscOn = gscTile?.classList.contains('tile-on') || gscTile?.classList.contains('tile-pending');
   // The GSC simulation runs ON the real hardware (its real solver and drivers); only its camera picture is simulated. The
   // plain Real Hardware tile is still the "nothing simulated" state, so it is off while the sky is simulated.
-  const active = !simOn && !fakeOn && !gscOn;
+  const clientFake = isControlHostRole() && remoteClientMode() === 'fake';   // #834 step 7: the PiFinder Client itself simulates
+  const active = !simOn && !fakeOn && !gscOn && !clientFake;
   tile.classList.toggle('tile-on', active);
   setHwDot(dotEl, 'status-dot ' + (active ? 'dot-green' : 'dot-white'));
-  subEl.textContent = active ? 'current mode' : 'inactive while a simulation mode is on';
+  subEl.textContent = active ? 'current mode' : (clientFake ? 'inactive: the PiFinder Client runs in Fake Mode' : 'inactive while a simulation mode is on');
   updateModeSummaryLine();
 }
 
@@ -5681,6 +5699,12 @@ function updateModeSummaryLine() {
     // and "actually fully set up" are different questions (2026-09-07,
     // direct feedback).
     dotClass = wmSimAllReady ? 'dot-green' : 'dot-yellow';
+  } else if (isControlHostRole() && remoteClientMode() === 'fake') {
+    // The PiFinder Client itself runs in Fake Mode: whatever else is on, this is what the user has to know (#834 step 7). It comes
+    // before the GSC branch: a simulated picture sent to a client in Fake Mode is not used there.
+    nameEl = 'PiFinder Client in Fake Mode';
+    subText = 'the PiFinder Client simulates its hardware (port ' + (remoteClientStatus.port || '?') + ')';
+    dotClass = 'dot-yellow';
   } else if (document.getElementById('mode-tile-gsc')?.classList.contains('tile-on') || document.getElementById('mode-tile-gsc')?.classList.contains('tile-pending')) {
     nameEl = 'Real Hardware + GSC Simulation';
     subText = document.getElementById('mode-tile-gsc-sub')?.textContent || '';
@@ -5689,6 +5713,11 @@ function updateModeSummaryLine() {
     nameEl = 'PiFinder-only Fake Mode (legacy)';
     subText = document.getElementById('mode-tile-fake-sub')?.textContent || '';
     dotClass = 'dot-green';
+  } else if (isControlHostRole() && remoteClientMode() === 'fake') {
+    // The PiFinder Client itself runs in Fake Mode: "Real Hardware" would be wrong here (#834 step 7).
+    nameEl = 'PiFinder Client in Fake Mode';
+    subText = 'the PiFinder Client simulates its hardware (port ' + (remoteClientStatus.port || '?') + ')';
+    dotClass = 'dot-yellow';
   } else {
     nameEl = 'Real Hardware';
     subText = document.getElementById('mode-tile-real-sub')?.textContent || '';
@@ -7634,13 +7663,14 @@ function clockNoticeDismiss(ui, st) {
   return ui;
 }
 function clockNoticeModel(st, ui) {
-  const out = { show: !!ui.open, head: '', problems: [], rows: [], canFix: false };
+  const out = { show: !!ui.open, head: '', problems: [], rows: [], canFix: false, canFixClient: false };
   if (!out.show || !st) return out;
   out.problems = st.current || [];
   const mountWrong = (st.rows || []).some(r => String(r.source).startsWith('Mount') && (r.wrong || []).length);
   out.head = out.problems.length ? 'Time or location do not match.' + (mountWrong ? ' The mount may point wrongly.' : '')
     : 'Time and location agree now.';
   out.canFix = !!st.can_set_mount;
+  out.canFixClient = !!st.can_set_client_location;   // only a Control Host gets this field true
   out.rows = (st.rows || []).map(r => ({
     source: r.source, note: r.note || '', wrong: r.wrong || [],
     time: r.time_utc ? clockFormatParts(Date.parse(r.time_utc), st.timezone).day + ', ' +
@@ -7700,6 +7730,8 @@ function renderClockNotice() {
   ], 'td'));
   const fix = document.getElementById('cc-clock-fix');
   if (!fix.dataset.busy) fix.disabled = !m.canFix;
+  const fixClient = document.getElementById('cc-clock-fix-client');
+  if (fixClient) { fixClient.style.display = m.canFixClient ? '' : 'none'; if (!fixClient.dataset.busy) fixClient.disabled = false; }
   fix.title = m.canFix ? 'Writes KStars\u2019 location and the time to the mount' : 'Needs a connected mount and the KStars on this Pi, running on real time';
 }
 async function pollClockStatus() {
@@ -7740,6 +7772,24 @@ async function setMountFromKStars() {
     lines = [{ text: 'Not finished: no answer from the Control Center.', failed: true }];
   }
   clearInterval(timer);
+  clockSteps(lines);
+  delete btn.dataset.busy; btn.disabled = false;
+  document.getElementById('cc-clock-recheck').style.display = '';
+  pollClockStatus();
+}
+async function setClientLocationFromKStars() {
+  const btn = document.getElementById('cc-clock-fix-client');
+  btn.disabled = true; btn.dataset.busy = '1';
+  clockSteps([{ text: 'Setting the location of the PiFinder Client from KStars \u2026' }]);
+  let lines;
+  try {
+    const data = await (await fetch('/api/clock_fix_client', { method: 'POST' })).json();
+    lines = (data.steps || [{ ok: false, text: data.error || 'refused' }]).map(s => ({ text: (s.ok ? '\u2713 ' : '\u2717 ') + s.text, failed: !s.ok }));
+    lines.push(data.success ? { text: 'Done: KStars on the PiFinder Client has the location of this computer\u2019s KStars.' }
+      : { text: 'Not finished, see above.', failed: true });
+  } catch (e) {
+    lines = [{ text: 'Not finished: no answer from the Control Center.', failed: true }];
+  }
   clockSteps(lines);
   delete btn.dataset.busy; btn.disabled = false;
   document.getElementById('cc-clock-recheck').style.display = '';
@@ -8364,6 +8414,9 @@ function piFinderProbeUrls() {
   // setup" stuck on "not available yet" and the OLED mirror frozen, even
   // though the fake instance was reachable the whole time, just on a port
   // this probe never looked at.
+  const reported = isControlHostRole() && remoteClientStatus && remoteClientStatus.reachable ? String(remoteClientStatus.port || '') : '';
+  if (reported === '8080' || reported === '8081') return [`http://${host}:${reported}/image`];   // the client said where (#834 step 7)
+  if (reported === '80') return [`http://${host}/image`];
   return [`http://${host}:8080/image`, `http://${host}/image`, `http://${host}:8081/image`];
 }
 
@@ -11111,13 +11164,23 @@ async function onDecoupleClick() {
 // stays fresh-CAM-solve-gated for normal operation. This one syncs to
 // whatever PiFinder is CURRENTLY showing, no freshness check at all - "PF
 // in KStars zeigt eine Position. Das ist für mich bindend."
+// The question before a Sync from a PiFinder position below the horizon (Control Host only).
+function syncBelowHorizonQuestion(altitudeDeg) {
+  return 'Sync mount from PiFinder\n\nPiFinder points ' + Math.abs(altitudeDeg).toFixed(0) + '\u00b0 below the horizon.\n' +
+    'The mount does not move. Its model gets this position.\n\nSync anyway?';
+}
 async function triggerSyncToPiFinderVisible() {
   const btns = Array.from(document.querySelectorAll('[data-mb-action="sync-to-visible"]'));
   if (btns.some((b) => b.dataset.busy === '1')) return;
   // Plausibility first (issue #596): the driver refuses a sync from a position
   // below the horizon and only logs it. Do not send it, and say whose position
   // is wrong - the mount was not touched; the other direction is the fix.
-  if (_pifinderBelowHorizon && _pifinderAltitudeDeg !== null) {
+  let syncBelowHorizon = false;
+  if (_pifinderBelowHorizon && _pifinderAltitudeDeg !== null && isControlHostRole()) {
+    // Control Host only (#834 step 6): the user may say "Sync anyway" once. Everywhere else the refusal below stays.
+    if (!window.confirm(syncBelowHorizonQuestion(_pifinderAltitudeDeg))) return;
+    syncBelowHorizon = true;
+  } else if (_pifinderBelowHorizon && _pifinderAltitudeDeg !== null) {
     const below = Math.abs(_pifinderAltitudeDeg).toFixed(0);
     setSyncFeedback('warn', 'Not synced',
       `PiFinder is ${below}° below the horizon; the mount keeps its position. Use "Sync PiFinder from mount"`,
@@ -11130,7 +11193,7 @@ async function triggerSyncToPiFinderVisible() {
   let failure = null;
   let verify = null;
   try {
-    const resp = await fetch('/api/mount_bridge_sync_to_pifinder_visible', { method: 'POST' });
+    const resp = await fetch('/api/mount_bridge_sync_to_pifinder_visible' + (syncBelowHorizon ? '?below_horizon=1' : ''), { method: 'POST' });
     const data = await resp.json();
     if (!data.success) failure = data.error || 'failed';
     verify = data;
@@ -13192,6 +13255,7 @@ function updateProfileRoleLine() {
   updateLocalPifinderStatusLine();
   refreshRemoteSystemLoad();
   refreshRemotePifinderRoleChoice();
+  refreshRemoteClientStatus();
   refreshRemoteMountBridgeCoupling();
   // The status line/diagram/caption are entirely derived from Mount
   // Bridge's own reported state (PiFinder/Bridge/Mount connection, drift,
@@ -14225,6 +14289,7 @@ refreshSystemLoad();
 ccRegisterPoll(refreshSystemLoad, 30000);
 ccRegisterPoll(refreshRemoteSystemLoad, 30000);
 ccRegisterPoll(refreshRemotePifinderRoleChoice, 30000);
+ccRegisterPoll(refreshRemoteClientStatus, 10000);
 
 refreshDisplayBridge();
 ccRegisterPoll(refreshDisplayBridge, 5000);

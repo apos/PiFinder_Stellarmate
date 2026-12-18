@@ -593,7 +593,14 @@ fi
 if [ "$(uname -m)" != "x86_64" ]; then
     grep -q "^\[core\]" /etc/pacman.conf || printf '\n[core]\nSigLevel = Optional TrustAll\nServer = http://mirror.archlinuxarm.org/aarch64/core\n\n[extra]\nSigLevel = Optional TrustAll\nServer = http://mirror.archlinuxarm.org/aarch64/extra\n\n[alarm]\nSigLevel = Optional TrustAll\nServer = http://mirror.archlinuxarm.org/aarch64/alarm\n' | sudo tee -a /etc/pacman.conf > /dev/null
 fi
-sudo pacman -Sy --noconfirm
+# The sync checks the signature of StellarMate's own [smos] database with the key in /etc/pacman.d/gnupg. Without that
+# keyring pacman prints "Public keyring not found ... key ... is unknown ... keyring is not writable" and the sync fails (#851,
+# reproduced with an empty keyring on the Raspberry Pi 4). This step is where the message came from; it is said in the summary.
+pacman_sync_output=$(sudo pacman -Sy --noconfirm 2>&1)
+echo "${pacman_sync_output}"
+if os_pacman_output_has_keyring_problem "${pacman_sync_output}"; then
+    add_warning "System packages: 'pacman -Sy' could not verify StellarMate's package database - pacman's keyring (/etc/pacman.d/gnupg) is missing or does not hold the StellarMate key. The setup does not change the keyring. Packages that are already installed are used as they are; a package that is missing cannot be installed until the keyring is restored."
+fi
 
 # Install system package requirements (Arch/SMOS)
 # libcamera 0.7.1+ uses pybind11 smart_holder — incompatible with picamera2 from pip.

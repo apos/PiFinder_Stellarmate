@@ -339,6 +339,8 @@ class PiFinderMountBridge : public INDI::DefaultDevice
         // points") gives no idea WHICH star is currently being attempted, or
         // which ones actually got synced by the end - CURRENT_NAME mirrors
         // the star name for m_alignPointNames[m_alignPointIndex] (empty
+    // Lowest altitude the running alignment slew may report (see gotoAlignPoint()).
+    double m_alignSlewFloorDeg { -90.0 };
         // string if PiFinder's own catalog had no name for it), updated
         // every time gotoAlignPoint() fires a new point. SYNCED_NAMES is a
         // comma-separated, growing list of every point's name that actually
@@ -513,7 +515,9 @@ class PiFinderMountBridge : public INDI::DefaultDevice
         // own (not just via sendMountCoordsSafe()) in case a future caller
         // needs to check without necessarily sending anything.
         bool isAboveHorizon(double ra, double dec, double &outAltitude, double *outAzimuth = nullptr);
-        bool sendMountCoordsSafe(double ra, double dec, const char *coordSetName);
+        // allowBelowHorizon: only for ONE explicit Sync the user confirmed (ARM_SYNC_BELOW_HORIZON, #834 step 6); everything else,
+        // also the checks on the numbers themselves, stays as it was. Default false = every existing caller unchanged.
+        bool sendMountCoordsSafe(double ra, double dec, const char *coordSetName, bool allowBelowHorizon = false);
 
         // Auto-correct only fires off a position PiFinder itself reports as
         // a real, recent camera solve (via /api/status - see #79/#107 in
@@ -1080,6 +1084,14 @@ class PiFinderMountBridge : public INDI::DefaultDevice
         long m_holdStartTime = 0;
         bool m_gotoDuringHold = false;
         static constexpr int REPEAT_WARNING_SEC = 45;
+        // #834 step 6: "Sync anyway" below the horizon. Off by default, never saved; switched on by the Control Center after the
+        // user confirmed, valid for ARM_SYNC_BELOW_HORIZON_SEC and for one Sync to explicit coordinates, then off again.
+        ISwitchVectorProperty ArmSyncBelowHorizonSP;
+        ISwitch ArmSyncBelowHorizonS[1];
+        double m_syncBelowHorizonArmedAt = 0.0;
+        static constexpr double ARM_SYNC_BELOW_HORIZON_SEC = 60.0;
+        bool takeSyncBelowHorizonArm();
+        void disarmSyncBelowHorizon();
         ISwitchVectorProperty RepositionConfirmSP;
         ISwitch RepositionConfirmS[2];
         enum { REPOSITION_CONFIRM_YES, REPOSITION_CONFIRM_NO };

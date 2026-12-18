@@ -1022,6 +1022,10 @@ bool PiFinderMountBridge::initProperties()
     IUFillTextVector(&AlignProgressTP, AlignProgressT, 2, getDeviceName(), "ALIGN_PROGRESS_NAMES",
                        "Alignment progress (names)", "Main Control", IP_RO, 60, IPS_IDLE);
 
+    IUFillSwitch(&ArmSyncBelowHorizonS[0], "ARM_SYNC_BELOW_HORIZON", "Allow one Sync below the horizon", ISS_OFF);
+    IUFillSwitchVector(&ArmSyncBelowHorizonSP, ArmSyncBelowHorizonS, 1, getDeviceName(), "ARM_SYNC_BELOW_HORIZON_P",
+                       "Sync below the horizon (one time)", "Main Control", IP_RW, ISR_NOFMANY, 0, IPS_IDLE);
+
     IUFillSwitch(&RepositionConfirmS[REPOSITION_CONFIRM_YES], "REPOSITION_CONFIRM_YES", "Adopt new position", ISS_OFF);
     IUFillSwitch(&RepositionConfirmS[REPOSITION_CONFIRM_NO], "REPOSITION_CONFIRM_NO", "Revert to Push-To", ISS_OFF);
     IUFillSwitchVector(&RepositionConfirmSP, RepositionConfirmS, 2, getDeviceName(), "REPOSITION_CONFIRM",
@@ -1240,6 +1244,7 @@ bool PiFinderMountBridge::updateProperties()
         defineProperty(&PiFinderOrientationTP);
         defineProperty(&ShadowSyncSP);
         defineProperty(&RepositionConfirmSP);
+        defineProperty(&ArmSyncBelowHorizonSP);
         defineProperty(&ExternalHoldSP);
         defineProperty(&ExternalHoldReasonTP);
         defineProperty(&ExternalHoldSeenNP);
@@ -1343,6 +1348,7 @@ bool PiFinderMountBridge::updateProperties()
         deleteProperty(PiFinderOrientationTP.name);
         deleteProperty(ShadowSyncSP.name);
         deleteProperty(RepositionConfirmSP.name);
+        deleteProperty(ArmSyncBelowHorizonSP.name);
         deleteProperty(ExternalHoldSP.name);
         deleteProperty(ExternalHoldReasonTP.name);
         deleteProperty(ExternalHoldSeenNP.name);
@@ -3170,7 +3176,24 @@ void PiFinderMountBridge::publishSkyPanelExtras(bool havePiFinderPosition, doubl
     publishTargetHorizon(HeldTargetHorizonStatusNP, HeldTargetHorizonStatusN, haveHeld, heldRA, heldDec);
 }
 
-bool PiFinderMountBridge::sendMountCoordsSafe(double ra, double dec, const char *coordSetName)
+bool PiFinderMountBridge::takeSyncBelowHorizonArm()
+{
+    // True once for a still valid arm, and the arm is gone afterwards (used or not valid any more).
+    const bool valid = m_syncBelowHorizonArmedAt > 0.0 && nowEpochSeconds() - m_syncBelowHorizonArmedAt <= ARM_SYNC_BELOW_HORIZON_SEC;
+    if (m_syncBelowHorizonArmedAt > 0.0)
+        disarmSyncBelowHorizon();
+    return valid;
+}
+
+void PiFinderMountBridge::disarmSyncBelowHorizon()
+{
+    m_syncBelowHorizonArmedAt = 0.0;
+    IUResetSwitch(&ArmSyncBelowHorizonSP);
+    ArmSyncBelowHorizonSP.s = IPS_IDLE;
+    IDSetSwitch(&ArmSyncBelowHorizonSP, nullptr);
+}
+
+bool PiFinderMountBridge::sendMountCoordsSafe(double ra, double dec, const char *coordSetName, bool allowBelowHorizon)
 {
     // Every command to the mount passes here. A coordinate that cannot exist (seen live on the OnStep: Dec 113.5, RA 31.5 h) is a bug
     // somewhere upstream: it is refused loudly, never "corrected", never sent.
@@ -3182,7 +3205,13 @@ bool PiFinderMountBridge::sendMountCoordsSafe(double ra, double dec, const char 
     }
 
     double altitude = 90.0;
-    if (!isAboveHorizon(ra, dec, altitude))
+    if (!isAboveHorizon(ra, dec, altitude) && allowBelowHorizon && strcmp(coordSetName, "SYNC") == 0)
+    {
+        LOGF_WARN("Sending RA %.4fh / DEC %.4f deg (SYNC) to the mount although it is %.1f degrees below the horizon safety "
+                  "margin (%.1f): the user confirmed this one Sync. The mount does not move.",
+                  ra, dec, altitude, HORIZON_SAFETY_MARGIN_DEG);
+    }
+    else if (!isAboveHorizon(ra, dec, altitude))
     {
         LOGF_ERROR("Refusing to send RA %.4fh / DEC %.4f deg (%s) to the mount - %.1f degrees below the "
                    "horizon safety margin (%.1f). This coordinate is not being forwarded.",
@@ -4481,6 +4510,14 @@ bool PiFinderMountBridge::gotoAlignPoint(size_t index)
     applySlewRateForDrift(m_client->getMountRADE(mountRA, mountDec)
                                ? angularSeparationArcmin(ra, dec, mountRA, mountDec)
                                : SLEW_RATE_LOG_MAX_ARCMIN);
+    // How low this slew may go: the horizon margin, or lower only as far as the mount already stands at the start.
+    m_alignSlewFloorDeg = HORIZON_SAFETY_MARGIN_DEG;
+    double startAltitude = 90.0;
+    if (m_client->getMountRADE(mountRA, mountDec))
+    {
+        isAboveHorizon(mountRA, mountDec, startAltitude);
+        m_alignSlewFloorDeg = std::min(m_alignSlewFloorDeg, startAltitude - 1.0);
+    }
     if (!sendMountCoordsSafe(ra, dec, "TRACK"))
     {
         LOGF_ERROR("Multi-Point Alignment: failed to send Goto for point %zu/%zu (RA %.4fh, DEC %.4f deg).",
@@ -4686,6 +4723,22 @@ void PiFinderMountBridge::handleMultiPointAlignment()
 
         case AlignState::SLEWING:
         {
+            // Only the target is checked before a GoTo; the way there is the mount's own. A mount with a badly wrong
+            // alignment can pass below the horizon on it: stop as soon as it reports that.
+            double slewRA = 0.0, slewDec = 0.0, slewAltitude = 90.0;
+            if (m_client->isMountSlewing() && m_client->getMountRADE(slewRA, slewDec))
+            {
+                isAboveHorizon(slewRA, slewDec, slewAltitude);
+                if (slewAltitude < m_alignSlewFloorDeg)
+                {
+                    LOGF_ERROR("Multi-Point Alignment: on the way to point %zu/%zu the mount reports %.0f deg altitude - "
+                               "below the horizon. Stopping it. Check where the telescope really points, clear the mount's "
+                               "alignment points and Sync again with the telescope above the horizon.",
+                               m_alignPointIndex + 1, m_alignPoints.size(), slewAltitude);
+                    stopMultiPointAlignment("mount below the horizon during the slew");
+                    break;
+                }
+            }
             if (!m_client->isMountSlewing())
             {
                 m_alignSettleTicksRemaining = SETTLE_TICKS;
@@ -5057,7 +5110,8 @@ bool PiFinderMountBridge::ISNewSwitch(const char *dev, const char *name, ISState
             {
                 // See SyncToCoordsNP's own header comment - whatever was last
                 // written there, no freshness/source judgment made here.
-                if (sendMountCoordsSafe(SyncToCoordsN[SYNC_TO_COORDS_RA].value, SyncToCoordsN[SYNC_TO_COORDS_DEC].value, "SYNC"))
+                if (sendMountCoordsSafe(SyncToCoordsN[SYNC_TO_COORDS_RA].value, SyncToCoordsN[SYNC_TO_COORDS_DEC].value, "SYNC",
+                                        takeSyncBelowHorizonArm()))
                 {
                     LOGF_INFO("Manual SYNC to explicit coords sent to mount (RA %.4fh, DEC %.4f deg).",
                               SyncToCoordsN[SYNC_TO_COORDS_RA].value, SyncToCoordsN[SYNC_TO_COORDS_DEC].value);
@@ -5278,6 +5332,23 @@ bool PiFinderMountBridge::ISNewSwitch(const char *dev, const char *name, ISState
             AlignDirectionSP.s = IPS_OK;
             IDSetSwitch(&AlignDirectionSP, nullptr);
             saveConfig(true, AlignDirectionSP.name);
+            return true;
+        }
+
+        if (strcmp(name, ArmSyncBelowHorizonSP.name) == 0)
+        {
+            // Arms (or disarms) the next Sync to explicit coordinates. Nothing is sent here.
+            IUUpdateSwitch(&ArmSyncBelowHorizonSP, states, names, n);
+            if (ArmSyncBelowHorizonS[0].s == ISS_ON)
+            {
+                m_syncBelowHorizonArmedAt = nowEpochSeconds();
+                ArmSyncBelowHorizonSP.s = IPS_BUSY;
+                LOGF_WARN("One Sync below the horizon is allowed for the next %.0f s (confirmed by the user).",
+                          ARM_SYNC_BELOW_HORIZON_SEC);
+                IDSetSwitch(&ArmSyncBelowHorizonSP, nullptr);
+            }
+            else
+                disarmSyncBelowHorizon();
             return true;
         }
 

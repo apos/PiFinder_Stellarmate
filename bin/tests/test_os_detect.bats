@@ -96,3 +96,17 @@ setup() {
     run os_pacman_atomic_updates_enabled "garbage"
     [ "$status" -eq 0 ]
 }
+
+@test "os_pacman_output_has_keyring_problem: the message of an empty keyring (#851)" {
+    run os_pacman_output_has_keyring_problem "warning: Public keyring not found; have you run 'pacman-key --init'?
+error: smos: key \"320758E60CC6CF30A2B69EA1856A39ADD7E519F4\" is unknown
+error: keyring is not writable"
+    [ "$status" -eq 0 ]
+}
+
+@test "os_pacman_output_has_keyring_problem: a normal sync is no problem" {
+    run os_pacman_output_has_keyring_problem ":: Synchronizing package databases...
+ core is up to date
+ smos is up to date"
+    [ "$status" -ne 0 ]
+}

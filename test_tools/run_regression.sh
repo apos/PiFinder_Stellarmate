@@ -56,7 +56,7 @@ offline() {
     # some of the others press GPIO keys, restart PiFinder or move a mount.
     for f in alignment_hold bridge_binding bridge_link_before_connect bridge_needs_mount control_host_guard control_host_criterion indiserver_health sky_from_client bridge_restart_fifo clock_server readiness_watchdog_survives_reset clock_status cold_profile_autostart compat_check coupling_off_respected \
         driver_port_order driver_stdout driver_watch ekos_session field_problem gsc_sim gsc_sim_mount_server lx200_reconnect mount_silence patch_drift_check \
-        live_targets mpa_real_mounts cc_auth_cache pfsm_bridge_status pfsm_control_center pfsm_version pifinder_key_codes pifinder_sky_follow pifinder_sky_renderer set_position sky_math solver_arch_patch target_status webmanager_curl_timeout webmanager_profile_restore catalog_images smos_update_guard extra_packages smos_staged cc_reattach solve_health webmanager_remote_entry control_host_findings gsc_sim_control_host control_host_client_duplicates ekos_profile; do
+        live_targets mpa_real_mounts cc_auth_cache pfsm_bridge_status pfsm_control_center pfsm_version pifinder_key_codes pifinder_sky_follow pifinder_sky_renderer set_position sky_math solver_arch_patch target_status webmanager_curl_timeout webmanager_profile_restore catalog_images smos_update_guard extra_packages smos_staged cc_reattach solve_health webmanager_remote_entry control_host_findings gsc_sim_control_host control_host_client_duplicates control_host_write_path control_host_sync_below_horizon control_host_status ekos_profile; do
         run "${f}_test" 300 "$PY" "test_tools/${f}_test.py"
     done
     # bats-core is a git submodule that the setup's install/update path does not fetch (developer tooling only), so a device that
@@ -87,7 +87,7 @@ driver() {
         fi
     done
     local t
-    for t in bridge_late_mount bridge_switch_mount bridge_off_stops_slew onstep_controller onstep_usb_alignment park_home_controller_goto mpa_onstep solve_trust_model_alignment lx200_stale_reply bridge_origin_target_warning bridge_landing_correction bridge_push_to_hand_move bridge_set_position bridge_connect_without_mount; do
+    for t in bridge_late_mount bridge_switch_mount bridge_off_stops_slew onstep_controller onstep_usb_alignment park_home_controller_goto mpa_onstep solve_trust_model_alignment lx200_stale_reply bridge_origin_target_warning bridge_landing_correction bridge_push_to_hand_move bridge_set_position bridge_sync_below_horizon bridge_connect_without_mount; do
         run "${t}_test" 600 "$PY" "test_tools/${t}_test.py"
     done
 }
