@@ -163,7 +163,7 @@ Position travels over the LX200 server (port 4030). Everything else the drivers 
 
 | Endpoint | Used by | Purpose | In stock PiFinder 2.6.4 |
 |---|---|---|---|
-| `/api/status` | Mount Bridge | solve source, last successful solve, camera position | yes |
+| `/api/status` | Mount Bridge | solve source, last successful solve, camera position, observer location; after a PiFinder Align also the align time and position | yes; the align fields are a PFSM patch |
 | `/api/current_target` | PiFinder LX200, Mount Bridge | target chosen on the PiFinder screen | PFSM patch |
 | `/api/hardware_status` | PiFinder LX200 | camera and IMU presence, load | PFSM patch |
 | `/api/orientation_status`, `/api/set_mount_type` | Mount Bridge | mount type and screen direction, both ways | PFSM patch |
@@ -178,6 +178,53 @@ listens on 8080. The patches are listed in
 under [`diffs/`](https://github.com/apos/PiFinder_Stellarmate/tree/dev/diffs). The LX200 server and `/api/status` are part of
 stock PiFinder, so position and Goto should work there; the other functions need the patches. The drivers have not been run
 against an unpatched PiFinder.
+
+#### The calls in time order
+
+Two channels lead to PiFinder: the LX200 server on port 4030 (position and push-to target) and the web API (everything in the table above).
+The diagram shows who calls what, and how often. Each web call goes to port 8080 first and to port 80 when nothing listens on 8080.
+
+```mermaid
+sequenceDiagram
+  participant L as PiFinder LX200
+  participant B as Mount Bridge
+  participant S as PiFinder Simulator
+  participant P as PiFinder LX200 server
+  participant W as PiFinder web API
+  Note over L,W: Always running
+  loop every polling cycle of PiFinder LX200
+    L->>P: :GR# and :GD# (position)
+    L->>W: GET /api/current_target (this PiFinder only, 127.0.0.1)
+  end
+  loop every 20 seconds
+    L->>W: GET /api/hardware_status
+  end
+  loop every 2 seconds
+    B->>W: GET /api/orientation_status
+    B->>W: POST /api/set_mount_type (only when the mount type changed)
+    B->>W: GET /api/status (is the solve fresh and from the camera)
+  end
+  Note over L,W: A push-to in Goto-Forward mode
+  L->>P: :Sr# and :Sd# (target, each answered with 1)
+  loop while Goto-Forward is on, every 2 seconds
+    B->>W: POST /api/keep_awake
+    B->>W: GET /api/status (fresh camera solve)
+  end
+  opt on a new phase or attempt, and every 3 seconds while hands off
+    B->>W: POST /api/bridge_positioning (phase, attempt, residual, distance to go)
+  end
+  Note over L,W: Only when asked for
+  B->>W: GET /api/status (align time and position after a PiFinder Align)
+  B->>W: GET /api/nearby_bright_stars (Multi-Point Alignment)
+  S->>W: GET /api/nearby_bright_stars (once at start, safe start position)
+```
+
+Notes on the diagram:
+
+1. A failed call does not stop a driver. After a failure the Bridge waits before it calls again: 30 seconds for `/api/bridge_positioning` and 5 seconds for `/api/status` and `/api/orientation_status`, so that a slow PiFinder cannot block the driver's single event loop.
+2. `/api/keep_awake` is sent during Goto-Forward and during an alignment run. A sleeping PiFinder takes a picture only about every 30 seconds, which would delay every fresh solve.
+3. `/api/current_target` is read from `127.0.0.1` only, so PiFinder LX200 sees the target chosen on the PiFinder screen only when PiFinder runs on the same computer as the driver. `/api/hardware_status` uses the configured device address.
+4. `/api/bridge_positioning` is not sent while the Bridge is idle, and a waiting phase is reported to PiFinder as holding.
 
 ### 3.3 One push-to with Goto-Forward
 
