@@ -26,29 +26,29 @@ values every INDI client can read and write), and two of them also talk to the P
 
 ```mermaid
 flowchart LR
-  subgraph pf["PiFinder software"]
-    pos["pos_server.py<br/>LX200 server, port 4030"]
-    api["Web API<br/>port 8080 or 80"]
+  subgraph pf[PiFinder software]
+    pos[pos_server.py<br/>LX200 server - port 4030]
+    api[Web API<br/>port 8080 or 80]
   end
-  subgraph srv["indiserver, port 7624"]
-    lx["PiFinder LX200"]
-    br["PiFinder Mount Bridge"]
-    mt["Mount driver<br/>e.g. LX200 OnStep"]
-    sim["PiFinder Simulator<br/>tests only"]
+  subgraph srv[indiserver - port 7624]
+    lx[PiFinder LX200]
+    br[PiFinder Mount Bridge]
+    mt[Mount driver<br/>e.g. LX200 OnStep]
+    sim[PiFinder Simulator<br/>tests only]
   end
-  clients["KStars, Ekos,<br/>StellarMate app"]
-  ss["SkySafari driver"]
-  real[("Real mount")]
-  pos <-->|"LX200 commands"| lx
-  api -- "status, target, hardware" --> lx
-  api <-->|"status, orientation,<br/>keep awake"| br
-  lx -. "position, target" .-> br
-  br -- "Sync, Goto" --> mt
-  mt -. "position, target" .-> br
+  clients[KStars - Ekos - StellarMate app]
+  ss[SkySafari driver]
+  real[(Real mount)]
+  pos -- "LX200 commands" --- lx
+  api -- "status - target - hardware" --- lx
+  api -- "status - orientation - keep awake" --- br
+  lx -. position and target .-> br
+  br -- "Sync - Goto" --> mt
+  mt -. position and target .-> br
   mt --- real
-  clients <--> srv
-  ss -. "reads position" .-> lx
-  sim -. "reads mount position" .-> mt
+  clients --- srv
+  ss -. reads position .-> lx
+  sim -. reads mount position .-> mt
 ```
 
 Solid lines are direct connections, dotted lines are INDI property reads (the receiver "snoops" the property of another
@@ -237,12 +237,12 @@ the Web Manager's `indiserver` as a remote host.
 
 ```mermaid
 flowchart LR
-  sim["PiFinder Simulator<br/>sky truth"] -. "position" .-> inj["pifinder_truth_injector.py"]
-  inj -- "POST /api/fake_solve" --> pf["PiFinder software"]
-  pf --> lx["PiFinder LX200"]
-  lx -.-> br["Mount Bridge"]
-  br --> tel["Telescope Simulator<br/>stands for the mount"]
-  tel -. "follows during a slew" .-> sim
+  sim[PiFinder Simulator<br/>sky truth] -. position .-> inj[pifinder_truth_injector.py]
+  inj -- "POST /api/fake_solve" --> pf[PiFinder software]
+  pf --> lx[PiFinder LX200]
+  lx -.-> br[Mount Bridge]
+  br --> tel[Telescope Simulator<br/>stands for the mount]
+  tel -. follows during a slew .-> sim
   br -- "Shadow Sync" --> sim
 ```
 
