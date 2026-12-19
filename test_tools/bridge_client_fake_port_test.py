@@ -43,7 +43,8 @@ def stand_in(port, address, hits):
             pass
 
         def reply(self):
-            hits.append(self.path)
+            if "Python" not in str(self.headers.get("User-Agent")):     # the Control Center's own probe of 8081 is not the Bridge
+                hits.append(self.path)
             data = json.dumps({"solution": {"solve_source": "CAM", "last_solve_success": time.time() - 0.3, "RA": 10.0, "Dec": 40.0}}).encode()
             self.send_response(200)
             self.send_header("Content-Length", str(len(data)))
@@ -110,12 +111,14 @@ def main(argv):
 
     h81.clear()
     run_bridge(binary, "127.0.0.1")
+    print("   requests seen on 8081 in run 2:", h81)
     results.append(("2 this computer (127.0.0.1): port 8081 is never asked (%d requests)" % len(h81), len(h81) == 0))
 
     h80 = []
     s80 = stand_in(8080, "0.0.0.0", h80)
     h81.clear()
     run_bridge(binary, lan)
+    print("   run 3: 8080 saw", h80[:3], "8081 saw", h81)
     results.append(("3 another computer, 8080 answers: 8080 is asked (%d), 8081 never (%d)" % (len(h80), len(h81)), len(h80) > 0 and not h81))
     s80.shutdown()
     s81.shutdown()
