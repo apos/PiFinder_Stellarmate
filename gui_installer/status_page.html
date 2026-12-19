@@ -5505,7 +5505,7 @@ function applyFakeModeTileState(dotClass, subText) {
 // whichever of those two is on; recomputed here from the two tiles it
 // depends on whenever either changes.
 // ---- GSC simulation tile (begin) ----
-const CLIENT_FAKE_HINT = 'The PiFinder Client is in Fake Mode and only shows test pictures, so there is no position from the sky. To go on, switch the PiFinder Client to Real Mode or to a simulation mode.';
+const CLIENT_FAKE_HINT = 'The PiFinder Client is in Fake Mode: it shows fixed test pictures, not the sky, so its positions are test values. For the real sky, switch the PiFinder Client to Real Mode. To test without a sky, use a simulation mode.';
 // "Real Hardware + GSC Simulation" (gui_installer/gsc_sim.py, #344): what the mode tile and its panel show for one
 // /api/gsc_sim_status value. Pure, so it is tested under node (test_tools/gsc_tile_test.js).
 function gscSimTileModel(s, clientFake) {
