@@ -77,9 +77,9 @@ ok(/await reseedFakeSolve\(\)/.test(noSolve), 'no solve: the mount position is i
 ok(!/Point it at stars/.test(noSolve), 'no solve: no longer sends the user away to point the camera at stars');
 ok(/not a camera solve/.test(noSolve), 'no solve: says plainly that this is an injected position, not a camera solve');
 
-// Control Host with a PiFinder Client in Fake Mode: "not answering" must say why, never look like a fault (the Bridge reads only 8080/80).
+// Control Host with a PiFinder Client in Fake Mode: "not answering" must say why, never look like a fault (no sky position comes from a Fake Mode client).
 m = T.gscSimTileModel({ available: true, running: true, state: 'waiting', landings }, true);
-ok(m.pending && m.sub === 'waiting for PiFinder' && m.note === T.CLIENT_FAKE_HINT && /Fake Mode/.test(m.note) && !/not answering/.test(m.note), 'client in Fake Mode: the note says so instead of "not answering"');
+ok(m.pending && m.sub === 'waiting for PiFinder' && m.note === T.CLIENT_FAKE_HINT && /Fake Mode/.test(m.note) && /Real Mode or to a simulation mode/.test(m.note) && !/read only|8081/.test(m.note) && !/not answering/.test(m.note), 'client in Fake Mode: the note says so instead of "not answering"');
 m = T.gscSimTileModel({ available: true, running: true, state: 'waiting', landings }, false);
 ok(/not answering/.test(m.note), 'no Fake Mode client: the old note stays');
 m = T.gscSimTileModel({ available: true, running: true, state: 'waiting', landings });
