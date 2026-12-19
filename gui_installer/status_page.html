@@ -4480,10 +4480,16 @@ function refreshRemoteClientStatus() {
   return fetch('/api/client_status', { method: 'POST', cache: 'no-store' }).then(r => r.json()).then(d => {
     remoteClientStatus = (d && d.success && d.status && d.status.success) ? d.status : null;
     updateRealHardwareTile();
+    if (gscSimLast) applyGscSim(gscSimLast);
+    if (_lastDriftArgs) updateDriftBadge(..._lastDriftArgs);
   }).catch(() => { remoteClientStatus = null; });
 }
 // The mode of the PiFinder Client ('real', 'fake', 'none') when it said so, else null.
 function remoteClientMode() { return remoteClientStatus ? (remoteClientStatus.mode || null) : null; }
+// True on a Control Host whose PiFinder Client runs in Fake Mode (port 8081). The Mount Bridge reads only the real PiFinder service
+// (port 8080, then 80), so it cannot follow a Fake Mode client: the messages "PiFinder is not answering" and "waiting for solve"
+// would be misread as a fault. Never true on a Host or Client alone.
+function clientInFakeMode() { return isControlHostRole() && remoteClientMode() === 'fake'; }
 
 // Control host only - this device's OWN local PiFinder service state,
 // independent of the mirrored remote PiFinder shown in #pifinder-status-line
@@ -5499,9 +5505,10 @@ function applyFakeModeTileState(dotClass, subText) {
 // whichever of those two is on; recomputed here from the two tiles it
 // depends on whenever either changes.
 // ---- GSC simulation tile (begin) ----
+const CLIENT_FAKE_HINT = 'The PiFinder Client runs in Fake Mode (port 8081). The Mount Bridge and the simulation read only the real PiFinder service, not Fake Mode. Switch the PiFinder Client back to Real Mode.';
 // "Real Hardware + GSC Simulation" (gui_installer/gsc_sim.py, #344): what the mode tile and its panel show for one
 // /api/gsc_sim_status value. Pure, so it is tested under node (test_tools/gsc_tile_test.js).
-function gscSimTileModel(s) {
+function gscSimTileModel(s, clientFake) {
   const off = { on: false, pending: false, locked: false, dot: 'dot-white', chips: [], landing: '', note: '' };
   if (!s) return Object.assign({}, off, { sub: 'checking\u2026' });
   if (!s.available) return Object.assign({}, off, { locked: true, sub: s.reason || 'not available on this device' });
@@ -5532,7 +5539,7 @@ function gscSimTileModel(s) {
         note: 'PiFinder was restarted, so Test Mode went off. It is being switched on again.' });
     case 'waiting':
       return Object.assign({}, off, { pending: true, dot: 'dot-yellow', sub: 'waiting for PiFinder', landing: landing,
-        note: 'PiFinder is not answering (restarting?). The simulation carries on when it is back.' });
+        note: clientFake ? CLIENT_FAKE_HINT : 'PiFinder is not answering (restarting?). The simulation carries on when it is back.' });
     default:
       return Object.assign({}, off, { sub: 'a simulated sky from the GSC catalogue, solved by the real solver' });
   }
@@ -5543,7 +5550,7 @@ let gscSimLast = null;
 let gscSimBusy = false;
 function applyGscSim(s) {
   gscSimLast = s;
-  const m = gscSimTileModel(s);
+  const m = gscSimTileModel(s, clientInFakeMode());
   const tile = document.getElementById('mode-tile-gsc');
   if (!tile) return;
   setHwDot(document.getElementById('mode-tile-gsc-dot'), 'status-dot ' + m.dot);
@@ -9228,6 +9235,8 @@ function updateDriftBadge(driftArcmin, threshold, driftState) {
     // The driver freezes the drift while PiFinder's solve is not fresh: say that. With a fresh solve it is something else.
     const waiting = noSolve || lastSolveSource !== 'CAM' || lastSolveSuccessAgeSec === null || lastSolveSuccessAgeSec > 3 || Date.now() - _driftNoSolveAt < 6000;
     document.getElementById('mb-drift-label').textContent = waiting ? 'waiting for solve' : 'Reconnecting…';
+    if (clientInFakeMode()) { document.getElementById('mb-drift-label').textContent = 'client in Fake Mode'; badge.title = CLIENT_FAKE_HINT; }
+    else badge.removeAttribute('title');
     badge.classList.add('mb-drift-reconnecting');
     return;
   }
