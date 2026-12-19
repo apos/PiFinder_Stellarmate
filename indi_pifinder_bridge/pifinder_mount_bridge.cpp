@@ -90,6 +90,18 @@ static bool nothingOn8080()
     return g_lastPiFinderResult == CURLE_COULDNT_CONNECT;
 }
 
+// Control Host (#834 step 7): the PiFinder Client answers on port 8081 while it runs in Fake Mode (its own PiFinder instance with
+// fake hardware; the real service on 8080 is stopped then). That port is tried last, only after 8080 refused the connection and
+// port 80 gave no answer, and only for a PiFinder on ANOTHER computer. A PiFinder Host or a PiFinder Client alone talks to
+// 127.0.0.1, never reaches this and behaves exactly as before.
+static bool piFinderHostIsRemote(const std::string &host)
+{
+    for (const char *local : {"127.", "localhost", "::1", "[::1]"})
+        if (host.rfind(local, 0) == 0)
+            return false;
+    return !host.empty();
+}
+
 // Single-threaded INDI driver (TimerHit callback style) - no explicit
 // curl_global_init() needed, curl_easy_init() does it lazily on first use.
 bool httpPostMountType(const std::string &url, const std::string &mountType)
@@ -600,8 +612,10 @@ bool fetchFreshPiFinderPosition(double maxAgeSeconds, const std::string &piFinde
     const bool ok =
         httpGetPiFinderFreshCamPosition("http://" + piFinderHost + ":8080/api/status", maxAgeSeconds, ra, dec,
                                          &primaryHttpFailed, solveEpochOut) ||
-        (nothingOn8080() && httpGetPiFinderFreshCamPosition("http://" + piFinderHost + "/api/status", maxAgeSeconds, ra, dec,
-                                         &fallbackHttpFailed, solveEpochOut));
+        (nothingOn8080() && (httpGetPiFinderFreshCamPosition("http://" + piFinderHost + "/api/status", maxAgeSeconds, ra, dec,
+                                         &fallbackHttpFailed, solveEpochOut) ||
+                                      (piFinderHostIsRemote(piFinderHost) && httpGetPiFinderFreshCamPosition("http://" + piFinderHost + ":8081/api/status", maxAgeSeconds, ra, dec,
+                                         &fallbackHttpFailed, solveEpochOut))));
 
     s_lastFailureTime = (!ok && primaryHttpFailed && fallbackHttpFailed) ? now : 0;
     return ok;
@@ -812,7 +826,8 @@ bool isPiFinderSolveFresh(double maxAgeSeconds, const std::string &piFinderHost)
     std::string solveSource;
     double lastSolveSuccess = 0.0;
     const bool ok = httpGetPiFinderSolveStatus("http://" + piFinderHost + ":8080/api/status", solveSource, lastSolveSuccess) ||
-                    (nothingOn8080() && httpGetPiFinderSolveStatus("http://" + piFinderHost + "/api/status", solveSource, lastSolveSuccess));
+                    (nothingOn8080() && (httpGetPiFinderSolveStatus("http://" + piFinderHost + "/api/status", solveSource, lastSolveSuccess) ||
+                                      (piFinderHostIsRemote(piFinderHost) && httpGetPiFinderSolveStatus("http://" + piFinderHost + ":8081/api/status", solveSource, lastSolveSuccess))));
     if (!ok || solveSource != "CAM" || lastSolveSuccess <= 0.0)
         return false;
 
@@ -1450,7 +1465,8 @@ void PiFinderMountBridge::syncMountTypeToPiFinder()
     // gui_installer status page already uses for its OLED mirror.
     const std::string piFinderHost = textOf(SettingsT[PIFINDER_HTTP_HOST]);
     if (httpPostMountType("http://" + piFinderHost + ":8080/api/set_mount_type", mountType) ||
-        (nothingOn8080() && httpPostMountType("http://" + piFinderHost + "/api/set_mount_type", mountType)))
+        (nothingOn8080() && (httpPostMountType("http://" + piFinderHost + "/api/set_mount_type", mountType) ||
+                                      (piFinderHostIsRemote(piFinderHost) && httpPostMountType("http://" + piFinderHost + ":8081/api/set_mount_type", mountType)))))
     {
         LOGF_INFO("Mount type '%s' pushed to PiFinder.", mountType.c_str());
         m_lastSyncedMountType = mountType;
@@ -1466,7 +1482,8 @@ void PiFinderMountBridge::keepPiFinderAwake()
     // mechanism existed.
     const std::string piFinderHost = textOf(SettingsT[PIFINDER_HTTP_HOST]);
     httpPostKeepAwake("http://" + piFinderHost + ":8080/api/keep_awake") ||
-        (nothingOn8080() && httpPostKeepAwake("http://" + piFinderHost + "/api/keep_awake"));
+        (nothingOn8080() && (httpPostKeepAwake("http://" + piFinderHost + "/api/keep_awake") ||
+                                      (piFinderHostIsRemote(piFinderHost) && httpPostKeepAwake("http://" + piFinderHost + ":8081/api/keep_awake"))));
 }
 
 void PiFinderMountBridge::syncOrientationStatus()
@@ -1493,7 +1510,8 @@ void PiFinderMountBridge::syncOrientationStatus()
     const std::string piFinderHost = textOf(SettingsT[PIFINDER_HTTP_HOST]);
     const bool gotOrientation =
         httpGetPiFinderOrientation("http://" + piFinderHost + ":8080/api/orientation_status", piFinderMountType, screenDirection) ||
-        (nothingOn8080() && httpGetPiFinderOrientation("http://" + piFinderHost + "/api/orientation_status", piFinderMountType, screenDirection));
+        (nothingOn8080() && (httpGetPiFinderOrientation("http://" + piFinderHost + "/api/orientation_status", piFinderMountType, screenDirection) ||
+                                      (piFinderHostIsRemote(piFinderHost) && httpGetPiFinderOrientation("http://" + piFinderHost + ":8081/api/orientation_status", piFinderMountType, screenDirection))));
     s_lastOrientationFailureTime = gotOrientation ? 0 : nowOrientation;
     if (!gotOrientation)
         return; // PiFinder unreachable this tick - leave the last-known values/state showing rather than blank them
@@ -1859,7 +1877,8 @@ void PiFinderMountBridge::publishPositioningStatus()
             // PiFinder's title bar has nothing to say about WAITING; to it that is the same as holding.
             const char *told = std::strcmp(phase, "WAITING") == 0 ? "HOLDING" : phase;
             const bool ok = httpPostPositioning("http://" + host + ":8080/api/bridge_positioning", told, attempt, attemptsMax, residual, toGoDeg) ||
-                            (nothingOn8080() && httpPostPositioning("http://" + host + "/api/bridge_positioning", told, attempt, attemptsMax, residual, toGoDeg));
+                            (nothingOn8080() && (httpPostPositioning("http://" + host + "/api/bridge_positioning", told, attempt, attemptsMax, residual, toGoDeg) ||
+                                      (piFinderHostIsRemote(host) && httpPostPositioning("http://" + host + ":8081/api/bridge_positioning", told, attempt, attemptsMax, residual, toGoDeg))));
             s_lastFailure = ok ? 0.0 : now;
             if (ok)
             {
@@ -2235,7 +2254,8 @@ void PiFinderMountBridge::handlePiFinderAlignSync()
     const std::string piFinderHost = textOf(SettingsT[PIFINDER_HTTP_HOST]);
     const bool haveAlign =
         httpGetPiFinderAlignEvent("http://" + piFinderHost + ":8080/api/status", alignTime, alignRA, alignDec) ||
-        (nothingOn8080() && httpGetPiFinderAlignEvent("http://" + piFinderHost + "/api/status", alignTime, alignRA, alignDec));
+        (nothingOn8080() && (httpGetPiFinderAlignEvent("http://" + piFinderHost + "/api/status", alignTime, alignRA, alignDec) ||
+                                      (piFinderHostIsRemote(piFinderHost) && httpGetPiFinderAlignEvent("http://" + piFinderHost + ":8081/api/status", alignTime, alignRA, alignDec))));
     if (!haveAlign)
         return;
 
@@ -2948,7 +2968,8 @@ bool PiFinderMountBridge::resolveObserverLocation(double &lat, double &lon)
     {
         const std::string piFinderHost = textOf(SettingsT[PIFINDER_HTTP_HOST]);
         known = httpGetPiFinderLocation("http://" + piFinderHost + ":8080/api/status", la, lo) ||
-                (nothingOn8080() && httpGetPiFinderLocation("http://" + piFinderHost + "/api/status", la, lo));
+                (nothingOn8080() && (httpGetPiFinderLocation("http://" + piFinderHost + "/api/status", la, lo) ||
+                                      (piFinderHostIsRemote(piFinderHost) && httpGetPiFinderLocation("http://" + piFinderHost + ":8081/api/status", la, lo))));
         if (known)
             source = "PiFinder GPS";
     }
@@ -4555,8 +4576,10 @@ bool PiFinderMountBridge::fetchAlignmentCandidates(int count)
     const bool ok =
         httpGetNearbyBrightStars("http://" + piFinderHost + ":8080/api/nearby_bright_stars", radius, count, minAltitude,
                                   direction, m_alignPoints, m_alignPointNames, error) ||
-        (nothingOn8080() && httpGetNearbyBrightStars("http://" + piFinderHost + "/api/nearby_bright_stars", radius, count, minAltitude,
-                                  direction, m_alignPoints, m_alignPointNames, error));
+        (nothingOn8080() && (httpGetNearbyBrightStars("http://" + piFinderHost + "/api/nearby_bright_stars", radius, count, minAltitude,
+                                  direction, m_alignPoints, m_alignPointNames, error) ||
+                                      (piFinderHostIsRemote(piFinderHost) && httpGetNearbyBrightStars("http://" + piFinderHost + ":8081/api/nearby_bright_stars", radius, count, minAltitude,
+                                  direction, m_alignPoints, m_alignPointNames, error))));
     if (!ok)
     {
         LOGF_ERROR("Multi-Point Alignment: could not get candidate points from PiFinder (%s).", error.c_str());
@@ -5004,7 +5027,8 @@ bool PiFinderMountBridge::ISNewSwitch(const char *dev, const char *name, ISState
                 // HTTP-backed read instead of getPiFinderRADE()+isPiFinderSolveFresh() separately.
                 double piRA, piDec;
                 if (httpGetPiFinderFreshCamPosition("http://" + textOf(SettingsT[PIFINDER_HTTP_HOST]) + ":8080/api/status", SolveFreshnessMaxAgeN[0].value, piRA, piDec) ||
-                    (nothingOn8080() && httpGetPiFinderFreshCamPosition("http://" + textOf(SettingsT[PIFINDER_HTTP_HOST]) + "/api/status", SolveFreshnessMaxAgeN[0].value, piRA, piDec)))
+                    (nothingOn8080() && (httpGetPiFinderFreshCamPosition("http://" + textOf(SettingsT[PIFINDER_HTTP_HOST]) + "/api/status", SolveFreshnessMaxAgeN[0].value, piRA, piDec) ||
+                                      (piFinderHostIsRemote(textOf(SettingsT[PIFINDER_HTTP_HOST])) && httpGetPiFinderFreshCamPosition("http://" + textOf(SettingsT[PIFINDER_HTTP_HOST]) + ":8081/api/status", SolveFreshnessMaxAgeN[0].value, piRA, piDec)))))
                 {
                     if (sendMountCoordsSafe(piRA, piDec, "SYNC"))
                         LOGF_INFO("Synced mount to PiFinder's current position (RA %.4fh, DEC %.4f deg) on entering Goto-Forward.",
@@ -5219,7 +5243,8 @@ bool PiFinderMountBridge::ISNewSwitch(const char *dev, const char *name, ISState
                 const bool haveFreshCamPosition =
                     m_client->isReady() &&
                     (httpGetPiFinderFreshCamPosition("http://" + textOf(SettingsT[PIFINDER_HTTP_HOST]) + ":8080/api/status", SolveFreshnessMaxAgeN[0].value, piRA, piDec) ||
-                     (nothingOn8080() && httpGetPiFinderFreshCamPosition("http://" + textOf(SettingsT[PIFINDER_HTTP_HOST]) + "/api/status", SolveFreshnessMaxAgeN[0].value, piRA, piDec)));
+                     (nothingOn8080() && (httpGetPiFinderFreshCamPosition("http://" + textOf(SettingsT[PIFINDER_HTTP_HOST]) + "/api/status", SolveFreshnessMaxAgeN[0].value, piRA, piDec) ||
+                                      (piFinderHostIsRemote(textOf(SettingsT[PIFINDER_HTTP_HOST])) && httpGetPiFinderFreshCamPosition("http://" + textOf(SettingsT[PIFINDER_HTTP_HOST]) + ":8081/api/status", SolveFreshnessMaxAgeN[0].value, piRA, piDec)))));
                 if (!haveFreshCamPosition)
                 {
                     LOG_ERROR("Not ready, or no fresh PiFinder camera solve available - not sending a manual correction off a guess.");
@@ -5372,7 +5397,8 @@ bool PiFinderMountBridge::ISNewSwitch(const char *dev, const char *name, ISState
                 // separate, laggier INDI mirror.
                 double piRA, piDec;
                 if (httpGetPiFinderFreshCamPosition("http://" + textOf(SettingsT[PIFINDER_HTTP_HOST]) + ":8080/api/status", SolveFreshnessMaxAgeN[0].value, piRA, piDec) ||
-                    (nothingOn8080() && httpGetPiFinderFreshCamPosition("http://" + textOf(SettingsT[PIFINDER_HTTP_HOST]) + "/api/status", SolveFreshnessMaxAgeN[0].value, piRA, piDec)))
+                    (nothingOn8080() && (httpGetPiFinderFreshCamPosition("http://" + textOf(SettingsT[PIFINDER_HTTP_HOST]) + "/api/status", SolveFreshnessMaxAgeN[0].value, piRA, piDec) ||
+                                      (piFinderHostIsRemote(textOf(SettingsT[PIFINDER_HTTP_HOST])) && httpGetPiFinderFreshCamPosition("http://" + textOf(SettingsT[PIFINDER_HTTP_HOST]) + ":8081/api/status", SolveFreshnessMaxAgeN[0].value, piRA, piDec)))))
                 {
                     m_lastForwardedRA = piRA;
                     m_lastForwardedDec = piDec;
@@ -5416,7 +5442,8 @@ bool PiFinderMountBridge::ISNewSwitch(const char *dev, const char *name, ISState
                 // HTTP-backed read as the Yes branch above.
                 double piRA, piDec;
                 if (httpGetPiFinderFreshCamPosition("http://" + textOf(SettingsT[PIFINDER_HTTP_HOST]) + ":8080/api/status", SolveFreshnessMaxAgeN[0].value, piRA, piDec) ||
-                    (nothingOn8080() && httpGetPiFinderFreshCamPosition("http://" + textOf(SettingsT[PIFINDER_HTTP_HOST]) + "/api/status", SolveFreshnessMaxAgeN[0].value, piRA, piDec)))
+                    (nothingOn8080() && (httpGetPiFinderFreshCamPosition("http://" + textOf(SettingsT[PIFINDER_HTTP_HOST]) + "/api/status", SolveFreshnessMaxAgeN[0].value, piRA, piDec) ||
+                                      (piFinderHostIsRemote(textOf(SettingsT[PIFINDER_HTTP_HOST])) && httpGetPiFinderFreshCamPosition("http://" + textOf(SettingsT[PIFINDER_HTTP_HOST]) + ":8081/api/status", SolveFreshnessMaxAgeN[0].value, piRA, piDec)))))
                 {
                     // Same fix as the timeout path above (see its comment) -
                     // route through the normal SLEWING state so the existing
