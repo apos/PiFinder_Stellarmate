@@ -94,6 +94,7 @@ def run_bridge(binary, host, seconds=14):
                 server.wait(10)
             except subprocess.TimeoutExpired:
                 server.kill()
+            time.sleep(4)       # the driver processes end a moment after their indiserver
 
 
 def main(argv):
