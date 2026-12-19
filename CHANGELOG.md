@@ -7,7 +7,7 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ### Fixed
 
-- Control Host: while the PiFinder Client runs in Fake Mode, the mode line and the Real Hardware tile say so ("PiFinder Client in Fake Mode") also when a GSC simulation is switched on on the Control Host. Before, the GSC simulation hid it and the Real Hardware tile read "inactive while a simulation mode is on".
+- Control Host: while the PiFinder Client runs in Fake Mode, the GSC tile and the drift badge now say so ("The PiFinder Client is in Fake Mode and only shows test pictures, so there is no position from the sky. To go on, switch the PiFinder Client to Real Mode or to a simulation mode.") instead of "PiFinder is not answering" and "waiting for solve", which looked like a fault. Display only; a Host or a Client alone shows what it showed before.
 - Control Host: while the PiFinder Client runs in Fake Mode, the Mount Bridge cannot follow it (it reads only the real PiFinder service, port 8080 or 80, not Fake Mode on port 8081). The GSC tile and the drift badge now say that the client is in Fake Mode and to switch it back to Real Mode, instead of "PiFinder is not answering" and "waiting for solve", which looked like a fault. Display only; a Host or a Client alone shows what it showed before.
 
 ## [3.7.2] - 2026-12-17
