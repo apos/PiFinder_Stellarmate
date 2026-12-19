@@ -33,5 +33,8 @@ ok(/_noSolveProblem = data\.solve_health_supported/.test(html), 'the card follow
 ok(/waiting \? 'waiting for solve' : 'Reconnecting…'/.test(html), 'drift badge: "waiting for solve" when the solve is the reason');
 ok(/const gscButton = simRunning \? \[\]/.test(html), '"Start GSC simulation" (a toggle) is not offered while it runs');
 
+ok(/function clientInFakeMode\(\) \{ return isControlHostRole\(\) && remoteClientMode\(\) === 'fake'; \}/.test(html), 'the Fake Mode hint exists only for a Control Host');
+ok(/if \(clientInFakeMode\(\)\) \{ document.getElementById\('mb-drift-label'\).textContent = 'client in Fake Mode'/.test(html), 'drift badge: says the client is in Fake Mode');
+
 if (failed) { console.error(failed + ' failed'); process.exit(1); }
 console.log('all no-solve card tests passed');
