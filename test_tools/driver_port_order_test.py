@@ -40,6 +40,20 @@ class PortOrderTest(unittest.TestCase):
             guards = len(re.findall(r"&& nothingOn8080\(\)|nothingOn8080\(\) &&", text))
             self.assertEqual(guards, len(hits) // 2, "%s: every request on port 80 is guarded" % name)
 
+    def test_fake_mode_port_8081_last_and_only_for_another_computer(self):
+        """#834 step 7: the Bridge follows a PiFinder Client in Fake Mode (port 8081), without touching the other cases."""
+        text = (REPO / "indi_pifinder_bridge/pifinder_mount_bridge.cpp").read_text()
+        code = [l for l in text.split("\n") if not l.lstrip().startswith("//")]
+        via_80 = len(re.findall(r"nothingOn8080\(\) && \(?\w+\(", "\n".join(code)))
+        on_8081 = [l for l in code if ':8081/api/' in l]
+        self.assertGreater(len(on_8081), 10)
+        self.assertEqual(via_80, len(on_8081), "every request on 8081 hangs behind the one on port 80")
+        for line in on_8081:
+            self.assertIn("piFinderHostIsRemote(", line, "8081 only for a PiFinder on another computer: " + line.strip())
+        self.assertNotIn("8081", text.split("nothingOn8080()", 1)[0].split("static bool")[-1])
+        m = re.search(r"static bool piFinderHostIsRemote\(const std::string &host\)\s*\{(.*?)\n\}", text, re.S)
+        for local in ("127.", "localhost", "::1", "empty()"):
+            self.assertIn(local, m.group(1))
 
 if __name__ == "__main__":
     unittest.main()

@@ -87,7 +87,7 @@ driver() {
         fi
     done
     local t
-    for t in bridge_late_mount bridge_switch_mount bridge_off_stops_slew onstep_controller onstep_usb_alignment park_home_controller_goto mpa_onstep solve_trust_model_alignment lx200_stale_reply bridge_origin_target_warning bridge_landing_correction bridge_push_to_hand_move bridge_set_position bridge_sync_below_horizon bridge_connect_without_mount; do
+    for t in bridge_late_mount bridge_switch_mount bridge_off_stops_slew onstep_controller onstep_usb_alignment park_home_controller_goto mpa_onstep solve_trust_model_alignment lx200_stale_reply bridge_origin_target_warning bridge_landing_correction bridge_push_to_hand_move bridge_set_position bridge_sync_below_horizon bridge_connect_without_mount bridge_client_fake_port; do
         run "${t}_test" 600 "$PY" "test_tools/${t}_test.py"
     done
 }
