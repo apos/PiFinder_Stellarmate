@@ -9,8 +9,11 @@ indiserver (port 7684, its own HOME). Nothing running is touched, nothing of PiF
 
   no solve     stock answers the made-up value +00*00'01 for RA and DEC  -> EQUATORIAL_EOD_COORD is Alert: the Mount Bridge gets no position
   solved       a real position                                          -> the position as reported (state Idle or Ok, not Alert)
-  no pointing  the rare branch: stock answers 00:00:00 / +00*00'00      -> reported as it is (RA 0 h, Dec 0). The Mount Bridge ignores exactly
-                                                                           this position from a PiFinder that reports no solve (see "suspiciously close to RA0/Dec0")
+  no pointing  stock answers 00:00:00 / +00*00'00 (its TypeError branch: a solve object whose RA/Dec are None)
+                                                                        -> reported as it is (RA 0 h, Dec 0). How often a real stock PiFinder gets there is NOT
+                                                                           established: 300 s of a real stock v2.6.4 (fake hardware) answered only real positions
+                                                                           and, before the first solve, +00*00'01. The Mount Bridge does not use this position at
+                                                                           all (it reads /api/status): bridge_stock_client_test.py covers that side
 
 Needs the PiFinder checkout with the tag (PFSM_STOCK_PIFINDER, default ~/PiFinder) and its venv; without them it says so and ends with skip.
 """
@@ -114,7 +117,7 @@ def main(argv):
                 results.append(("solved: the position as reported (RA %.3f h, Dec %.2f deg), not Alert" % SOLVED, ok))
             else:
                 ok = bool(seen) and abs(ra) < 0.001 and abs(dec) < 0.001
-                results.append(("no pointing: RA 0 h / Dec 0 is reported as it is (the Mount Bridge ignores it)", ok))
+                results.append(("no pointing: RA 0 h / Dec 0 is reported as it is (what the Bridge does with a stock client: bridge_stock_client_test.py)", ok))
         for name, ok in results:
             print("%s %s" % ("ok  " if ok else "FAIL", name))
         return 0 if all(ok for _, ok in results) else 1
