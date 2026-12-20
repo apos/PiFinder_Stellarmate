@@ -4475,6 +4475,7 @@ function refreshRemotePifinderRoleChoice() {
 // location, solve, position) instead of probing ports 8080, 80 and 8081 on that computer. null = no answer (not a Control Host, a
 // PiFinder Host, or a client that does not know it yet): everything then works as before.
 let remoteClientStatus = null;
+let _stockShown = false;
 function refreshRemoteClientStatus() {
   if (!isControlHostRole() || !pifinderHost()) { remoteClientStatus = null; return Promise.resolve(); }
   return fetch('/api/client_status', { method: 'POST', cache: 'no-store' }).then(r => r.json()).then(d => {
@@ -4482,6 +4483,7 @@ function refreshRemoteClientStatus() {
     updateRealHardwareTile();
     if (gscSimLast) applyGscSim(gscSimLast);
     if (_lastDriftArgs) updateDriftBadge(..._lastDriftArgs);
+    if (clientIsStock() !== _stockShown) { _stockShown = clientIsStock(); refreshHardwareStatus(); }   // the hardware rows word it differently
   }).catch(() => { remoteClientStatus = null; });
 }
 // The mode of the PiFinder Client ('real', 'fake', 'none') when it said so, else null.
