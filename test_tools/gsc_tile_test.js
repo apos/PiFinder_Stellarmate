@@ -85,5 +85,11 @@ ok(/not answering/.test(m.note), 'no Fake Mode client: the old note stays');
 m = T.gscSimTileModel({ available: true, running: true, state: 'waiting', landings });
 ok(/not answering/.test(m.note), 'one device alone (no second argument): the old note stays');
 
+// A stock PiFinder as client (no Control Center): the simulation cannot reach it - locked, with the reason.
+m = T.gscSimTileModel({ available: true, running: false, landings }, false, true);
+ok(m.locked && !m.on && /stock PiFinder/.test(m.sub), 'stock PiFinder client: the GSC tile is locked and says why');
+m = T.gscSimTileModel({ available: true, running: false, landings }, false, false);
+ok(!m.locked, 'no stock client: the tile is not locked');
+
 if (failed) { console.error(failed + ' failed'); process.exit(1); }
 console.log('all GSC tile tests passed');
