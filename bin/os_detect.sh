@@ -77,6 +77,22 @@ os_package_name() {
         python-pillow:pacman) echo "python-pillow" ;;
         python-pillow:apt) echo "python3-pil" ;;
         python-pillow:nix) echo "python3Packages.pillow" ;;
+        # The PiFinder LX200 driver alone (stock PiFinder client script, bin/install_stock_pifinder_client.sh).
+        pkg-config:pacman) echo "pkgconf" ;;
+        pkg-config:apt) echo "pkg-config" ;;
+        pkg-config:nix) echo "pkg-config" ;;
+        libnova-dev:pacman) echo "libnova" ;;
+        libnova-dev:apt) echo "libnova-dev" ;;
+        libnova-dev:nix) echo "libnova" ;;
+        libcurl-dev:pacman) echo "curl" ;;
+        libcurl-dev:apt) echo "libcurl4-openssl-dev" ;;
+        libcurl-dev:nix) echo "curl" ;;
+        nlohmann-json:pacman) echo "nlohmann-json" ;;
+        nlohmann-json:apt) echo "nlohmann-json3-dev" ;;
+        nlohmann-json:nix) echo "nlohmann_json" ;;
+        indi-bin:pacman) echo "libindi" ;;
+        indi-bin:apt) echo "indi-bin" ;;
+        indi-bin:nix) echo "indilib" ;;
         *) echo "" ;;
     esac
 }

@@ -7,6 +7,7 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ### Added
 
+- Script for a stock PiFinder as PiFinder Client (`bin/install_stock_pifinder_client.sh`, concept step 7, issue #692): builds only the `PiFinder LX200` driver, writes its setting (TCP to the position server 127.0.0.1:4030) and one service that runs indiserver with it on port 7624; `remove` takes it away again. PiFinder's own files are not touched. Tests: `stock_client_script_test.py` (real run in a temporary HOME, driver reads PiFinder's unmodified position server) and `bin/tests/test_stock_client_script.bats`.
 - Regression test for a stock PiFinder's position server (`test_tools/stock_pos_server_test.py`, concept `single_install_and_standard_pifinder_client` step 6): PiFinder's own unmodified `pos_server.py` of v2.6.4 answers with a made-up solution, the `PiFinder LX200` driver reads it. No solve gives Alert (the made-up value `+00*00'01` is refused), a solve gives the position, the rare 00:00:00 answer is reported as it is.
 
 ### Fixed
