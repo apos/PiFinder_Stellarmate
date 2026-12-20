@@ -4475,6 +4475,7 @@ function refreshRemotePifinderRoleChoice() {
 // location, solve, position) instead of probing ports 8080, 80 and 8081 on that computer. null = no answer (not a Control Host, a
 // PiFinder Host, or a client that does not know it yet): everything then works as before.
 let remoteClientStatus = null;
+let _stockShown = false;
 function refreshRemoteClientStatus() {
   if (!isControlHostRole() || !pifinderHost()) { remoteClientStatus = null; return Promise.resolve(); }
   return fetch('/api/client_status', { method: 'POST', cache: 'no-store' }).then(r => r.json()).then(d => {
@@ -4482,6 +4483,7 @@ function refreshRemoteClientStatus() {
     updateRealHardwareTile();
     if (gscSimLast) applyGscSim(gscSimLast);
     if (_lastDriftArgs) updateDriftBadge(..._lastDriftArgs);
+    if (clientIsStock() !== _stockShown) { _stockShown = clientIsStock(); refreshHardwareStatus(); }   // the hardware rows word it differently
   }).catch(() => { remoteClientStatus = null; });
 }
 // The mode of the PiFinder Client ('real', 'fake', 'none') when it said so, else null.
@@ -4489,6 +4491,10 @@ function remoteClientMode() { return remoteClientStatus ? (remoteClientStatus.mo
 // True on a Control Host whose PiFinder Client runs in Fake Mode (port 8081). The Mount Bridge reads only the real PiFinder service
 // (port 8080, then 80), so it cannot follow a Fake Mode client: the messages "PiFinder is not answering" and "waiting for solve"
 // would be misread as a fault. Never true on a Host or Client alone.
+// A PiFinder Client without a Control Center (kind "stock": PiFinder's own software, nothing of PFSM on it). Its mode cannot be
+// switched from here and the simulations (they need PFSM's test image route) do not work on it (#834, concept UC3/UC4, #816).
+function clientIsStock() { return isControlHostRole() && !!remoteClientStatus && remoteClientStatus.kind === 'stock'; }
+const STOCK_CLIENT_NOTE = 'The PiFinder Client is a stock PiFinder (no Control Center, no PFSM patches). Position, solve state and GoTo work; its mode cannot be switched from here and the simulations are not available on it.';
 function clientInFakeMode() { return isControlHostRole() && remoteClientMode() === 'fake'; }
 
 // Control host only - this device's OWN local PiFinder service state,
@@ -5508,9 +5514,10 @@ function applyFakeModeTileState(dotClass, subText) {
 const CLIENT_FAKE_HINT = 'The PiFinder Client is in Fake Mode: it shows fixed test pictures, not the sky, so its positions are test values. For the real sky, switch the PiFinder Client to Real Mode. To test without a sky, use a simulation mode.';
 // "Real Hardware + GSC Simulation" (gui_installer/gsc_sim.py, #344): what the mode tile and its panel show for one
 // /api/gsc_sim_status value. Pure, so it is tested under node (test_tools/gsc_tile_test.js).
-function gscSimTileModel(s, clientFake) {
+function gscSimTileModel(s, clientFake, clientStock) {
   const off = { on: false, pending: false, locked: false, dot: 'dot-white', chips: [], landing: '', note: '' };
   if (!s) return Object.assign({}, off, { sub: 'checking\u2026' });
+  if (clientStock) return Object.assign({}, off, { locked: true, sub: 'not available on a stock PiFinder', note: 'The PiFinder Client is a stock PiFinder: the simulated sky cannot be sent to it.' });
   if (!s.available) return Object.assign({}, off, { locked: true, sub: s.reason || 'not available on this device' });
   const state = s.state || (s.running ? 'starting' : 'off');
   const label = ((s.landings || []).find((l) => l.id === s.landing) || {}).label;
@@ -5550,7 +5557,7 @@ let gscSimLast = null;
 let gscSimBusy = false;
 function applyGscSim(s) {
   gscSimLast = s;
-  const m = gscSimTileModel(s, clientInFakeMode());
+  const m = gscSimTileModel(s, clientInFakeMode(), clientIsStock());
   const tile = document.getElementById('mode-tile-gsc');
   if (!tile) return;
   setHwDot(document.getElementById('mode-tile-gsc-dot'), 'status-dot ' + m.dot);
@@ -8673,6 +8680,13 @@ async function refreshMode() {
       if (!modeLogPolling) { modeLogPolling = true; pollModeLog(); }
       return;
     }
+    if (clientIsStock()) {
+      dotEl.className = 'status-dot dot-white';
+      textEl.textContent = 'PiFinder Client: stock PiFinder - its mode is not switched from here';
+      btn.textContent = 'Unavailable'; btn.disabled = true;
+      applyFakeModeTileState('dot-white', 'stock PiFinder client');
+      return;
+    }
     if (data.fake_mode_unavailable && data.mode !== 'fake' && !controlHostSwitchesClient()) {
       // x86 computer (Control Host, development machine): PiFinder has no star detector for it, Fake Mode cannot start here.
       dotEl.className = 'status-dot dot-white';
@@ -8846,7 +8860,7 @@ function setHwRow(key, present) {
   // unavailable" below, since that phrase reads as a local-check problem.
   if (isRemoteRow && present === null) {
     setHwDot(dotEl, 'status-dot dot-unconfirmed');
-    textEl.textContent = 'unavailable (remote PiFinder LX200 not reachable)';
+    textEl.textContent = clientIsStock() ? 'unknown (a stock PiFinder does not report it)' : 'unavailable (remote PiFinder LX200 not reachable)';
     const detailEl = document.getElementById('hw-' + key + '-detail');
     if (detailEl) detailEl.textContent = '';
     return;

@@ -4562,6 +4562,28 @@ def _control_host_action_kstars_location(body: dict) -> dict:
             "error": None if ok else "KStars did not take the new location (it reports %s)" % (str(tuple(got)) if got else "nothing")}
 
 
+def _stock_client_status(host: str, ports: tuple = ("8080", "80")) -> dict | None:
+    """The PiFinder Client has no Control Center (a stock PiFinder, #834): ask its own web server. kind says what it is: "stock"
+    when /api/status lacks the fields PFSM adds (last_align_time, fake_solve_active), else "pfsm_without_control_center".
+    Read only. None when nothing answers."""
+    if not _valid_pifinder_host(host):
+        return None
+    for port in ports:
+        try:
+            with urllib.request.urlopen(f"http://{host}:{port}/api/status", timeout=3) as resp:
+                status = json.loads(resp.read() or b"{}")
+        except (urllib.error.URLError, OSError, ValueError):
+            continue
+        if not isinstance(status, dict) or "solution" not in status:
+            continue
+        pfsm = "fake_solve_active" in status or "last_align_time" in (status.get("solution") or {}) or "last_align_time" in status
+        answer = _client_status_summary(status, port)
+        answer.update({"success": True, "kind": "pfsm_without_control_center" if pfsm else "stock", "mode": None,
+                       "transitioning": False, "error": None, "role": None})
+        return answer
+    return None
+
+
 def _client_status_summary(status: dict | None, port: str | None) -> dict:
     """What a PiFinder answers on /api/status, reduced to what the Control Host needs (#834, step 7)."""
     status = status if isinstance(status, dict) else {}
@@ -6978,6 +7000,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json({"success": False, "error": "this computer is not a Control Host"}, status=409)
                 return
             answer, problem, message = _cc_proxy_post(host, control_host_link.PREFIX + "status", self.headers.get("Authorization"), timeout=12)
+            if problem is not None:
+                stock = _stock_client_status(host)
+                if stock is not None:    # no Control Center there, but a PiFinder answers: say which kind
+                    self._send_json({"success": True, "host": host, "problem": None, "status": stock, "error": None})
+                    return
             self._send_json({"success": problem is None, "host": host, "problem": problem, "status": answer,
                              "error": None if problem is None else control_host_link.describe(problem, host, message)})
             return
