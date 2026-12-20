@@ -579,6 +579,14 @@ bool LX200_PIFINDER::ReadScopeStatus()
         return false;
     }
 
+    // A stock PiFinder (v2.6.4) answers 00:00:00 / +00*00'00 when it holds a solution whose RA/Dec are empty. That is no
+    // position: to the second exactly RA 0 h and Dec 0 is never a real pointing. Refuse it like the made-up +00*00'01.
+    if (std::fabs(ra_val) < 1e-6 && std::fabs(dec_val) < 1e-6)
+    {
+        LOG_WARN("PiFinder answered 00:00:00 / +00*00'00 (no pointing): position ignored.");
+        return false;
+    }
+
     // Update INDI with new coordinates
     NewRaDec(ra_val, dec_val);
 
