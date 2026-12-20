@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Added
+
+- Regression test for a stock PiFinder's position server (`test_tools/stock_pos_server_test.py`, concept `single_install_and_standard_pifinder_client` step 6): PiFinder's own unmodified `pos_server.py` of v2.6.4 answers with a made-up solution, the `PiFinder LX200` driver reads it. No solve gives Alert (the made-up value `+00*00'01` is refused), a solve gives the position, the rare 00:00:00 answer is reported as it is.
+
 ### Fixed
 
 - Control Host: a stock PiFinder as PiFinder Client (no Control Center) is recognised and named. The client status falls back to the PiFinder's own `/api/status` (kind `stock`); the mode switch and the GSC simulation say that they are not available on it, the hardware rows no longer read "remote PiFinder LX200 not reachable". Tested against an unpatched PiFinder v2.6.4 in fake hardware mode.
