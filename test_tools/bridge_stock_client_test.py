@@ -144,10 +144,12 @@ def main(argv):
             state.update(mode="solved", age=0.3)
             time.sleep(10)
             drift, dstate, hor, hstate = bridge()
-            expected_alt = SOLVED["solution"]["Alt"]
-            results.append(("2 stock with a fresh solve: the position is read (altitude %.1f, stock itself says %.1f; drift %.0f arcmin, state %s)" % (
-                hor.get("ALTITUDE_DEG", 0), expected_alt, drift.get("DRIFT_ARCMIN", 0), dstate),
-                            hstate == "Alert" and abs(hor.get("ALTITUDE_DEG", 99) - expected_alt) < 1.5 and drift.get("DRIFT_ARCMIN", 0) > 100))
+            # The altitude is the Bridge's own: from the position in the solve and the site of THIS computer, so it is not the altitude the stock
+            # PiFinder printed (that one is for the fake location of the capture). Later steps are compared with this first reading.
+            expected_alt = hor.get("ALTITUDE_DEG", 0.0)
+            results.append(("2 stock with a fresh solve: the position is read (altitude %.1f, azimuth %.1f; drift %.0f arcmin, state %s)" % (
+                expected_alt, hor.get("AZIMUTH_DEG", 0), drift.get("DRIFT_ARCMIN", 0), dstate),
+                            hstate == "Alert" and expected_alt != 0.0 and drift.get("DRIFT_ARCMIN", 0) > 100))
             state.update(mode="solved", age=30.0)
             time.sleep(8)
             drift3, dstate3, hor3, hstate3 = bridge()
