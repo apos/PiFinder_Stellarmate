@@ -5,10 +5,6 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
-### Fixed
-
-- A stock PiFinder's answer `00:00:00 / +00*00'00` (a solution without RA/Dec) is no longer published as position RA 0 / Dec 0 by the `PiFinder LX200` driver: it is refused like the made-up `+00*00'01` (state Alert). Test: `stock_pos_server_test.py` (fails with the old driver).
-
 ### Added
 
 - Documentation `docs/concepts/stock_pifinder_test_suite.md`: the four stock-PiFinder tests, the simulated and the real run, and what to repeat for a new PiFinder version.
@@ -18,6 +14,7 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ### Fixed
 
+- A stock PiFinder's answer `00:00:00 / +00*00'00` (a solution without RA/Dec) is no longer published as position RA 0 / Dec 0 by the `PiFinder LX200` driver: it is refused like the made-up `+00*00'01` (state Alert). Test: `stock_pos_server_test.py` (fails with the old driver).
 - Control Host: a stock PiFinder as PiFinder Client (no Control Center) is recognised and named. The client status falls back to the PiFinder's own `/api/status` (kind `stock`); the mode switch and the GSC simulation say that they are not available on it, the hardware rows no longer read "remote PiFinder LX200 not reachable". Tested against an unpatched PiFinder v2.6.4 in fake hardware mode.
 - Control Host: the Fake/Real Mode switch on the page now switches the mode of the PiFinder Client (new action `mode` on the client, route `/api/client_mode`) and shows the client's mode, instead of acting on the Control Host itself, where Fake Mode cannot start on x86 ("Exec format error": PiFinder ships its star detector only for the Raspberry Pi). A PiFinder Host or Client alone works as before; where Fake Mode cannot start for lack of a star detector, the switch says so.
 - Control Host: while the PiFinder Client runs in Fake Mode, the mode line and the Real Hardware tile say so ("PiFinder Client in Fake Mode") also when a GSC simulation is switched on on the Control Host. Before, the GSC simulation hid it and the Real Hardware tile read "inactive while a simulation mode is on".
