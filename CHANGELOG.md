@@ -5,6 +5,8 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+## [3.8.0] - 2026-12-21
+
 ### Added
 
 - Documentation `docs/concepts/stock_pifinder_test_suite.md`: the four stock-PiFinder tests, the simulated and the real run, and what to repeat for a new PiFinder version.
