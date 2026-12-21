@@ -93,6 +93,7 @@ static bool nothingOn8080()
 // that endpoint's own docstring) - precession to JNow happens in
 // pollCurrentTarget() below, not here. Returns false on any request/parse
 // failure or if no target is currently selected.
+static long g_lastCurrentTargetHttpCode = 0;
 bool httpGetCurrentTarget(const std::string &url, double &raJ2000, double &decJ2000, std::string &name)
 {
     CURL *curl = curl_easy_init();
@@ -110,6 +111,7 @@ bool httpGetCurrentTarget(const std::string &url, double &raJ2000, double &decJ2
     long httpCode = 0;
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &httpCode);
     curl_easy_cleanup(curl);
+    g_lastCurrentTargetHttpCode = (res == CURLE_OK) ? httpCode : 0;
 
     if (res != CURLE_OK || httpCode != 200)
         return false;
@@ -129,6 +131,89 @@ bool httpGetCurrentTarget(const std::string &url, double &raJ2000, double &decJ2
     {
         return false;
     }
+}
+
+// A stock PiFinder (no PFSM patch) has no /api/current_target: its web server answers 404. What it does have is
+// /api/current-selection, the state of the screen, behind a login (user "pifinder", default password "solveit", or the one in the
+// environment variable PIFINDER_WEB_PASSWORD). While the screen shows an object (ui_type UIObjectDetails) the answer carries
+// that object's J2000 position in degrees - the same thing the patched endpoint reports as the target. The session cookie is kept
+// between polls and a new login is made when the server asks for one again (redirect to /login).
+static std::string g_stockSessionCookie;
+static const std::string kStockLoginPath = "login";
+static const std::string kStockSelectionPath = "api/current-selection"; // no leading slash: it is not one of the "/api/..." pairs of driver_port_order_test
+bool httpGetStockSelection(const std::string &base, double &raJ2000, double &decJ2000, std::string &name)
+{
+    for (int attempt = 0; attempt < 2; ++attempt)
+    {
+        if (g_stockSessionCookie.empty())
+        {
+            CURL *login = curl_easy_init();
+            if (login == nullptr)
+                return false;
+            const char *envPassword = std::getenv("PIFINDER_WEB_PASSWORD");
+            const std::string form = "password=" + std::string(envPassword != nullptr ? envPassword : "solveit");
+            std::string ignored;
+            curl_easy_setopt(login, CURLOPT_URL, (base + "/" + kStockLoginPath).c_str());
+            curl_easy_setopt(login, CURLOPT_POSTFIELDS, form.c_str());
+            curl_easy_setopt(login, CURLOPT_COOKIEFILE, "");
+            curl_easy_setopt(login, CURLOPT_WRITEFUNCTION, appendToString);
+            curl_easy_setopt(login, CURLOPT_WRITEDATA, &ignored);
+            curl_easy_setopt(login, CURLOPT_TIMEOUT_MS, 3000L);
+            curl_easy_setopt(login, CURLOPT_NOSIGNAL, 1L);
+            const CURLcode res = performPiFinderRequest(login);
+            curl_slist *cookies = nullptr;
+            if (res == CURLE_OK)
+                curl_easy_getinfo(login, CURLINFO_COOKIELIST, &cookies);
+            for (curl_slist *c = cookies; c != nullptr; c = c->next)
+                g_stockSessionCookie = c->data; // the one cookie PiFinder's web server sets: its session
+            curl_slist_free_all(cookies);
+            curl_easy_cleanup(login);
+            if (g_stockSessionCookie.empty())
+                return false; // wrong password or no answer: nothing to read
+        }
+
+        CURL *curl = curl_easy_init();
+        if (curl == nullptr)
+            return false;
+        std::string body;
+        curl_easy_setopt(curl, CURLOPT_URL, (base + "/" + kStockSelectionPath).c_str());
+        curl_easy_setopt(curl, CURLOPT_COOKIELIST, g_stockSessionCookie.c_str());
+        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, appendToString);
+        curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
+        curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, 1500L);
+        curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+        const CURLcode res = performPiFinderRequest(curl);
+        long httpCode = 0;
+        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &httpCode);
+        curl_easy_cleanup(curl);
+        if (res != CURLE_OK)
+            return false;
+        if (httpCode == 302 || httpCode == 401)
+        {
+            g_stockSessionCookie.clear(); // session gone (PiFinder restarted): log in again, once
+            continue;
+        }
+        if (httpCode != 200)
+            return false;
+        try
+        {
+            const auto parsed = nlohmann::json::parse(body);
+            if (parsed.value("ui_type", std::string()) != "UIObjectDetails")
+                return false;
+            const auto &object = parsed.at("object");
+            if (object.at("ra").is_null() || object.at("dec").is_null())
+                return false;
+            raJ2000 = object.at("ra").get<double>();
+            decJ2000 = object.at("dec").get<double>();
+            name = object.value("display_name", std::string());
+            return true;
+        }
+        catch (const nlohmann::json::exception &)
+        {
+            return false;
+        }
+    }
+    return false;
 }
 
 // Fetches PiFinder's own /api/hardware_status (see diffs/server_py.diff) -
@@ -494,6 +579,14 @@ bool LX200_PIFINDER::ReadScopeStatus()
         return false;
     }
 
+    // A stock PiFinder (v2.6.4) answers 00:00:00 / +00*00'00 when it holds a solution whose RA/Dec are empty. That is no
+    // position: to the second exactly RA 0 h and Dec 0 is never a real pointing. Refuse it like the made-up +00*00'01.
+    if (std::fabs(ra_val) < 1e-6 && std::fabs(dec_val) < 1e-6)
+    {
+        LOG_WARN("PiFinder answered 00:00:00 / +00*00'00 (no pointing): position ignored.");
+        return false;
+    }
+
     // Update INDI with new coordinates
     NewRaDec(ra_val, dec_val);
 
@@ -560,8 +653,15 @@ void LX200_PIFINDER::pollCurrentTarget()
 {
     double raJ2000, decJ2000;
     std::string name;
-    const bool ok = httpGetCurrentTarget("http://127.0.0.1:8080/api/current_target", raJ2000, decJ2000, name) ||
-                    (nothingOn8080() && httpGetCurrentTarget("http://127.0.0.1/api/current_target", raJ2000, decJ2000, name));
+    bool ok = httpGetCurrentTarget("http://127.0.0.1:8080/api/current_target", raJ2000, decJ2000, name);
+    if (!ok && g_lastCurrentTargetHttpCode == 404)
+        ok = httpGetStockSelection("http://127.0.0.1:8080", raJ2000, decJ2000, name); // a stock PiFinder on 8080
+    if (!ok && nothingOn8080())
+    {
+        ok = httpGetCurrentTarget("http://127.0.0.1/api/current_target", raJ2000, decJ2000, name);
+        if (!ok && g_lastCurrentTargetHttpCode == 404)
+            ok = httpGetStockSelection("http://127.0.0.1", raJ2000, decJ2000, name); // a stock PiFinder on 80
+    }
     if (!ok)
         return;
 

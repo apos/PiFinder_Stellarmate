@@ -21,6 +21,7 @@ import re
 import shutil
 import socket
 import sqlite3
+import platform
 import subprocess
 import sys
 import threading
@@ -2989,6 +2990,45 @@ _optical_train_swap_memory: dict = {}
 _OPTICAL_TRAIN_SIM_DEVICE = "Telescope Simulator"
 
 
+def _fake_mode_unavailable_reason() -> str | None:
+    """Why Fake Mode cannot start on this computer, or None. PiFinder ships its star detector (cedar-detect-server) only for the
+    Raspberry Pi (ARM); on x86 the launch ends in "Exec format error" and the page kept "Fake Mode failed to start"."""
+    machine = platform.machine().lower()
+    if machine in ("aarch64", "arm64"):
+        return None
+    for binary in (PIFINDER_DIR / "bin").glob("cedar-detect-server*"):
+        if binary.name.endswith((machine, "amd64")):
+            return None
+    return (f"Fake Mode is not available on this computer: PiFinder's star detector (cedar-detect-server) exists only for the "
+            f"Raspberry Pi (ARM), not for {machine}.")
+
+
+def _begin_mode_action(action: str):
+    """Start the Fake/Real Mode switch of THIS computer in the background. Returns (answer, http status)."""
+    global _mode_action_running
+    if action not in ("enable_fake", "disable_fake"):
+        return {"started": False, "error": f"invalid action '{action}'"}, 400
+    if action == "enable_fake" and _fake_mode_unavailable_reason():
+        return {"started": False, "error": _fake_mode_unavailable_reason()}, 409
+    with _lock:
+        for busy, text in ((_mode_action_running, "A mode switch is already in progress."),
+                           (_running, "An install/update run is in progress - wait for it to finish first."),
+                           (_hwtest_running, "A hardware test is in progress - wait for it to finish first."),
+                           (_reset_running, "A reset is in progress - wait for it to finish first."),
+                           (_uninstall_running, "An uninstall is in progress - wait for it to finish first.")):
+            if busy:
+                return {"started": False, "error": text}, 409
+        _mode_action_running = True
+    threading.Thread(target=_run_fake_mode_action, args=("start" if action == "enable_fake" else "stop",), daemon=True).start()
+    return {"started": True}, 200
+
+
+def _control_host_action_mode(body: dict) -> dict:
+    """The Control Host asks this PiFinder Client to switch between Fake and Real Mode (its own switch, same as its page)."""
+    answer, _ = _begin_mode_action(str(body.get("action") or ""))
+    return dict(answer, success=bool(answer.get("started")))
+
+
 def _current_pifinder_mode_snapshot() -> dict:
     """This device's own mode/role state - see /api/pifinder_mode's own
     (former) inline comment for what each field means. Factored out
@@ -3019,6 +3059,7 @@ def _current_pifinder_mode_snapshot() -> dict:
         # "host" | "client" | None - see its own module-level comment
         # (docs/concepts/pifinder_client_role_and_indi_setup_review.md, 3a).
         "pifinder_role_choice": _pifinder_role_choice,
+        "fake_mode_unavailable": _fake_mode_unavailable_reason(),
     }
 
 
@@ -4521,6 +4562,28 @@ def _control_host_action_kstars_location(body: dict) -> dict:
             "error": None if ok else "KStars did not take the new location (it reports %s)" % (str(tuple(got)) if got else "nothing")}
 
 
+def _stock_client_status(host: str, ports: tuple = ("8080", "80")) -> dict | None:
+    """The PiFinder Client has no Control Center (a stock PiFinder, #834): ask its own web server. kind says what it is: "stock"
+    when /api/status lacks the fields PFSM adds (last_align_time, fake_solve_active), else "pfsm_without_control_center".
+    Read only. None when nothing answers."""
+    if not _valid_pifinder_host(host):
+        return None
+    for port in ports:
+        try:
+            with urllib.request.urlopen(f"http://{host}:{port}/api/status", timeout=3) as resp:
+                status = json.loads(resp.read() or b"{}")
+        except (urllib.error.URLError, OSError, ValueError):
+            continue
+        if not isinstance(status, dict) or "solution" not in status:
+            continue
+        pfsm = "fake_solve_active" in status or "last_align_time" in (status.get("solution") or {}) or "last_align_time" in status
+        answer = _client_status_summary(status, port)
+        answer.update({"success": True, "kind": "pfsm_without_control_center" if pfsm else "stock", "mode": None,
+                       "transitioning": False, "error": None, "role": None})
+        return answer
+    return None
+
+
 def _client_status_summary(status: dict | None, port: str | None) -> dict:
     """What a PiFinder answers on /api/status, reduced to what the Control Host needs (#834, step 7)."""
     status = status if isinstance(status, dict) else {}
@@ -4555,7 +4618,7 @@ def _control_host_action_status(body: dict) -> dict:
 
 
 _CONTROL_HOST_ACTIONS = {"ping": _control_host_action_ping, "kstars_location": _control_host_action_kstars_location,
-                         "status": _control_host_action_status}
+                         "status": _control_host_action_status, "mode": _control_host_action_mode}
 
 
 def _cc_proxy_get(host: str, path: str, auth_header: str | None, timeout: float = 5):
@@ -6937,6 +7000,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json({"success": False, "error": "this computer is not a Control Host"}, status=409)
                 return
             answer, problem, message = _cc_proxy_post(host, control_host_link.PREFIX + "status", self.headers.get("Authorization"), timeout=12)
+            if problem is not None:
+                stock = _stock_client_status(host)
+                if stock is not None:    # no Control Center there, but a PiFinder answers: say which kind
+                    self._send_json({"success": True, "host": host, "problem": None, "status": stock, "error": None})
+                    return
             self._send_json({"success": problem is None, "host": host, "problem": problem, "status": answer,
                              "error": None if problem is None else control_host_link.describe(problem, host, message)})
             return
@@ -7096,31 +7164,27 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if parsed.path == "/api/pifinder_mode":
-            qs = parse_qs(parsed.query)
-            action = qs.get("action", [""])[0]
-            if action not in ("enable_fake", "disable_fake"):
-                self._send_json({"started": False, "error": f"invalid action '{action}'"}, status=400)
+            answer, status = _begin_mode_action(parse_qs(parsed.query).get("action", [""])[0])
+            self._send_json(answer, status=status)
+            return
+
+        if parsed.path == "/api/client_mode":
+            # Control Host only: switch the Fake/Real Mode of the PiFinder Client (its PiFinder is the one the Bridge follows).
+            host = _control_host_pifinder()
+            if not host:
+                self._send_json({"started": False, "error": "this computer is not a Control Host"}, status=409)
                 return
-            with _lock:
-                if _mode_action_running:
-                    self._send_json({"started": False, "error": "A mode switch is already in progress."}, status=409)
-                    return
-                if _running:
-                    self._send_json({"started": False, "error": "An install/update run is in progress - wait for it to finish first."}, status=409)
-                    return
-                if _hwtest_running:
-                    self._send_json({"started": False, "error": "A hardware test is in progress - wait for it to finish first."}, status=409)
-                    return
-                if _reset_running:
-                    self._send_json({"started": False, "error": "A reset is in progress - wait for it to finish first."}, status=409)
-                    return
-                if _uninstall_running:
-                    self._send_json({"started": False, "error": "An uninstall is in progress - wait for it to finish first."}, status=409)
-                    return
-                _mode_action_running = True
-            script_arg = "start" if action == "enable_fake" else "stop"
-            threading.Thread(target=_run_fake_mode_action, args=(script_arg,), daemon=True).start()
-            self._send_json({"started": True})
+            wanted = parse_qs(parsed.query).get("action", [""])[0]
+            if wanted not in ("enable_fake", "disable_fake"):
+                self._send_json({"started": False, "error": f"invalid action '{wanted}'"}, status=400)
+                return
+            answer, problem, message = _cc_proxy_post(host, control_host_link.PREFIX + "mode", self.headers.get("Authorization"),
+                                                      {"action": wanted}, timeout=20)
+            if problem is not None:
+                self._send_json({"started": False, "error": control_host_link.describe(problem, host, message)})
+                return
+            _mb_log("Mode of the PiFinder Client (%s): %s" % (host, "Fake Mode" if wanted == "enable_fake" else "Real Mode"))
+            self._send_json({"started": bool((answer or {}).get("started")), "error": (answer or {}).get("error")})
             return
 
         if parsed.path == "/api/pifinder_service":

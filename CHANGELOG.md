@@ -5,6 +5,25 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+## [3.8.0] - 2026-12-21
+
+### Added
+
+- Documentation `docs/concepts/stock_pifinder_test_suite.md`: the four stock-PiFinder tests, the simulated and the real run, and what to repeat for a new PiFinder version.
+- A stock PiFinder (no PFSM patch): an object chosen on the PiFinder now reaches the mount as the push-to target. The `PiFinder LX200` driver, when `/api/current_target` answers 404, logs in to PiFinder's web server (user pifinder, password solveit or the environment variable `PIFINDER_WEB_PASSWORD`) and reads the object from `/api/current-selection` while the screen shows an object. A PFSM-patched PiFinder is read exactly as before. Tests: `stock_selection_test.py` (stand-in with the login and the redirect of v2.6.4) and `bridge_stock_client_test.py` (the Control Host side: real captures of a stock `/api/status`: no solve, fresh solve, old solve, RA 0/Dec 0).
+- Script for a stock PiFinder as PiFinder Client (`bin/install_stock_pifinder_client.sh`, concept step 7, issue #692): builds only the `PiFinder LX200` driver, writes its setting (TCP to the position server 127.0.0.1:4030) and one service that runs indiserver with it on port 7624; `remove` takes it away again. PiFinder's own files are not touched. Tests: `stock_client_script_test.py` (real run in a temporary HOME, driver reads PiFinder's unmodified position server) and `bin/tests/test_stock_client_script.bats`.
+- Regression test for a stock PiFinder's position server (`test_tools/stock_pos_server_test.py`, concept `single_install_and_standard_pifinder_client` step 6): PiFinder's own unmodified `pos_server.py` of v2.6.4 answers with a made-up solution, the `PiFinder LX200` driver reads it. No solve gives Alert (the made-up value `+00*00'01` is refused), a solve gives the position, the rare 00:00:00 answer is reported as it is.
+
+### Fixed
+
+- `bridge_stock_client_test.py` no longer depends on the time of day: the horizon state of the fresh solve is Ok (above) or Alert (below the horizon of the computer), it failed on lk when the captured position was above the horizon.
+- A stock PiFinder's answer `00:00:00 / +00*00'00` (a solution without RA/Dec) is no longer published as position RA 0 / Dec 0 by the `PiFinder LX200` driver: it is refused like the made-up `+00*00'01` (state Alert). Test: `stock_pos_server_test.py` (fails with the old driver).
+- Control Host: a stock PiFinder as PiFinder Client (no Control Center) is recognised and named. The client status falls back to the PiFinder's own `/api/status` (kind `stock`); the mode switch and the GSC simulation say that they are not available on it, the hardware rows no longer read "remote PiFinder LX200 not reachable". Tested against an unpatched PiFinder v2.6.4 in fake hardware mode.
+- Control Host: the Fake/Real Mode switch on the page now switches the mode of the PiFinder Client (new action `mode` on the client, route `/api/client_mode`) and shows the client's mode, instead of acting on the Control Host itself, where Fake Mode cannot start on x86 ("Exec format error": PiFinder ships its star detector only for the Raspberry Pi). A PiFinder Host or Client alone works as before; where Fake Mode cannot start for lack of a star detector, the switch says so.
+- Control Host: while the PiFinder Client runs in Fake Mode, the mode line and the Real Hardware tile say so ("PiFinder Client in Fake Mode") also when a GSC simulation is switched on on the Control Host. Before, the GSC simulation hid it and the Real Hardware tile read "inactive while a simulation mode is on".
+- Control Host: while the PiFinder Client runs in Fake Mode, the GSC tile and the drift badge say so ("The PiFinder Client is in Fake Mode: it shows fixed test pictures, not the sky, so its positions are test values. For the real sky, switch the PiFinder Client to Real Mode. To test without a sky, use a simulation mode.") instead of "PiFinder is not answering" and "waiting for solve", which looked like a fault. Display only; a Host or a Client alone shows what it showed before.
+- Control Host (#834 step 7, driver part): the Mount Bridge follows a PiFinder Client in Fake Mode. Its requests to PiFinder try port 8081 as the last step, after 8080 refused the connection and port 80 gave no answer, and only when the PiFinder is on another computer. A PiFinder Host and a PiFinder Client alone (127.0.0.1) never reach that step and behave as before.
+
 ## [3.7.2] - 2026-12-17
 
 ### Added

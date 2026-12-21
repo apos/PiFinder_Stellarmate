@@ -7,7 +7,7 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'gui_installer', 'status
 const a = html.indexOf('// ---- GSC simulation tile (begin) ----');
 const b = html.indexOf('// ---- GSC simulation tile (end) ----');
 if (a < 0 || b < 0) { console.error('markers not found'); process.exit(2); }
-const T = new Function(html.slice(a, b) + '\nreturn { gscSimTileModel };')();
+const T = new Function(html.slice(a, b) + '\nreturn { gscSimTileModel, CLIENT_FAKE_HINT };')();
 let failed = 0;
 function ok(cond, msg) { if (!cond) { failed++; console.error('FAIL: ' + msg); } else console.log('ok:   ' + msg); }
 const landings = [{ id: 'off', label: 'none' }, { id: 'typical', label: 'typical (8′ E / 5′ S)' }];
@@ -76,6 +76,20 @@ ok(/d\.reason === 'no_solve' \|\| d\.reason === 'outside_fov'/.test(syncBody), '
 ok(/await reseedFakeSolve\(\)/.test(noSolve), 'no solve: the mount position is injected (reseedFakeSolve)');
 ok(!/Point it at stars/.test(noSolve), 'no solve: no longer sends the user away to point the camera at stars');
 ok(/not a camera solve/.test(noSolve), 'no solve: says plainly that this is an injected position, not a camera solve');
+
+// Control Host with a PiFinder Client in Fake Mode: "not answering" must say why, never look like a fault (no sky position comes from a Fake Mode client).
+m = T.gscSimTileModel({ available: true, running: true, state: 'waiting', landings }, true);
+ok(m.pending && m.sub === 'waiting for PiFinder' && m.note === T.CLIENT_FAKE_HINT && /Fake Mode/.test(m.note) && /test values/.test(m.note) && /Real Mode/.test(m.note) && /simulation mode/.test(m.note) && !/read only|8081/.test(m.note) && !/not answering/.test(m.note), 'client in Fake Mode: the note says so instead of "not answering"');
+m = T.gscSimTileModel({ available: true, running: true, state: 'waiting', landings }, false);
+ok(/not answering/.test(m.note), 'no Fake Mode client: the old note stays');
+m = T.gscSimTileModel({ available: true, running: true, state: 'waiting', landings });
+ok(/not answering/.test(m.note), 'one device alone (no second argument): the old note stays');
+
+// A stock PiFinder as client (no Control Center): the simulation cannot reach it - locked, with the reason.
+m = T.gscSimTileModel({ available: true, running: false, landings }, false, true);
+ok(m.locked && !m.on && /stock PiFinder/.test(m.sub), 'stock PiFinder client: the GSC tile is locked and says why');
+m = T.gscSimTileModel({ available: true, running: false, landings }, false, false);
+ok(!m.locked, 'no stock client: the tile is not locked');
 
 if (failed) { console.error(failed + ' failed'); process.exit(1); }
 console.log('all GSC tile tests passed');

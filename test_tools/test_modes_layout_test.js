@@ -34,5 +34,10 @@ ok(/async function toggleTruthInjector\(\) \{\n  if \(truthInjectorToggleInFligh
 ok(html.includes("getElementById('gsc-sim-landing-row').style.display = !m.locked && (m.on || m.pending) && s && s.landings ? '' : 'none';"), 'the landing error of a GoTo is shown only while the GSC simulation runs or starts');
 ok(html.includes("select.value = s.last_landing || 'typical';"), 'a new start takes the landing error chosen last');
 ok(/#mb-diagram \{ flex: 1 1 330px; min-width: 0; align-self: center;/.test(html) && !/#mb-diagram \{[^}]*max-width/.test(html), 'the Mount Bridge diagram fills the room left of the sky and sits in its middle, both ways');
+// Control Host: the Fake/Real Mode switch is the PiFinder Client's, not this computer's (which has no PiFinder, and on x86 no star detector).
+ok(/function controlHostSwitchesClient\(\) \{ return isControlHostRole\(\)/.test(html), 'the mode switch acts on the PiFinder Client only on a Control Host');
+ok(/\/api\/client_mode\?action=/.test(html) && /controlHostSwitchesClient\(\)\) \{ renderClientMode\(remoteClientStatus\); return; \}/.test(html), 'a Control Host shows and switches the mode of its client');
+ok(/data\.fake_mode_unavailable && data\.mode !== 'fake' && !controlHostSwitchesClient\(\)/.test(html), 'Fake Mode "not available" (x86) is said only where the local Fake Mode is the one meant');
+
 if (failed) { console.error(failed + ' failed'); process.exit(1); }
 console.log('all ok');
