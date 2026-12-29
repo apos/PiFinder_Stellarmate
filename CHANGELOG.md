@@ -5,6 +5,11 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Fixed
+
+- After the indiserver ended itself (for example because the PiFinder Client used as a remote driver was restarted), the Control Center brings Ekos back: when Ekos was connected before and then sits in "Error", or in "Idle" after the server's own exit or with a stale INDI status, it stops and starts Ekos once the server answers again (after 30 s, at most three attempts). An Ekos the user stopped stays stopped, and nothing happens in Maintenance Mode.
+- A PiFinder Client that comes back after the Web Manager has given up on its driver (three restarts) is added to the running indiserver again.
+
 ## [3.8.1] - 2026-12-29
 
 ### Fixed

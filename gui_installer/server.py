@@ -43,6 +43,8 @@ import extra_packages
 import run_detect
 import gsc_sim
 import indiserver_health
+import ekos_session
+import link_heal
 import solve_health
 import indi_client
 import webmanager_client
@@ -1718,14 +1720,15 @@ def _ekos_start_profile(profile_name: str) -> dict:
         indi_status = int(indi_result.stdout.strip())
     except (OSError, subprocess.TimeoutExpired, ValueError):
         indi_status = None
-    if indi_status == 2:
+    # Idle or Error with a connected INDI status is left over from a restarted indiserver, not a session (#892).
+    if indi_status == 2 and ekos_status in (link_heal.EKOS_PENDING, link_heal.EKOS_SUCCESS):
         return {"attempted": False, "reason": "Ekos already has a session in progress"}
     if _ekos_connecting(ekos_status, indi_status):
         # A start is under way. stop() here would tear down the very session that is being set up (#823).
         return {"attempted": False, "pending": True, "reason": "Ekos is connecting"}
 
     try:
-        if ekos_status != 0:
+        if ekos_status != 0 or indi_status == 2:
             _ekos_qdbus("org.kde.kstars.Ekos.stop")
         set_result = _ekos_qdbus("org.kde.kstars.Ekos.setProfile", profile_name)
         if set_result.returncode != 0 or set_result.stdout.strip() != "true":
@@ -4459,6 +4462,66 @@ def _indiserver_health_watchdog(interval=15):
             _indiservers.check()
         except Exception as e:  # a watchdog thread must never die silently
             _mb_log(f"indiserver check raised unexpectedly: {e!r}")
+
+
+_ekos_heal = link_heal.EkosHeal()
+_remote_heal = link_heal.RemoteHeal()
+
+
+def _indiserver_ended_itself(log="/tmp/indiserver.log") -> bool:
+    """True while the last thing the indiserver on 7624 wrote is its farewell: it exited on its own (#891). The Web Manager
+    empties the file at the next start; a stop from outside kills the server without that line."""
+    try:
+        with open(log, "rb") as f:
+            f.seek(max(0, os.path.getsize(log) - 200))
+            return f.read().rstrip().endswith(b"good bye")
+    except OSError:
+        return False
+
+
+def _link_heal_tick(now: float) -> None:
+    """One look at Ekos and at the remote PiFinder driver of the profile (#891, #892). See link_heal.py for when it acts."""
+    if _maintenance_mode_since is not None:
+        return                              # stopped on purpose
+    if _profile_switch_in_progress:
+        return
+    status = webmanager_client.server_status()
+    profile = status.get("active_profile") if status.get("running") else None
+    server_ok = bool(profile) and indiserver_health.probe("127.0.0.1", 7624) == "ok"
+    ekos = _ekos_qdbus("org.kde.kstars.Ekos.ekosStatus").stdout.strip()
+    indi = _ekos_qdbus("org.kde.kstars.Ekos.indiStatus").stdout.strip()
+    if ekos.isdigit() and indi.isdigit() and _ekos_heal.tick(int(ekos), int(indi), server_ok, _indiserver_ended_itself(), now):
+        _mb_log(f"Ekos is not connected although the INDI server answers (Ekos {ekos}, INDI {indi}) - stopping and starting Ekos.")
+        _ekos_qdbus("org.kde.kstars.Ekos.stop")
+        time.sleep(ekos_session.SETTLE_SEC)
+        started = _ekos_start_profile(profile)
+        _mb_log(f"Ekos restart: {'started' if started.get('attempted') else started.get('reason')}.")
+    specs = [s for s in webmanager_client.get_remote_drivers(profile) if webmanager_client.is_pifinder_remote_spec(s)] if profile else []
+    if not specs or not server_ok:
+        _remote_heal.tick(False, False, False, False, now)
+        return
+    linked = webmanager_client.PIFINDER_LX200_LABEL in indi_client.get_properties(timeout=indi_client.TIMEOUT_FAST_POLL)
+    host, _, port = webmanager_client.pifinder_remote_target(specs[0]).rpartition(":")
+    answers = not linked and indiserver_health.probe(host, int(port)) == "ok"
+    if _remote_heal.tick(True, linked, answers, server_ok, now):
+        # The command the Web Manager itself uses. Non-blocking: without a reading indiserver this raises instead of hanging.
+        fifo = os.open("/tmp/indiFIFO", os.O_WRONLY | os.O_NONBLOCK)
+        try:
+            os.write(fifo, f"start @{host}:{port}\n".encode())
+        finally:
+            os.close(fifo)
+        _mb_log(f"The PiFinder Client at {host} answers again but its driver was gone - started it again.")
+
+
+def _link_heal_watchdog(interval=5):
+    while True:
+        time.sleep(interval)
+        try:
+            _link_heal_tick(time.monotonic())
+        except (webmanager_client.WebManagerError, indi_client.INDIClientError, subprocess.TimeoutExpired, OSError):
+            pass    # nothing to judge without the Web Manager, KStars or the server; the next tick tries again
+        except Exception as e:  # a watchdog thread must never die silently
+            _mb_log(f"link self-heal raised unexpectedly: {e!r}")
 
 
 def _restart_ekos() -> dict:
@@ -9073,6 +9136,7 @@ def main():
     threading.Thread(target=_mount_bridge_readiness_watchdog, daemon=True).start()
     threading.Thread(target=_host_guard_watchdog, daemon=True).start()
     threading.Thread(target=_indiserver_health_watchdog, daemon=True).start()
+    threading.Thread(target=_link_heal_watchdog, daemon=True).start()
     threading.Thread(target=_clock_observer, daemon=True).start()
     threading.Thread(target=_gsc_sim_restore_watchdog, daemon=True).start()
     # #372 (simplified) - independent of the readiness watchdog above; see
