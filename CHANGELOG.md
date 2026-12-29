@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Fixed
+
+- The red card "Bridge stopped answering" no longer appears when the Mount Bridge has ended the move itself: after a Multi-Point Alignment (completed or stopped) the Bridge reports that nothing is running, and the page took that for silence. The card still appears when the Bridge does not answer or was restarted during the move.
+- A Mount Bridge that is not running is started again on a Control Host with a Flatpak INDI profile. The Control Center sent the start to the Flatpak indiserver, which cannot see the driver (`execlp : No such file or directory`), because the `PiFinder LX200` driver it looked for runs on the PiFinder Client. It now picks the running indiserver that has the driver's program.
+- Restarting the Mount Bridge while no indiserver is running fails at once, instead of waiting and then stopping the Bridge that the next indiserver has just started.
+
 ## [3.8.0] - 2026-12-21
 
 ### Added

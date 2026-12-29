@@ -10731,6 +10731,12 @@ function skyPositioningInterrupted(last, secondsAgo) {
     sub: 'positioning interrupted ' + Math.round(secondsAgo) + ' s ago',
     why: 'The mount may still be moving, or not on the target. The Control Center restarts the Bridge on its own.', running: null };
 }
+// Whether the Bridge itself ended the hands-off run last seen (`lastElapsed`: its ELAPSED_SEC then): it answers IDLE, and still knows how
+// long the run took. That is how a Multi-Point Alignment ends, completed or stopped, and a move that was called off. A Bridge that was
+// restarted during the run answers IDLE too, but has forgotten the run (0 s): then the state stays unknown. 1 s for rounding.
+function skyPositioningEnded(lastElapsed, p) {
+  return !!p && p.phase === 'IDLE' && !p.hands_off && typeof lastElapsed === 'number' && p.elapsed_sec >= Math.max(1, lastElapsed - 1);
+}
 const SKY_HOLD_APART_DEG = 1;     // the last GoTo gets its own marker only when it is farther than this from the Push-To
 function skyFmtOffset(arcmin) {
   return arcmin < 60 ? arcmin.toFixed(1) + '\u2032' : (arcmin / 60).toFixed(1) + '\u00b0';
@@ -10907,7 +10913,7 @@ function drawSkyPanel(svg, model) {
   model.markers.forEach((m) => skyEl('text', { x: m.label.x, y: m.label.y, 'text-anchor': m.label.anchor, fill: m.color, 'font-size': 12,
     'font-weight': 700, stroke: C.disc, 'stroke-width': 3.5, 'paint-order': 'stroke', 'stroke-linejoin': 'round', opacity: m.stale ? 0.5 : 1 }, svg, m.name));
 }
-let _posLast = null;  // {m, at}: the last hands-off model and when it was seen
+let _posLast = null;  // {m, at, elapsed}: the last hands-off model, when it was seen and the Bridge's ELAPSED_SEC then
 let _posTrail = [];   // the phases of the current run, see skyPositioningTrailUpdate()
 let _skyCard = { p: null, ctx: null, m: null, targetLine: null };   // what the card last got; renderSkyCard() draws it
 let _skyCardOpen = null;   // which panel under the card the user opened: 'why' | 'run' | 'details' | null (one at a time)
@@ -10920,8 +10926,8 @@ function skyPosEl(tag, cls, text) {
 function applyPositioning(p, ctx) {
   _posTrail = skyPositioningTrailUpdate(_posTrail, p);
   let m = skyPositioningModel(p);
-  if (m) _posLast = m.handsOff ? { m: m, at: Date.now() } : null;
-  else if (_posLast) m = skyPositioningInterrupted(_posLast.m, (Date.now() - _posLast.at) / 1000);
+  if (m) _posLast = m.handsOff ? { m: m, at: Date.now(), elapsed: p.elapsed_sec } : null;
+  else if (_posLast && !skyPositioningEnded(_posLast.elapsed, p)) m = skyPositioningInterrupted(_posLast.m, (Date.now() - _posLast.at) / 1000);
   if (!m) _posLast = null;
   _skyCard.p = p; _skyCard.ctx = ctx || null; _skyCard.m = m;
   renderSkyCard();

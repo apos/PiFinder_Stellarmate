@@ -17,7 +17,7 @@ function mkEl(name) {
     set textContent(t) { this._text = t; if (t === '') this.children = []; }, get textContent() { return this._text; } };
 }
 const document = { createElementNS: (ns, n) => mkEl(n), getElementById: () => null };
-const sandbox = new Function('document', code + '\nreturn { skyPlace, skySep, skyBuildModel, drawSkyPanel, skyTargetLine, skyPositioningModel, skyPositioningInterrupted, skyPositioningTrailUpdate, skyPositioningTrailItems, skyPositioningBand, skyPositioningNow, skyPositioningFacts, skyPositioningHistory, skyCouplingFacts, skyCardModel, skyCardWanted, SKY_CX, SKY_CY, SKY_R };');
+const sandbox = new Function('document', code + '\nreturn { skyPlace, skySep, skyBuildModel, drawSkyPanel, skyTargetLine, skyPositioningModel, skyPositioningInterrupted, skyPositioningEnded, skyPositioningTrailUpdate, skyPositioningTrailItems, skyPositioningBand, skyPositioningNow, skyPositioningFacts, skyPositioningHistory, skyCouplingFacts, skyCardModel, skyCardWanted, SKY_CX, SKY_CY, SKY_R };');
 const T = sandbox(document);
 
 let failed = 0;
@@ -228,6 +228,11 @@ ok(/may still be moving/.test(iq.why) && /restarts the Bridge/.test(iq.why), 'sa
 ok(T.skyPositioningInterrupted(lastOff, 91) === null, 'after 90 s the notice goes');
 ok(T.skyPositioningInterrupted(T.skyPositioningModel(pos({ phase: 'ON_TARGET', hands_off: false })), 5) === null, 'a move that had finished is not reported as interrupted');
 ok(T.skyPositioningInterrupted(null, 5) === null, 'nothing before: nothing to report');
+// a Bridge that answers IDLE has ended the run itself (a Multi-Point Alignment, a move that was called off): it did not stop answering
+const idle = (elapsed) => pos({ phase: 'IDLE', hands_off: false, elapsed_sec: elapsed });
+ok(T.skyPositioningEnded(94.2, idle(95.9)) && T.skyPositioningEnded(94.2, idle(94)), 'IDLE with the time of the run: the Bridge ended it, no notice');
+ok(!T.skyPositioningEnded(94.2, idle(0)) && !T.skyPositioningEnded(0.5, idle(0)), 'IDLE without the time of the run: the Bridge was restarted during it, the notice stays');
+ok(!T.skyPositioningEnded(94.2, null), 'no answer at all is not an end');
 
 // ---- the whole run as a growing trail ----
 const run = (phases) => phases.reduce((tr, p) => T.skyPositioningTrailUpdate(tr, pos(p)), []);
