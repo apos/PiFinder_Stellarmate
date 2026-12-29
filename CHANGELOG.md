@@ -5,6 +5,8 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+## [3.8.1] - 2026-12-29
+
 ### Fixed
 
 - The red card "Bridge stopped answering" no longer appears when the Mount Bridge has ended the move itself: after a Multi-Point Alignment (completed or stopped) the Bridge reports that nothing is running, and the page took that for silence. The card still appears when the Bridge does not answer or was restarted during the move.
