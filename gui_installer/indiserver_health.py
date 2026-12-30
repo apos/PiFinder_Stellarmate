@@ -6,7 +6,9 @@ Read only: one short question per check, nothing is restarted here.
 import socket
 import time
 
-ASK = b'<getProperties version="1.7"/>\n'
+# indiserver answers a ping itself. getProperties would make every driver define all its properties again, to every connected
+# client: a client that does not read then has megabytes queued per check, until the server hangs (seen on a Pi 5 after 12 h).
+ASK = b'<pingRequest uid="pfsm-health"/>\n'
 # Several failed checks in a row, not one: an indiserver can be silent for half a minute and recover (#385).
 FAILURES_UNTIL_HUNG = 3
 
