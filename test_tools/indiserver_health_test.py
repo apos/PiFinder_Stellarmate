@@ -29,6 +29,22 @@ class Probe(unittest.TestCase):
     def test_answering(self):
         self.assertEqual(h.probe("127.0.0.1", self.server(True), timeout=1), "ok")
 
+    def test_asks_the_server_only_not_its_drivers(self):
+        listener = socket.create_server(("127.0.0.1", 0))
+        self.addCleanup(listener.close)
+        asked = []
+
+        def serve():
+            conn = listener.accept()[0]
+            asked.append(conn.recv(200))
+            conn.sendall(b'<pingReply uid="pfsm-health"/>\n')
+            conn.close()
+        thread = threading.Thread(target=serve, daemon=True)
+        thread.start()
+        self.assertEqual(h.probe("127.0.0.1", listener.getsockname()[1], timeout=1), "ok")
+        thread.join(1)
+        self.assertEqual(asked, [b'<pingRequest uid="pfsm-health"/>\n'])
+
     def test_accepts_but_says_nothing(self):
         self.assertEqual(h.probe("127.0.0.1", self.server(False), timeout=0.3), "silent")
 
