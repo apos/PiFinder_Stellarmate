@@ -54,7 +54,7 @@ class Typist:
     def state(self):
         state = self._read()
         if not is_name_search(state):
-            raise NameEntryError("PiFinder no longer shows Name Search.")
+            raise NameEntryError("PiFinder does not show Name Search.")
         return state
 
     def value(self):
