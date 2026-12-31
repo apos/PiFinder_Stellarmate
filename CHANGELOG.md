@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Added
+
+- Control Center, tile PiFinder: a text field for PiFinder's Name Search. It appears only while PiFinder shows Name Search; Enter types the name with PiFinder's own number keys, in T9 and multi-tap. PiFinder itself is not changed (#883).
+
 ### Fixed
 
 - GSC sky simulation: a very short GoTo is no longer taken for a Sync. The simulated sky stayed where it was when the whole slew happened between two looks at the mount; the Mount Bridge then corrected three times and gave up (#890).

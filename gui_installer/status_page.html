@@ -800,6 +800,17 @@
   .pf-number:focus { outline: none; border-color: #e57368; box-shadow: 0 0 0 2px rgba(229, 115, 104, 0.35); }
   .pf-number.pf-key-pressed { filter: brightness(1.4); }
   .pf-number.pf-key-error { background: #5c1f1f; border-color: #e53935; }
+  /* Name field (#883): only there while PiFinder shows Name Search (class pf-name-open on the tile). */
+  .pf-name-row { display: none; min-width: 0; }
+  .pf-name-open .pf-name-row { display: block; }
+  .pf-name {
+    box-sizing: border-box; width: 100%; min-width: 0; height: 42px; padding: 0 0.6rem;
+    background: #1b1b1b; border: 1px solid #c0392b; border-radius: 6px; color: #fff; font: 500 1rem ui-monospace, Menlo, Consolas, monospace;
+  }
+  .pf-name:focus { outline: none; border-color: #e57368; box-shadow: 0 0 0 2px rgba(229, 115, 104, 0.35); }
+  .pf-name.pf-key-error { background: #5c1f1f; border-color: #e53935; }
+  .pf-name-status { display: block; font-size: 0.72rem; color: #999; margin-top: 0.15rem; overflow-wrap: anywhere; }
+  .pf-name-status:empty { display: none; }
   .pf-number-row {
     display: flex; align-items: center; gap: 0.5rem; height: 42px; padding: 0 0.6rem;
     background: #1b1b1b; border: 1px solid #c0392b; border-radius: 6px; cursor: text;
@@ -2734,6 +2745,10 @@
             <input id="pf-number-a" class="pf-number" style="grid-column:1; grid-row:3;" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="123" autocomplete="off" aria-label="Number for PiFinder" title="Type a number and press Enter: the digits go to PiFinder one by one, like its own number keys (31 in the Messier list jumps to M31). Confirm with &#9632; yourself." oninput="pfNumberClean(this)" onkeydown="pfNumberKey(event)">
             <button class="pf-key" style="grid-column:2; grid-row:3;" onclick="pfSendKey('DOWN', this)"><svg class="pf-arrow" style="transform:rotate(180deg);" viewBox="0 0 24 24"><path d="M12 4 L20 16 L4 16 Z"/></svg></button>
             <button id="pf-key-long-a" class="pf-key-long-square" onclick="pfToggleLong(this)">LONG</button>
+            <div class="pf-name-row" style="grid-column:1 / -1;">
+              <input id="pf-name-a" class="pf-name" type="text" maxlength="12" placeholder="Name, then Enter" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Name for PiFinder's Name Search" title="Type a name and press Enter: it goes to PiFinder's Name Search with its own number keys and replaces what stands there. Choose the result with &#9632; and the arrows." onkeydown="pfNameKey(event)">
+              <span class="pf-name-status" role="status"></span>
+            </div>
           </div>
         </div>
         <div id="pf-keypad-b" class="pf-keypad" style="display:none;">
@@ -2751,6 +2766,10 @@
               <span class="pf-number-tag" aria-hidden="true">&#8629;</span>
             </label>
             <button class="pf-key pf-key-enter" style="grid-column:span 4;" onclick="pfSendKey('SQUARE', this)">&#9632; ENTER</button>
+            <div class="pf-name-row" style="grid-column:span 4;">
+              <input id="pf-name-b" class="pf-name" type="text" maxlength="12" placeholder="Name, then Enter" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Name for PiFinder's Name Search" title="Type a name and press Enter: it goes to PiFinder's Name Search with its own number keys and replaces what stands there. Choose the result with &#9632; and the arrows." onkeydown="pfNameKey(event)">
+              <span class="pf-name-status" role="status"></span>
+            </div>
           </div>
         </div>
         <!-- Layout C: not a keypad at all - one rectangular button per
@@ -6237,6 +6256,67 @@ async function pfNumberKey(ev) {
   input.focus();
 }
 // ---- Quick keys (end) ----
+
+// Name field (#883): PiFinder's Name Search takes letters only through its number keys. The field appears while PiFinder
+// shows Name Search; Enter lets the server type the name (gui_installer/name_entry.py).
+function pfTarget() {
+  if (!pifinderScreenUrl) return null;
+  const u = new URL(pifinderScreenUrl);
+  return { port: u.port || '80', host: u.hostname };
+}
+
+function pfShowNameRow(open) {
+  const tile = document.getElementById('pifinder-glance-tile');
+  // while the user is typing, a single missed poll must not take the field away
+  if (!open && document.activeElement && document.activeElement.classList.contains('pf-name') && document.activeElement.value) return;
+  tile.classList.toggle('pf-name-open', !!open);
+  if (!open) document.querySelectorAll('.pf-name-status').forEach(e => { e.textContent = ''; });
+}
+
+let pfNamePolling = false;
+async function pfRefreshNameSearch() {
+  const t = pfTarget();
+  if (!t || pfNamePolling || pfKeyBusy || document.hidden) return;
+  pfNamePolling = true;
+  try {
+    const r = await fetch(`/api/pifinder_name_search?port=${t.port}&host=${encodeURIComponent(t.host)}`);
+    pfShowNameRow((await r.json()).active);
+  } catch (e) {
+    pfShowNameRow(false);
+  } finally {
+    pfNamePolling = false;
+  }
+}
+
+async function pfNameKey(ev) {
+  if (ev.key !== 'Enter') return;
+  ev.preventDefault();
+  const input = ev.target;
+  const status = input.parentNode.querySelector('.pf-name-status');
+  const t = pfTarget();
+  const text = input.value.trim();
+  if (!t || !text || pfKeyBusy) { pfFlashKey(input, true); return; }
+  pfSetKeypadBusy(true);
+  status.textContent = 'Typing on PiFinder…';
+  let result;
+  try {
+    const r = await fetch(`/api/pifinder_name?port=${t.port}&host=${encodeURIComponent(t.host)}&text=${encodeURIComponent(text)}`, { method: 'POST' });
+    result = await r.json();
+  } catch (e) {
+    result = { success: false, error: 'The Control Center did not answer.' };
+  } finally {
+    pfSetKeypadBusy(false);
+  }
+  if (result.success) {
+    status.textContent = 'Typed. Choose the result on PiFinder with ▶.';
+    input.value = '';
+  } else {
+    status.textContent = result.error || 'Not typed.';
+    pfFlashKey(input, true);
+  }
+  document.getElementById('pifinder-screen').src = pifinderScreenUrl + '?t=' + Date.now();
+}
+ccRegisterPoll(pfRefreshNameSearch, 3000);
 
 // Layout C: one button per discovered IP, straight to PiFinder's own
 // Remote page (new tab) - reuses knownIps (populated once at page load
