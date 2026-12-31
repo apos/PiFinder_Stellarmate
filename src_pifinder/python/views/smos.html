@@ -50,10 +50,14 @@
                  alt="{{ _('PiFinder Stellarmate Control Center page, showing install progress, the OLED mirror, mode/hardware status, and power controls') }}"
                  class="first-steps-img"
                  onclick="openImgLightbox('/images/control_center.png', this.alt)">
-            <button id="setup-gui-toggle-btn" class="btn grey darken-1" style="display:none;" onclick="setupGuiToggle()">{{ _('Start Setup Wizard') }}</button>
           </div>
           <div style="flex: 1; min-width: 200px;">
             <p class="grey-text text-lighten-1" id="setup-gui-status-text" style="margin-top: 0;">{{ _('Checking status…') }}</p>
+            <p id="cc-switch">
+              <button id="cc-on-btn" class="btn grey darken-1" onclick="ccTurnOn()" disabled>{{ _('On') }}</button>
+              <button id="cc-off-btn" class="btn grey darken-1" onclick="ccTurnOff()" disabled>{{ _('Off') }}</button>
+            </p>
+            <p class="grey-text text-lighten-1" id="cc-switch-note" role="status"></p>
             <p class="grey-text text-lighten-1" style="margin-bottom: 0.2rem;">{{ _('Reachable at:') }}</p>
             <ul class="first-steps-links">
               {% for ip in ips %}
@@ -63,11 +67,11 @@
           </div>
         </div>
         <p class="grey-text text-lighten-1" style="margin-top: 0.8rem;">
-          {{ _('Installs, updates, or reinstalls PiFinder_Stellarmate. It can also drive the PiFinder device\'s hardware (Fake/Real Mode, LCD, numpad) for development purposes. It can still trigger destructive actions (delete + reinstall) - stop it via Cancel in the wizard itself once you\'re done with it.') }}
+          {{ _('Settings, updates and device control in your browser. "Off" stays off after a reboot. You can also switch it in the PiFinder menu: Tools > Control Center.') }}
         </p>
         <p class="grey-text text-lighten-1">
           {{ _('The site is protected by your StellarMate account password (see') }}
-          <a href="https://github.com/apos/PiFinder_Stellarmate#setup-gui--control-center-optional" target="_blank" rel="noopener">{{ _('Setup GUI / Control Center') }}</a>
+          <a href="https://github.com/apos/PiFinder_Stellarmate#setup-gui--control-center-recommended" target="_blank" rel="noopener">{{ _('Setup GUI / Control Center') }}</a>
           {{ _('on GitHub for details).') }}
         </p>
       </div>
@@ -141,34 +145,76 @@
     return `http://${location.hostname}:${SETUP_GUI_PORT}`;
   }
 
+  // On/Off for the Control Center, the same switch as PiFinder's menu Tools > Control Center.
+  let ccLoggedIn = false;
+  let ccBusy = false;
+  let ccStarting = false;  // the note stays until the Control Center is up
+
+  function ccNote(text, loginLink) {
+    const note = document.getElementById('cc-switch-note');
+    note.textContent = text;
+    if (loginLink) {
+      const a = document.createElement('a');
+      a.href = '/login?next=/smos';
+      a.textContent = ' {{ _("Log in") }}';
+      note.appendChild(a);
+    }
+  }
+
+  function ccShow(running) {
+    document.getElementById('setup-gui-status-text').textContent =
+      running ? '🟢 {{ _("Control Center: running.") }}' : '⚪ {{ _("Control Center: off.") }}';
+    document.getElementById('cc-on-btn').disabled = ccBusy || running;
+    document.getElementById('cc-off-btn').disabled = ccBusy || !running;
+  }
+
   async function refreshSetupGuiStatus() {
-    const statusText = document.getElementById('setup-gui-status-text');
-    const btn = document.getElementById('setup-gui-toggle-btn');
     try {
-      const resp = await fetch(setupGuiBaseUrl() + '/state', { cache: 'no-store' });
+      const resp = await fetch('/api/control_center', { cache: 'no-store' });
+      const state = await resp.json();
+      ccLoggedIn = state.logged_in;
+      ccShow(state.running);
+      if (ccStarting && state.running) { ccStarting = false; ccNote(''); }
+    } catch (e) {
+      document.getElementById('setup-gui-status-text').textContent = '{{ _("PiFinder does not answer.") }}';
+    }
+  }
+
+  async function ccTurnOn() {
+    ccBusy = true;
+    document.getElementById('cc-on-btn').disabled = true;
+    ccStarting = true;
+    ccNote('{{ _("Starting… this can take a minute (it looks for an update first).") }}');
+    try {
+      const resp = await fetch('/api/setup_gui/start', { method: 'POST' });
       if (!resp.ok) throw new Error('not ok');
-      statusText.textContent = '🟢 {{ _("Running.") }}';
-      // No Stop button here while it's running - per request, that's
-      // Cancel-in-the-wizard's job; this page only needs to offer starting
-      // it, not stopping it.
-      btn.style.display = 'none';
     } catch (e) {
-      statusText.textContent = '⚪ {{ _("Not running.") }}';
-      btn.style.display = '';
+      ccStarting = false;
+      ccNote('{{ _("The Control Center could not be started.") }}');
     }
+    setTimeout(() => { ccBusy = false; refreshSetupGuiStatus(); }, 3000);
   }
 
-  async function setupGuiStart() {
+  async function ccTurnOff() {
+    if (!ccLoggedIn) {
+      ccNote('{{ _("Turning it off needs your StellarMate password.") }}', true);
+      return;
+    }
+    ccBusy = true;
+    let result = 'failed';
     try {
-      await fetch('/api/setup_gui/start', { method: 'POST' });
+      const resp = await fetch('/api/control_center/off', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      if (resp.status === 401) result = 'login';
+      else result = (await resp.json()).result;
     } catch (e) {
-      // ignore - refreshSetupGuiStatus below will show the real state
+      // result stays "failed"
     }
-    setTimeout(refreshSetupGuiStatus, 1500);
-  }
-
-  function setupGuiToggle() {
-    setupGuiStart();
+    ccBusy = false;
+    if (result === 'off') ccNote('');
+    else if (result === 'busy') ccNote('{{ _("An install or update is running: try again when it has finished.") }}');
+    else if (result === 'login') ccNote('{{ _("Turning it off needs your StellarMate password.") }}', true);
+    else ccNote('{{ _("The Control Center could not be turned off.") }}');
+    refreshSetupGuiStatus();
   }
 
   refreshSetupGuiStatus();
