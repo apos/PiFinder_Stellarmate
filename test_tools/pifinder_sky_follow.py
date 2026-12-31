@@ -259,15 +259,18 @@ def east_north_arcmin(ra_deg, dec_deg, ra2_deg, dec2_deg):
     return d_ra * math.cos(math.radians(dec_deg)) * 60.0, (dec2_deg - dec_deg) * 60.0
 
 
-def absorb_sync(prev, cur, offset, manual=False):
+def absorb_sync(prev, cur, offset, manual=False, slewed=False):
     """A Sync moves only what the mount REPORTS; the real sky does not move. prev/cur: (ra_deg, dec_deg, state) of two looks
     at the mount; offset: (east, north) arcmin of the misalignment. Returns (new_offset, jump_arcmin_or_None).
 
     A jump of more than SYNC_JUMP_ARCMIN between two looks while the mount is not slewing in either of them is a Sync (a
     tracking mount moves a fraction of an arcminute between looks). The offset shrinks by that jump so that the rendered
     sky stays where it is.
+
+    slewed: a slew has started since the last landing (MountWatcher.slew_count). A very short GoTo can begin and end between two
+    looks, so neither of them shows Busy; without this it was taken for a Sync and the sky stayed behind (#890).
     """
-    if prev is None or prev[2] == "Busy" or cur[2] == "Busy" or manual:
+    if prev is None or prev[2] == "Busy" or cur[2] == "Busy" or manual or slewed:
         return offset, None  # moving (a slew, or the hand controller): the scope really moves, the sky follows it
     east, north = east_north_arcmin(prev[0], prev[1], cur[0], cur[1])
     jump = math.hypot(east, north)
@@ -580,7 +583,7 @@ def follow(args):
             look = (ra2000, dec2000, state)
             jump = None
             if time.time() >= settle_until:
-                offset, jump = absorb_sync(prev_look, look, offset, watcher.manual_active())
+                offset, jump = absorb_sync(prev_look, look, offset, watcher.manual_active(), watcher.slew_count > seen_slews)
             prev_look = look
             new_error = goto_error_file.changed()
             if new_error is not False and new_error != goto_error:

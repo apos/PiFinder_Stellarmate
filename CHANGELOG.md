@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Fixed
+
+- GSC sky simulation: a very short GoTo is no longer taken for a Sync. The simulated sky stayed where it was when the whole slew happened between two looks at the mount; the Mount Bridge then corrected three times and gave up (#890).
+
 ## [3.8.2] - 2026-12-31
 
 ### Fixed
