@@ -5288,11 +5288,19 @@ def _pifinder_send_key(port: str, code: str, host: str = "127.0.0.1") -> bool:
         return False
 
 
+# A refused login costs PiFinder about 5 s of CPU (PAM). The page asks every few seconds, so after a refused login it is left
+# alone for a while.
+_UI_STATE_LOGIN_RETRY = 120
+_ui_state_login_refused: dict[tuple[str, str], float] = {}
+
+
 def _pifinder_ui_state(port: str, host: str = "127.0.0.1") -> dict | None:
     """What PiFinder shows (/api/current-selection, behind its login like the keys); None when it cannot be read."""
     if port not in _ALLOWED_PIFINDER_PORTS:
         return None
     cache_key = (host, port)
+    if time.monotonic() < _ui_state_login_refused.get(cache_key, 0):
+        return None
     try:
         for attempt in (1, 2):
             with _pifinder_key_openers_lock:
@@ -5300,6 +5308,7 @@ def _pifinder_ui_state(port: str, host: str = "127.0.0.1") -> dict | None:
                 if opener is None:
                     opener = _pifinder_login(port, host)
                     if opener is None:
+                        _ui_state_login_refused[cache_key] = time.monotonic() + _UI_STATE_LOGIN_RETRY
                         return None
                     _pifinder_key_openers[cache_key] = opener
             with opener.open(f"http://{host}:{port}/api/current-selection", timeout=8) as resp:
