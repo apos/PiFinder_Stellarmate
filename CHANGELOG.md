@@ -5,6 +5,8 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+## [3.9.0] - 2026-12-31
+
 ### Added
 
 - Control Center, tile PiFinder: a text field for PiFinder's Name Search. It appears only while PiFinder shows Name Search; Enter types the name with PiFinder's own number keys, in T9 and multi-tap. PiFinder itself is not changed (#883).

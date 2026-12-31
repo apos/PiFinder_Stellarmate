@@ -7,13 +7,14 @@
 **Questions and discussion: [PFSM Discord](https://discord.gg/5c9CwdF4Bz).** GitHub is for development, bug reports and feature requests;
 it is not a help desk. Help is in the READMEs and in the Control Center's help pages.
 
-> ### Release note — v3.8.2
+> ### Release note — v3.9.0
 >
+> * **New in 3.9.0:** the Control Center has a text field for PiFinder's Name Search (tile PiFinder, shown while PiFinder shows Name Search), and PiFinder's web page INDI Drivers shows the Control Center and switches it on and off. A very short GoTo in the GSC sky simulation is no longer taken for a Sync. Run Update in the Control Center, on each device.
 > * **Fixed in 3.8.2:** after the INDI server has ended itself (for example because the PiFinder Client was rebooted), the Control Center brings Ekos and the remote PiFinder driver back, and its check for a hanging server no longer fills the server's memory.
 > * **Fixed in 3.8.1:** the red card "Bridge stopped answering" no longer appears after a Multi-Point Alignment that the Mount Bridge has ended itself, and on a Control Host the Control Center starts a missing Mount Bridge again.
 > * **New in 3.8.0:** a standard PiFinder (without the PFSM patch) can now be the PiFinder Client of a Control Host: its position comes through its own interface, an object chosen on the PiFinder arrives as the target at the mount, and a script sets up the driver. The Control Host shows and switches the Fake Mode of the client (also while a GSC simulation runs), and the Mount Bridge follows a client in Fake Mode. A standard PiFinder's answer `00:00:00` is no longer taken as a position. A PFSM PiFinder Host and a PiFinder Client on their own work as before. Run Update in the Control Center, on both devices.
 > * **Supported StellarMate OS:** 2.5.0 and 2.4.0. Do not update to a newer one before this page lists it.
-> * **Not stable yet:** read [Status of 3.8.2](#status-of-382-not-stable-yet) first.
+> * **Not stable yet:** read [Status of 3.9.0](#status-of-390-not-stable-yet) first.
 >
 > All changes: [CHANGELOG.md](CHANGELOG.md). Bug reports: [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -72,14 +73,15 @@ astrophotography, EAA, and full equipment control. The setup script automates th
 
 ---
 
-## Status of 3.8.2: not stable yet
+## Status of 3.9.0: not stable yet
 
-3.8.2 is a release for people who want to help testing. It has been used for **one night under the real sky** (see below); more nights and other setups are still missing.
+3.9.0 is a release for people who want to help testing. It has been used for **one night under the real sky** (see below); more nights and other setups are still missing.
 
 | Area | State |
 |---|---|
 | Real sky | First night under the real sky (2026-12-05, about 19:00-00:00, PFSM 3.4.0 on the Raspberry Pi 5, SMOS 2.4.0): a long imaging session on M33 with an 80 mm APO, a Player One Ares-C Pro, guiding with a ZWO ASI120MM Mini, OnStep mount, Ekos profile "PFSM Pi5"; KStars/Ekos from a laptop, the StellarMate app from a tablet and SkySafari at the same time. The PiFinder camera (IMX296, libcamera 0.7.x) solved the real sky all night (about 1,100 solves in the journal). The sky brightness (SQM) found no usable stars and logs an error for every solve - harmless, but noisy |
 | Tested so far | Raspberry Pi 5 with the simulated sky ("Real Hardware + GSC Simulation") and the INDI simulators; a real OnStep controller driven indoors with a simulated PiFinder sky; automated regression run (`test_tools/run_regression.sh`) |
+| The content of 3.9.0 (`dev` d3837d7, 2026-12-31), simulated sky and Telescope Simulator, no real mount | Every test of `run_regression.sh driver` on **stellarmate-lk** (x86_64, SMOS 2.5.0), run in three parallel groups: **107 passed, 0 failed**. stellarmate-lk, a Raspberry Pi 5, a Raspberry Pi 4 and an x86_64 VM were updated to d3837d7 through the Control Center. On the Pi 5, the Pi 4 and the VM, each through its own Control Center and PiFinder: the name field typed 6 of 6 names with PiFinder's multi-tap keys (up to 19 s per name on the Pi 4), and "Off" and "On" of the new card stopped and started the Control Center; "Off" without login was refused. **Not tested:** clicking the new fields in a browser on a device, T9 on this state (tested on the Pi 5 before the merge), the short GoTo on a device, the live group and the camera test, a real sky or a real mount |
 | The content of 3.8.2 (`dev` 35bdd45, 2026-12-31), simulated sky and Telescope Simulator, no real mount | Every test of `run_regression.sh driver` on **stellarmate-lk** (x86_64, SMOS 2.5.0), run in three parallel groups: **103 passed, 0 failed**. stellarmate-lk, a Raspberry Pi 5 and a Raspberry Pi 4 were updated to 35bdd45 through the Control Center; services, profiles and INDI devices came up and no hanging server was reported. **Not tested:** the self-heal cases listed as open in PR #893, the new server check over hours, the live group and the camera test, a real sky or a real mount |
 | The content of 3.8.1 (`dev` 9d5909a, 2026-12-29), simulated sky and Telescope Simulator, no real mount | Every test of `run_regression.sh driver` on **stellarmate-lk** (x86_64, SMOS 2.5.0), run in three parallel groups: **103 passed, 0 failed**. On the running system (stellarmate-lk as Control Host without PiFinder hardware, a Raspberry Pi 5 as PiFinder Client): a Multi-Point Alignment with the coupling off (3 of 3 points), its status answers replayed through the page: no red card afterwards; the Mount Bridge's process was killed: the Control Center brought it back by itself after 142 s. The live group and the camera test were **not** run again; the results for 3.8.0 below still apply to everything these changes do not touch. **Not tested:** the page in a browser, the other devices with 3.8.1, a real sky or a real mount with 3.8.1 |
 | The content of 3.8.0 (`dev` 8336977, 2026-12-21), simulated sky and INDI simulators, no real mount | `run_regression.sh driver` on **stellarmate-lk** (x86_64, Arch Linux): **103 passed, 0 failed**; the offline group on the VM (stellarmate-vm, x86_64): **81 passed, 0 failed**. New in 3.8.0: a standard PiFinder v2.6.4 as PiFinder Client. Checked with PiFinder's own unmodified position server (test `stock_pos_server_test.py`), with two real captures of `/api/status` of a standard PiFinder (Pi 5, fake hardware) for the Mount Bridge, with a stand-in of the web server for the chosen object, and the script `bin/install_stock_pifinder_client.sh` on a Raspberry Pi 5 (service runs, driver connected, `remove` cleans up). A real standard PiFinder was polled for 300 s: only real positions and, before the first solve, the made-up value `+00*00'01`. The live group and the camera test were **not** run again. **Not tested** (issue [#879](https://github.com/apos/PiFinder_Stellarmate/issues/879)): a real standard PiFinder from an SD card, the real login at the standard PiFinder (user `pifinder`), GoTo, Sync and Alignment through the Bridge with a standard client, the script's service on Debian, the driver build against INDI 1.8.8, a real sky or a real mount with 3.8.0 |
@@ -110,7 +112,7 @@ Everything else that is open: [issues](https://github.com/apos/PiFinder_Stellarm
 
 ## Table of Contents
 
-1. [Status of 3.8.2](#status-of-382-not-stable-yet)
+1. [Status of 3.9.0](#status-of-390-not-stable-yet)
 2. [Quick Start](#quick-start)
 3. [Key Features & Changes](#key-features--changes)
 4. [Use Cases and HowTo Videos](#use-cases-and-howto-videos)
