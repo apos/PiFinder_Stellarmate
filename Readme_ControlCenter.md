@@ -330,6 +330,7 @@ reboot** until it is turned on again. Turning it off is refused while an install
 | | Turn off | Turn on |
 |---|---|---|
 | Control Center page | Device, Data and Service › Service and power actions › Control Center › **Turn off** (asks first) | — (the page is off) |
+| PiFinder's web page, INDI Drivers | card **PFSM Control Center** › **Off** (asks for your StellarMate password) | card **PFSM Control Center** › **On** |
 | PiFinder's own menu | **Tools › Control Center › Off** | **Tools › Control Center › On** (the check mark shows whether it runs) |
 | Terminal (SSH) | `bash ~/PiFinder_Stellarmate/gui_installer/launch_setup_gui.sh --shutdown-webserver` | `bash ~/PiFinder_Stellarmate/gui_installer/launch_setup_gui.sh` |
 

@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Changed
+
+- PiFinder's web page INDI Drivers: the card "PFSM Control Center" shows whether the Control Center is running and switches it On and Off, like the menu Tools > Control Center. "Off" asks for a login and is refused during an install or update. The outdated text, button and link are gone (#895).
+
 ## [3.8.2] - 2026-12-31
 
 ### Fixed
