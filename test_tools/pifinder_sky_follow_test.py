@@ -125,6 +125,20 @@ class SyncTest(unittest.TestCase):
         self.assertAlmostEqual(offset[0], 0.0, delta=0.05)
         self.assertAlmostEqual(offset[1], 0.0, delta=0.05)
 
+    def test_a_slew_between_two_looks_is_not_a_sync(self):
+        """#890: a short GoTo starts and ends between two looks; both say Ok."""
+        prev, cur = (100.0, 20.0, "Ok"), (100.3, 20.0, "Ok")
+        self.assertIsNotNone(f.absorb_sync(prev, cur, (3.0, 4.0))[1])  # without a slew this is a Sync
+        self.assertEqual(f.absorb_sync(prev, cur, (3.0, 4.0), slewed=True), ((3.0, 4.0), None))
+
+    def test_the_watcher_counts_a_slew_it_alone_has_seen(self):
+        watcher = f.MountWatcher("x")
+        watcher.on_update(1.0, 20.0, "Ok")
+        before = watcher.slew_count
+        watcher.on_update(1.0, 20.0, "Busy")
+        watcher.on_update(1.02, 20.0, "Ok")
+        self.assertEqual(watcher.slew_count, before + 1)
+
     def test_slew_and_tracking_are_not_syncs(self):
         far = (110.0, 20.0, "Busy")
         self.assertEqual(f.absorb_sync((100.0, 20.0, "Ok"), far, (3.0, 4.0)), ((3.0, 4.0), None))
