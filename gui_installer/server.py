@@ -43,6 +43,7 @@ import extra_packages
 import run_detect
 import gsc_sim
 import indiserver_health
+import name_entry
 import ekos_session
 import link_heal
 import solve_health
@@ -5287,6 +5288,55 @@ def _pifinder_send_key(port: str, code: str, host: str = "127.0.0.1") -> bool:
         return False
 
 
+# A refused login costs PiFinder about 5 s of CPU (PAM). The page asks every few seconds, so after a refused login it is left
+# alone for a while.
+_UI_STATE_LOGIN_RETRY = 120
+_ui_state_login_refused: dict[tuple[str, str], float] = {}
+
+
+def _pifinder_ui_state(port: str, host: str = "127.0.0.1") -> dict | None:
+    """What PiFinder shows (/api/current-selection, behind its login like the keys); None when it cannot be read."""
+    if port not in _ALLOWED_PIFINDER_PORTS:
+        return None
+    cache_key = (host, port)
+    if time.monotonic() < _ui_state_login_refused.get(cache_key, 0):
+        return None
+    try:
+        for attempt in (1, 2):
+            with _pifinder_key_openers_lock:
+                opener = _pifinder_key_openers.get(cache_key)
+                if opener is None:
+                    opener = _pifinder_login(port, host)
+                    if opener is None:
+                        _ui_state_login_refused[cache_key] = time.monotonic() + _UI_STATE_LOGIN_RETRY
+                        return None
+                    _pifinder_key_openers[cache_key] = opener
+            with opener.open(f"http://{host}:{port}/api/current-selection", timeout=8) as resp:
+                if "/login" not in resp.url:
+                    return json.loads(resp.read())
+            with _pifinder_key_openers_lock:  # the session is gone (PiFinder restarted): log in once more
+                _pifinder_key_openers.pop(cache_key, None)
+    except Exception:
+        return None
+    return None
+
+
+_name_entry_lock = threading.Lock()  # two entries at once would mix their key presses
+
+
+def _pifinder_type_name(port: str, text: str, host: str = "127.0.0.1") -> dict:
+    """Types text into PiFinder's Name Search (#883), see name_entry.py."""
+    if not _name_entry_lock.acquire(blocking=False):
+        return {"success": False, "error": "A name is being typed already."}
+    try:
+        typist = name_entry.Typist(lambda code: _pifinder_send_key(port, code, host), lambda: _pifinder_ui_state(port, host))
+        return {"success": True, **typist.type(text)}
+    except name_entry.NameEntryError as e:
+        return {"success": False, "error": str(e)}
+    finally:
+        _name_entry_lock.release()
+
+
 def _run_fake_mode_action(action):
     # try/finally wrapper is load-bearing, not defensive style - see
     # _run_hardware_test()'s comment for the general shape of this bug
@@ -6320,6 +6370,15 @@ class Handler(BaseHTTPRequestHandler):
             )
             return
 
+        if parsed.path == "/api/pifinder_name_search":
+            qs = parse_qs(parsed.query)
+            host = qs.get("host", ["127.0.0.1"])[0] or "127.0.0.1"
+            if not _valid_pifinder_host(host):
+                self._send_json({"active": False}, status=400)
+                return
+            self._send_json({"active": name_entry.is_name_search(_pifinder_ui_state(qs.get("port", [""])[0], host))})
+            return
+
         if parsed.path == "/api/system_load":
             qs = parse_qs(parsed.query)
             host = qs.get("host", [""])[0]
@@ -7336,6 +7395,15 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json({"success": False, "error": f"invalid host '{host}'"}, status=400)
                 return
             self._send_json({"success": _pifinder_toggle_debug_solve(port, host)})
+            return
+
+        if parsed.path == "/api/pifinder_name":
+            qs = parse_qs(parsed.query)
+            host = qs.get("host", ["127.0.0.1"])[0] or "127.0.0.1"
+            if not _valid_pifinder_host(host):
+                self._send_json({"success": False, "error": f"invalid host '{host}'"}, status=400)
+                return
+            self._send_json(_pifinder_type_name(qs.get("port", [""])[0], qs.get("text", [""])[0], host))
             return
 
         if parsed.path == "/api/pifinder_key":

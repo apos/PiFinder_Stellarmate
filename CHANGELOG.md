@@ -5,6 +5,20 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+## [3.9.0] - 2026-12-31
+
+### Added
+
+- Control Center, tile PiFinder: a text field for PiFinder's Name Search. It appears only while PiFinder shows Name Search; Enter types the name with PiFinder's own number keys, in T9 and multi-tap. PiFinder itself is not changed (#883).
+
+### Changed
+
+- PiFinder's web page INDI Drivers: the card "PFSM Control Center" shows whether the Control Center is running and switches it On and Off, like the menu Tools > Control Center. "Off" asks for a login and is refused during an install or update. The outdated text, button and link are gone (#895).
+
+### Fixed
+
+- GSC sky simulation: a very short GoTo is no longer taken for a Sync. The simulated sky stayed where it was when the whole slew happened between two looks at the mount; the Mount Bridge then corrected three times and gave up (#890).
+
 ## [3.8.2] - 2026-12-31
 
 ### Fixed

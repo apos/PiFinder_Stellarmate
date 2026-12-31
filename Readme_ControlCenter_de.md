@@ -342,6 +342,7 @@ abgelehnt.
 | | Ausschalten | Einschalten |
 |---|---|---|
 | Control-Center-Seite | Device, Data and Service › Service and power actions › Control Center › **Turn off** (mit Rückfrage) | — (die Seite ist aus) |
+| PiFinders Webseite, INDI Drivers | Karte **PFSM Control Center** › **Off** (fragt nach dem StellarMate-Passwort) | Karte **PFSM Control Center** › **On** |
 | PiFinders eigenes Menü | **Tools › Control Center › Off** | **Tools › Control Center › On** (der Haken zeigt, ob es läuft) |
 | Terminal (SSH) | `bash ~/PiFinder_Stellarmate/gui_installer/launch_setup_gui.sh --shutdown-webserver` | `bash ~/PiFinder_Stellarmate/gui_installer/launch_setup_gui.sh` |
 
