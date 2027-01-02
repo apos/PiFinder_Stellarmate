@@ -81,7 +81,28 @@ show_diff_if_changed() {
 ############################################################
 
 # PiFinder 2.6.4+: python/tetra3 is no longer tracked, recreate the symlink after every checkout/clone
-ensure_tetra3_symlink
+# PiFinder 3.x gets tetra3 from the cedar-solve package (requirements), not from a directory in the checkout
+case "$current_pifinder" in 2.*) ensure_tetra3_symlink ;; esac
+
+# PiFinder 3.x is built for NixOS: some things its image provides have to be put in place here
+if [[ "$current_pifinder" == 3.* ]]; then
+    # the star detector: 3.x no longer ships the program, the last release that did is v2.6.4
+    git -C "$pifinder_dir" fetch -q origin tag v2.6.4 2>/dev/null || true
+    for arch in aarch64 arm64; do
+        bin_file="${pifinder_dir}/bin/cedar-detect-server-${arch}"
+        if [ ! -s "$bin_file" ]; then
+            git -C "$pifinder_dir" show "v2.6.4:bin/cedar-detect-server-${arch}" > "$bin_file" 2>/dev/null \
+                && chmod +x "$bin_file" && echo "✅ cedar-detect-server-${arch} taken from v2.6.4" \
+                || { rm -f "$bin_file"; add_warning "cedar-detect-server-${arch} could not be taken from v2.6.4 - solving uses the slower built-in star finder."; }
+        fi
+    done
+    # the version PiFinder shows (on NixOS it comes from the image's build record)
+    echo "$current_pifinder" > "${pifinder_dir}/version.txt"
+    utils_py="${pifinder_dir}/python/PiFinder/utils.py"
+    if ! grep -q 'PiFinder_Stellarmate: off NixOS' "$utils_py"; then
+        apply_patch_or_warn "$utils_py" "${pifinder_stellarmate_dir}/diffs/utils_py.diff"
+    fi
+fi
 
 # PiFinder data migrations that upstream runs from its own post-update script (not used by PFSM)
 run_pifinder_data_migrations
@@ -113,7 +134,14 @@ echo "------------------------------------"
 # Control-host development machine (current_pi="unknown" there - see
 # get_hw_model() in functions.sh). Restricting this to P4|P5 previously made
 # the whole block silently skip on x86, leaving skyfield/pandas uninstalled.
-if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4" "general" "general"; then
+if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4|3.1.3-rc1" "general" "general"; then
+    # PiFinder 3.x has no requirements.txt: it pins its packages in python/uv.lock (for NixOS). Export that pin as the
+    # requirements pip installs from. picamera2 stays at the version PFSM pins and patches itself; newer ones need openexr.
+    if [ ! -f "$python_requirements" ] || grep -q '^# exported from uv.lock' "$python_requirements"; then
+        { echo "# exported from uv.lock"; (cd "${pifinder_dir}/python" && uv export --frozen --no-hashes --no-dev --no-emit-project); } > "$python_requirements" \
+            || add_warning "uv export of PiFinder's packages failed - the Python environment cannot be installed."
+        sed -i -e 's/^picamera2==.*/# picamera2 (pinned by the setup)/' -e 's/^openexr==.*/# openexr (only for newer picamera2)/' "$python_requirements"
+    fi
     echo "🔧 Patching Python requirements in $python_requirements ..."
     cp "$python_requirements" "$python_requirements.bak"
 
@@ -126,6 +154,9 @@ if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4" "general" "general";
             echo "ℹ️ $dep already present in requirements.txt"
         fi
     done < "$python_requirements_additional"
+
+    # 3.x: the additional list adds picamera2 without a version; install the pinned one right away, newer ones build openexr
+    [[ "$current_pifinder" == 3.* ]] && sed -i 's/^picamera2$/picamera2==0.3.37/' "$python_requirements"
 
     show_diff_if_changed "$python_requirements"
     python3 -m py_compile "$python_requirements" 2>/dev/null && echo "✅ Syntax OK" || echo "ℹ️ Text file – no syntax check needed"
@@ -214,7 +245,7 @@ for service_file in "${service_files[@]}"; do
 echo "🔧 Updating gps_type in config files ..."
 echo "➡️ Detected Version Combo: $current_pifinder / $current_pi / $current_os"
 
-if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4" "general" "general"; then
+if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4|3.1.3-rc1" "general" "general"; then
     for cfg in "$config_default_json" "$config_json"; do
         echo "🔍 Patching $cfg ..."
         cp "$cfg" "$cfg.bak"
@@ -319,18 +350,19 @@ echo "🔧 Updating solver.py ..."
 cp "$solver_py" "$solver_py.bak"
 echo "➡️ Detected Version Combo: $current_pifinder / $current_pi / $current_os"
 
-if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4" "general" "general"; then
+if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4|3.1.3-rc1" "general" "general"; then
     if grep -q 'sys.path.append(str(utils.tetra3_dir))' "$solver_py"; then
         sed -i 's|sys.path.append(str(utils.tetra3_dir))|sys.path.append(str(utils.tetra3_dir.parent))|' "$solver_py"
     fi
 
-    if grep -q '^import tetra3$' "$solver_py"; then
+    # 2.x only: tetra3 is a directory in the checkout there; 3.x imports the installed cedar-solve package unchanged
+    if [[ "${current_pifinder:-2}" == 2* ]] && grep -q '^import tetra3$' "$solver_py"; then
         sed -i 's|^import tetra3$|from tetra3 import main|' "$solver_py"
         sed -i 's|tetra3\.Tetra3|main.Tetra3|' "$solver_py"
         sed -i 's|tetra3\.get_centroids_from_image|main.get_centroids_from_image|g' "$solver_py"
     fi
 
-    if ! grep -q "from tetra3 import cedar_detect_client" "$solver_py"; then
+    if [[ "${current_pifinder:-2}" == 2* ]] && ! grep -q "from tetra3 import cedar_detect_client" "$solver_py"; then
         sed -i '/from tetra3 import main/a from tetra3 import cedar_detect_client' "$solver_py"
     fi
 
@@ -349,7 +381,7 @@ show_diff_if_changed "$solver_py"
 python3 -m py_compile "$solver_py" && echo "✅ Syntax OK" || echo "❌ Syntax ERROR due to patch"
 
 # Reports how many stars each picture held (state.solve_health(), "why does nothing solve" in the Control Center)
-if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4" "general" "general" && ! grep -q 'note_star_extraction' "$solver_py"; then
+if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4|3.1.3-rc1" "general" "general" && ! grep -q 'note_star_extraction' "$solver_py"; then
     apply_patch_or_warn "$solver_py" "${pifinder_stellarmate_dir}/diffs/solver_health_py.diff"
     python3 -m py_compile "$solver_py" && echo "✅ Syntax OK" || echo "❌ Syntax ERROR due to patch"
 fi
@@ -357,13 +389,15 @@ echo "------------------------------------"
 
 
 
+# The tetra3 files are part of the 2.x checkout only; 3.x installs them as the cedar-solve package
+if [[ "$current_pifinder" == 2.* ]]; then
 #######################################
 # Fix Tetra3 at various places
 echo "🔧 Updating __init__.py ..."
 cp "$init_py" "$init_py.bak"
 echo "➡️ Detected Version Combo: $current_pifinder / $current_pi / $current_os"
 
-if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4" "general" "general"; then
+if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4|3.1.3-rc1" "general" "general"; then
     if grep -q 'from .tetra3 import Tetra3' "$init_py"; then
         sed -i 's|from .tetra3 import Tetra3|from .main import Tetra3|' "$init_py"
     fi
@@ -379,7 +413,7 @@ echo "🔧 Updating cedar_detect_client.py ..."
 cp "$client_py" "$client_py.bak"
 echo "➡️ Detected Version Combo: $current_pifinder / $current_pi / $current_os"
 
-if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4" "general" "general"; then
+if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4|3.1.3-rc1" "general" "general"; then
     if grep -q 'from tetra3 import cedar_detect_pb2, cedar_detect_pb2_grpc' "$client_py"; then
         sed -i 's|from tetra3 import cedar_detect_pb2, cedar_detect_pb2_grpc|from . import cedar_detect_pb2, cedar_detect_pb2_grpc|' "$client_py"
     fi
@@ -395,7 +429,7 @@ echo "🔧 Updating cedar_detect_pb2_grpc.py ..."
 cp "$grpc_py" "$grpc_py.bak"
 echo "➡️ Detected Version Combo: $current_pifinder / $current_pi / $current_os"
 
-if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4" "general" "general"; then
+if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4|3.1.3-rc1" "general" "general"; then
     if grep -q '^import cedar_detect_pb2 as cedar__detect__pb2$' "$grpc_py"; then
         sed -i 's|^import cedar_detect_pb2 as cedar__detect__pb2$|from . import cedar_detect_pb2 as cedar__detect__pb2|' "$grpc_py"
     fi
@@ -424,13 +458,15 @@ echo "------------------------------------"
 
 
 
+fi
+
 #######################################
 # Patch ui/marking_menus.py
 echo "🔧 Updating ui/marking_menus.py ..."
 cp "$ui_file" "$ui_file.bak"
 echo "➡️ Detected Version Combo: $current_pifinder / $current_pi / $current_os"
 
-if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4" "general" "general"; then
+if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4|3.1.3-rc1" "general" "general"; then
     if grep -q '^from dataclasses import dataclass$' "$ui_file"; then
         sed -i 's|^from dataclasses import dataclass$|from dataclasses import dataclass, field|' "$ui_file"
     fi
@@ -454,7 +490,7 @@ echo "🔧 Updating camera_pi.py ..."
 cp "$camera_file" "$camera_file.bak"
 echo "➡️ Detected Version Combo: $current_pifinder / $current_pi / $current_os"
 
-if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4" "general" "general"; then
+if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4|3.1.3-rc1" "general" "general"; then
     camera_insert="from picamera2 import Picamera"
     if ! grep -q "$camera_insert" "$camera_file"; then
         awk -v insert="$camera_insert" '
@@ -512,7 +548,7 @@ echo "🔧 Updating imu_pi.py ..."
 cp "$imu_pi_py" "$imu_pi_py.bak"
 echo "➡️ Detected Version Combo: $current_pifinder / $current_pi / $current_os"
 
-if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4" "general" "general"; then
+if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4|3.1.3-rc1" "general" "general"; then
     apply_patch_or_warn "$imu_pi_py" "${pifinder_stellarmate_dir}/diffs/imu_pi_py.diff"
 else
     echo "⏩ Skipping patch for imu_pi.py: ❌ incompatible version/pi/os"
@@ -525,7 +561,7 @@ echo "🔧 Updating imu_fake.py ..."
 cp "$imu_fake_py" "$imu_fake_py.bak"
 echo "➡️ Detected Version Combo: $current_pifinder / $current_pi / $current_os"
 
-if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4" "general" "general"; then
+if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4|3.1.3-rc1" "general" "general"; then
     apply_patch_or_warn "$imu_fake_py" "${pifinder_stellarmate_dir}/diffs/imu_fake_py.diff"
 else
     echo "⏩ Skipping patch for imu_fake.py: ❌ incompatible version/pi/os"
@@ -546,7 +582,7 @@ echo "🔧 Updating displays.py (headless fallback) ..."
 cp "$display_py" "$display_py.bak"
 echo "➡️ Detected Version Combo: $current_pifinder / $current_pi / $current_os"
 
-if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4" "general" "general"; then
+if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4|3.1.3-rc1" "general" "general"; then
     apply_patch_or_warn "$display_py" "${pifinder_stellarmate_dir}/diffs/displays_py.diff"
 else
     echo "⏩ Skipping displays.py headless-fallback patch: ❌ incompatible version/pi/os"
@@ -720,7 +756,7 @@ echo "🔧 Updating server.py ..."
 cp "$server_py" "$server_py.bak"
 echo "➡️ Detected Version Combo: $current_pifinder / $current_pi / $current_os"
 
-if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4" "general" "general"; then
+if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4|3.1.3-rc1" "general" "general"; then
     # Login/password-change username, mount-type sync, First Steps route,
     # Setup Wizard control, port tracking, etc. are all in server_py.diff now.
     # (Used to also run two sed replacements here for the login/password-
@@ -747,7 +783,7 @@ cp "$sys_utils_py" "$sys_utils_py.bak"
 cp "$sys_utils_fake_py" "$sys_utils_fake_py.bak"
 echo "➡️ Detected Version Combo: $current_pifinder / $current_pi / $current_os"
 
-if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4" "general" "general"; then
+if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4|3.1.3-rc1" "general" "general"; then
     apply_patch_or_warn "$sys_utils_py" "${pifinder_stellarmate_dir}/diffs/sys_utils_py.diff"
     apply_patch_or_warn "$sys_utils_fake_py" "${pifinder_stellarmate_dir}/diffs/sys_utils_fake_py.diff"
 else
@@ -767,7 +803,7 @@ echo "🔧 Updating ui/software.py (in-app update points to the Control Center) 
 cp "$software_py" "$software_py.bak"
 echo "➡️ Detected Version Combo: $current_pifinder / $current_pi / $current_os"
 
-if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4" "general" "general"; then
+if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4|3.1.3-rc1" "general" "general"; then
     apply_patch_or_warn "$software_py" "${pifinder_stellarmate_dir}/diffs/software_py.diff"
 else
     echo "⏩ Skipping patch for ui/software.py: ❌ incompatible version/pi/os"
@@ -783,7 +819,7 @@ echo "🔧 Updating ui/status.py (all_ips) ..."
 cp "$status_py" "$status_py.bak"
 echo "➡️ Detected Version Combo: $current_pifinder / $current_pi / $current_os"
 
-if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4" "general" "general"; then
+if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4|3.1.3-rc1" "general" "general"; then
     apply_patch_or_warn "$status_py" "${pifinder_stellarmate_dir}/diffs/status_py.diff"
 else
     echo "⏩ Skipping patch for status.py: ❌ incompatible version/pi/os"
@@ -837,7 +873,7 @@ echo "------------------------------------"
 echo "🔧 Updating menu_structure.py ..."
 cp "$menu_py" "$menu_py.bak"
 echo "➡️ Detected Version Combo: $current_pifinder / $current_pi / $current_os"
-if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4" "general" "general"; then
+if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4|3.1.3-rc1" "general" "general"; then
     apply_patch_or_warn "$menu_py" "${pifinder_stellarmate_dir}/diffs/menu_structure_py.diff"
 fi
 show_diff_if_changed "$menu_py"
@@ -951,8 +987,10 @@ fi
 echo "------------------------------------"
 
 # tetra3/main.py — numpy 2.0: np.math.factorial → math.factorial
-echo "🔧 Patching tetra3/main.py (numpy 2.0 compatibility) ..."
-if [ -f "$tetra3_main_py" ]; then
+[[ "$current_pifinder" == 2.* ]] && echo "🔧 Patching tetra3/main.py (numpy 2.0 compatibility) ..."
+if [[ "$current_pifinder" != 2.* ]]; then
+    :
+elif [ -f "$tetra3_main_py" ]; then
     if grep -q 'np\.math\.factorial' "$tetra3_main_py"; then
         sed -i 's/np\.math\.factorial/math.factorial/g' "$tetra3_main_py"
         echo "✅ tetra3/main.py: np.math.factorial → math.factorial"
@@ -964,15 +1002,5 @@ else
 fi
 echo "------------------------------------"
 
-# catalogs.py — background loader: os.nice(15), smaller batches, longer yield
-echo "🔧 Patching catalogs.py (background loader CPU throttling) ..."
-if [ -f "$catalogs_py" ]; then
-    cp "$catalogs_py" "$catalogs_py.bak"
-    apply_patch_or_warn "$catalogs_py" "${pifinder_stellarmate_dir}/diffs/catalogs_py.diff"
-    echo "✅ Patched catalogs.py (os.nice + yield_time)"
-    show_diff_if_changed "$catalogs_py"
-else
-    echo "⚠️ catalogs.py not found, skipping"
-fi
 echo "------------------------------------"
 

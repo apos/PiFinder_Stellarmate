@@ -1,9 +1,23 @@
 --- python/PiFinder/sys_utils.py.orig
 +++ python/PiFinder/sys_utils.py
-@@ -233,6 +233,34 @@
-             s.close()
-         return ip
+@@ -13,6 +13,7 @@
+ import os
+ import re
+ import json
++import sh
+ import subprocess
+ import logging
  
+@@ -116,11 +117,38 @@
+ # Network class — WiFi management via NM GLib bindings
+ # ---------------------------------------------------------------------------
+ 
+-
+ class Network(NetworkBase):
+     """
+     Provides wifi network info via NetworkManager GLib bindings (libnm).
+     """
++
 +    def all_ips(self):
 +        """
 +        Returns every non-loopback IPv4 address currently assigned, across
@@ -31,7 +45,6 @@
 +            ips.append(fields[3].split("/")[0])
 +
 +        return ips or [self.local_ip()]
-+
  
- def go_wifi_ap():
-     logger.info("SYS: Switching to AP")
+     def __init__(self):
+         self._client = _nm_client()

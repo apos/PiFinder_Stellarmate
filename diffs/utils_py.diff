@@ -1,0 +1,14 @@
+--- python/PiFinder/utils.py.orig
++++ python/PiFinder/utils.py
+@@ -166,6 +166,11 @@
+     the hash prefix of the running build. Never report a version that the
+     device does not run.
+     """
++    # PiFinder_Stellarmate: off NixOS there is no build record; the setup writes the installed release to version.txt
++    version_file = pifinder_dir / "version.txt"
++    if _running_pifinder_system() is None and version_file.is_file():
++        return version_file.read_text().strip()
++
+     data = _read_current_build()
+     store_path = data.get("store_path") or ""
+     recorded_is_running = bool(store_path) and build_is_running(store_path)

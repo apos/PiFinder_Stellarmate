@@ -1,54 +1,47 @@
 --- python/PiFinder/server.py.orig
 +++ python/PiFinder/server.py
 @@ -6,6 +6,7 @@
- import os
+ import re
  import argparse
  import sys
 +import subprocess
  import multiprocessing
  from datetime import timezone
  
-@@ -278,12 +279,28 @@
-         gps_queue=None,
+@@ -288,6 +289,9 @@
          shared_state=None,
          is_debug=False,
+         display_resolution=(128, 128),
 +        fake_solve_command_queue=None,
 +        fake_imu_command_queue=None,
 +        align_result_queue=None,
      ):
-         self.version_txt = f"{utils.pifinder_dir}/version.txt"
+         self._software_version = utils.get_version()
+         # Size of the blank screen image before the UI shows a screen
+@@ -295,6 +299,12 @@
          self.keyboard_queue = keyboard_queue or multiprocessing.Queue()
          self.ui_queue = ui_queue or multiprocessing.Queue()
          self.gps_queue = gps_queue or multiprocessing.Queue()
-         self.shared_state = shared_state or MockSharedState()
-+        # None in standalone/test mode (no solver process to receive it) -
-+        # the /api/fake_solve endpoint checks for this and errors clearly
-+        # instead of silently doing nothing.
++        # PiFinder_Stellarmate: queues for /api/fake_solve, /api/fake_imu and the outcome of POST /api/align (the align runs
++        # in the main process, which owns the config that persists target_pixel). None in standalone/test mode - the routes
++        # say so instead of silently doing nothing.
 +        self.fake_solve_command_queue = fake_solve_command_queue
-+        # Same reasoning as fake_solve_command_queue above, for /api/fake_imu
-+        # - see docs/concepts/full_simulation_imu_dead_reckoning.md
-+        # (PiFinder_Stellarmate).
 +        self.fake_imu_command_queue = fake_imu_command_queue
-+        # Result channel for POST /api/align (PiFinder_Stellarmate): the align
-+        # itself runs in the main process (it owns the config object that
-+        # persists target_pixel); this queue carries its outcome back to the
-+        # web handler. None in standalone/test mode - the route reports that.
 +        self.align_result_queue = align_result_queue
+         self.shared_state = shared_state or MockSharedState()
          self.ki = KeyboardInterface()
          # gps info
-         self.lat = None
-@@ -427,7 +444,9 @@
+@@ -435,7 +445,8 @@
                  title=gettext("Home"),
                  software_version=software_version,
                  wifi_mode=self.network.wifi_mode(),
 -                ip=self.network.local_ip(),
-+                # Every non-loopback IP (WiFi, LAN, VPN/WireGuard, etc.), not
-+                # just the one the OS would pick for outbound traffic.
++                # Every non-loopback IP (WiFi, LAN, VPN/WireGuard, etc.)
 +                ip=", ".join(self.network.all_ips()),
-                 network_name=self.network.get_connected_ssid(),
+                 network_name=self.network.get_active_label(),
                  gps_icon=gps_icon,
                  gps_text=gps_text,
-@@ -438,6 +457,52 @@
+@@ -446,6 +457,52 @@
                  dec_text=dec_text,
              )
  
@@ -101,7 +94,7 @@
          @app.route("/login", methods=["GET", "POST"])
          def login():
              if request.method == "POST":
-@@ -446,7 +511,7 @@
+@@ -454,7 +511,7 @@
                  origin_url = request.form.get("origin_url") or session.get(
                      "origin_url", "/"
                  )
@@ -110,9 +103,9 @@
                      session["authenticated"] = True
                      session.pop("origin_url", None)
                      return redirect(origin_url)
-@@ -734,6 +799,145 @@
-             self.network.set_host_name(host_name)
-             return app.jinja_env.get_template("restart.html").render(title=_("Restart"))
+@@ -745,6 +802,145 @@
+                 ).format(host=applied_host),
+             )
  
 +        @app.route("/api/set_mount_type", methods=["POST"])
 +        def api_set_mount_type():
@@ -256,16 +249,16 @@
          @app.route("/tools/pwchange", methods=["POST"])
          @auth_required
          def password_change():
-@@ -749,7 +953,7 @@
+@@ -759,7 +955,7 @@
  
              if new_passworda == new_passwordb:
                  if sys_utils.change_password(
 -                    "pifinder", current_password, new_passworda
 +                    "stellarmate", current_password, new_passworda
                  ):
-                     return app.jinja_env.get_template("tools.html").render(
-                         title=_("Tools"), status_message=_("Password Changed")
-@@ -1474,6 +1678,15 @@
+                     return render_tools(status_message=_("Password Changed"))
+                 else:
+@@ -1651,6 +1847,15 @@
          self.app = app
  
      def run(self):
@@ -281,33 +274,23 @@
          # If the PiFinder software is running as a service
          # it can grab port 80.  If not, it needs to use 8080
          try:
-@@ -1509,10 +1722,27 @@
- 
- 
- def run_server(
--    keyboard_queue, ui_queue, gps_queue, shared_state, log_queue, verbose=False
-+    keyboard_queue,
-+    ui_queue,
-+    gps_queue,
-+    shared_state,
-+    log_queue,
-+    verbose=False,
+@@ -1693,6 +1898,9 @@
+     log_queue,
+     verbose=False,
+     display_resolution=(128, 128),
 +    fake_solve_command_queue=None,
 +    fake_imu_command_queue=None,
 +    align_result_queue=None,
  ):
      MultiprocLogging.configurer(log_queue)
--    server = Server(keyboard_queue, ui_queue, gps_queue, shared_state, verbose)
-+    server = Server(
-+        keyboard_queue,
-+        ui_queue,
-+        gps_queue,
-+        shared_state,
-+        verbose,
+     server = Server(
+@@ -1702,6 +1910,9 @@
+         shared_state,
+         verbose,
+         display_resolution=display_resolution,
 +        fake_solve_command_queue=fake_solve_command_queue,
 +        fake_imu_command_queue=fake_imu_command_queue,
 +        align_result_queue=align_result_queue,
-+    )
+     )
      server.run()
- 
  

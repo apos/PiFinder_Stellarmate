@@ -1,12 +1,20 @@
 --- python/PiFinder/sys_utils_fake.py.orig
 +++ python/PiFinder/sys_utils_fake.py
-@@ -74,6 +74,9 @@
-     def local_ip(self):
-         return "NONE"
+@@ -22,6 +22,9 @@
+     Fake network for testing/development.
+     """
  
 +    def all_ips(self):
 +        return ["NONE"]
 +
+     def __init__(self):
+         self._wifi_mode = "Client"
+         self._wifi_networks: list = []
+@@ -74,7 +77,6 @@
+         for path in _backup_files():
+             zf.write(path, f"{DEVICE_DATA_DIR}/{path.relative_to(utils.data_dir)}")
+     return BACKUP_PATH
+-
  
- def remove_backup():
+ def restore_userdata(zip_path) -> None:
      """

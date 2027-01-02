@@ -4,7 +4,7 @@
 # See: https://github.com/apos/PiFinder_Stellarmate/tree/main
 
 # This script is known to work with
-pifinder_stellarmate_version_stable="2.6.4"
+pifinder_stellarmate_version_stable="3.1.3-rc1"
 
 # This script is actually tested against this version
 pifinder_stellarmate_version_testing="2.6.1"
@@ -436,7 +436,7 @@ if [ -d "${pifinder_home}/PiFinder" ]; then
                     echo "❌ Aborting setup rather than patching/building against an incomplete checkout."
                     exit 1
                 fi
-                if [ ! -f "${pifinder_home}/PiFinder/version.txt" ]; then
+                if [ ! -f "${pifinder_home}/PiFinder/python/PiFinder/main.py" ]; then
                     # Belt-and-suspenders: seen live where the clone command
                     # itself returned success but still left an incomplete
                     # checkout behind (missing files, no error surfaced) -
@@ -444,7 +444,7 @@ if [ -d "${pifinder_home}/PiFinder" ]; then
                     # operated on that partial tree instead of catching it,
                     # so the run "finished" looking mostly fine while
                     # PiFinder itself was actually broken.
-                    echo "❌ ERROR: git clone did not produce a usable PiFinder checkout (no version.txt)."
+                    echo "❌ ERROR: git clone did not produce a usable PiFinder checkout (no python/PiFinder/main.py)."
                     echo "❌ Aborting setup rather than patching/building against an incomplete checkout."
                     exit 1
                 fi

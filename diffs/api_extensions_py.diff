@@ -1,24 +1,28 @@
 --- python/PiFinder/api_extensions.py.orig
 +++ python/PiFinder/api_extensions.py
-@@ -18,9 +18,14 @@
+@@ -19,6 +19,8 @@
  import io
  import json
  import logging
-+import math
 +import queue
-+import threading
-+import time
- 
- from flask import request, session, Response
++import math
+ import threading
+ import time
+ from pathlib import Path
+@@ -29,6 +31,7 @@
  from PIL import Image
-+from PiFinder.types.positioning import FakeSolve, FakeImuSample
  
+ from PiFinder import utils
++from PiFinder.types.positioning import FakeSolve, FakeImuSample
  from PiFinder.optics import OpticalTrainResolver
  
-@@ -31,6 +36,118 @@
- _API_OPTICAL_TRAIN = OpticalTrainResolver()
- 
- 
+ logger = logging.getLogger("PiFinderAPI")
+@@ -45,6 +48,118 @@
+ # request waits this long for the camera.
+ RAW_FULL_TIMEOUT_S = 15.0
+ RAW_FULL_POLL_S = 0.25
++
++
 +def _angular_separation_deg(ra1, dec1, ra2, dec2) -> float:
 +    """Great-circle separation in degrees between two J2000 RA/Dec points
 +    (both in degrees). Standard haversine form - no existing helper for
@@ -129,43 +133,38 @@
 +        remaining.sort(key=lambda c: (-_min_sep_to_selected(c), c["mag"] is None, c["mag"]))
 +        selected.append(remaining.pop(0))
 +    return selected
-+
-+
- def _json_response(data, status=200):
-     """Unified JSON response format"""
-     return Response(
-@@ -166,6 +283,15 @@
-                 "power_state": ss.power_state(),
-                 "solve_state": ss.solve_state(),
-                 "camera_type": ss.camera_type(),
-+                "debug_solve": ss.debug_solve(),
-+                "fake_solve_active": ss.fake_solve_active(),
-+                # Last confirmed solve-based PiFinder Align (see
-+                # state.SharedStateObj.set_last_align). last_align_time is an
-+                # epoch float an external poller dedups on; ra/dec are J2000
-+                # degrees. All null until the first Align this session.
-+                "last_align_time": ss.last_align_time(),
-+                "last_align_ra": ss.last_align_ra(),
-+                "last_align_dec": ss.last_align_dec(),
-                 "location": loc.to_dict() if loc else None,
-                 "solution": _solution_to_dict(sol),
-                 "datetime": {
-@@ -176,6 +302,11 @@
-                 "sqm": ss.sqm().to_dict() if ss.sqm() else None,
-                 "software_version": _get_version(server_instance),
-             }
-+            # PiFinder_Stellarmate: last picture, last solve attempt, stars in it, camera replaced (state.solve_health())
-+            try:
-+                data["solve_health"] = ss.solve_health()
-+            except Exception as e:
-+                logger.debug("api/status: no solve_health (%s)", e)
-             return _json_response(data)
-         except Exception as e:
-             logger.error("api/status error: %s", e)
-@@ -219,6 +350,200 @@
-             logger.error("api/location error: %s", e)
-             return _json_response({"error": str(e)}, 500)
  
+ 
+ def _json_response(data, status=200):
+@@ -264,6 +379,16 @@
+             "imu": _field("imu", lambda: _to_dict(ss.imu())),
+             "sqm": _field("sqm", lambda: _to_dict(ss.sqm())),
+             "software_version": _field("software_version", utils.get_version),
++            # PiFinder_Stellarmate: what the Control Center and the Mount Bridge read
++            "debug_solve": _field("debug_solve", ss.debug_solve),
++            "fake_solve_active": _field("fake_solve_active", ss.fake_solve_active),
++            # Last confirmed solve-based PiFinder Align (state.SharedStateObj.set_last_align). last_align_time is an epoch
++            # float an external poller dedups on; ra/dec are J2000 degrees. All null until the first Align this session.
++            "last_align_time": _field("last_align_time", ss.last_align_time),
++            "last_align_ra": _field("last_align_ra", ss.last_align_ra),
++            "last_align_dec": _field("last_align_dec", ss.last_align_dec),
++            # last picture, last solve attempt, stars in it, camera replaced
++            "solve_health": _field("solve_health", ss.solve_health),
+         }
+         if errors:
+             data["error"] = errors
+@@ -299,12 +424,205 @@
+                 {
+                     "lock": False,
+                     "note": "GPS not locked or location unavailable",
+-                    "location": loc.to_dict() if loc else None,
+                 },
+                 503,
+             )
+         except Exception as e:
+             logger.error("api/location error: %s", e)
++            return _json_response({"error": str(e)}, 500)
++
 +    @app.route("/api/current_target")
 +    def api_current_target():
 +        """Returns the on-device push-to target, if any - whatever object the
@@ -358,13 +357,11 @@
 +            return _json_response({"candidates": _select_spread_candidates(candidates, count)})
 +        except Exception as e:
 +            logger.error("api/nearby_bright_stars error: %s", e)
-+            return _json_response({"error": str(e)}, 500)
-+
+             return _json_response({"error": str(e)}, 500)
+ 
      @app.route("/api/solution")
-     def api_solution():
-         try:
-@@ -770,6 +1095,260 @@
-     # 4. Lightweight control endpoints (optional, for remote triggering by OpenClaw)
+@@ -900,6 +1218,260 @@
+     # 4. Control endpoints (need the Web UI login)
      # ───────────────────────────────────────────────
  
 +    @app.route("/api/debug_solve", methods=["POST"])
@@ -622,5 +619,5 @@
 +            return _json_response({"error": str(e)}, 500)
 +
      @app.route("/api/key", methods=["POST"])
+     @_login_required
      def api_key():
-         """Simulate button input. JSON body: {"button": "UP"} or {"button": 1}"""

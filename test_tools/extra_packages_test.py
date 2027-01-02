@@ -31,7 +31,7 @@ def ok(cond, msg):
         failed += 1
 
 
-REQUIRED = ["dosfstools", "rclone", "tree", "github-cli", "python-numpy", "python-pillow"]
+REQUIRED = ["dosfstools", "rclone", "tree", "github-cli", "python-numpy", "python-pillow", "uv"]
 
 # 1. the repo list
 lines = [ln.strip() for ln in (REPO / "bin" / "package.list").read_text().splitlines()]
@@ -65,7 +65,7 @@ with tempfile.TemporaryDirectory() as tmp:
     cfg.mkdir(parents=True)
     (cfg / "package.list.local").symlink_to(mine)
     out, err = shell(home, "vm")
-    ok(out == ["vim", "tmux", "uv"] + REQUIRED + ["spice-vdagent"],
+    ok(out == ["vim", "tmux", "htop"] + REQUIRED + ["spice-vdagent"],
        f"shell, linked: own list first (duplicates dropped), then the repo packages, spice-vdagent in a VM ({out})")
     ok("hostname" not in " ".join(out) and "nested @include" in err, "shell: nested @include ignored and reported")
     ok("package(s)" in err and "->" in err, "shell, linked: logs the link and its target")
@@ -84,8 +84,8 @@ with tempfile.TemporaryDirectory() as tmp:
     ep.OLD_LIST = str(home / "bin" / "package.list")
     ep.known_packages = lambda: frozenset(REQUIRED + ["vim", "tmux", "wireguard-tools"])
     st = ep.status(check=True)
-    ok(st["state"] == "ok" and st["packages"] == ["vim", "tmux", "uv"], f"status ok: packages without duplicates ({st['packages']})")
-    ok(st["unknown"] == ["uv"], "status: marks packages not in the package databases")
+    ok(st["state"] == "ok" and st["packages"] == ["vim", "tmux", "htop"], f"status ok: packages without duplicates ({st['packages']})")
+    ok(st["unknown"] == ["htop"], "status: marks packages not in the package databases")
     ok(st["nested_includes"] and st["required"] == REQUIRED, "status: nested include flagged, required packages listed")
     ok(st["old_list"] is None, "status: old list only offered while no link is set")
     r = ep.unlink()
