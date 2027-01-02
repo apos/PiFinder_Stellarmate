@@ -1,9 +1,25 @@
 --- python/PiFinder/sys_utils.py.orig
 +++ python/PiFinder/sys_utils.py
-@@ -233,6 +233,34 @@
-             s.close()
-         return ip
+@@ -13,6 +13,9 @@
+ import os
+ import re
+ import json
++import sh
++import shutil
++import sys
+ import subprocess
+ import logging
  
+@@ -116,11 +119,38 @@
+ # Network class — WiFi management via NM GLib bindings
+ # ---------------------------------------------------------------------------
+ 
+-
+ class Network(NetworkBase):
+     """
+     Provides wifi network info via NetworkManager GLib bindings (libnm).
+     """
++
 +    def all_ips(self):
 +        """
 +        Returns every non-loopback IPv4 address currently assigned, across
@@ -31,7 +47,62 @@
 +            ips.append(fields[3].split("/")[0])
 +
 +        return ips or [self.local_ip()]
-+
  
- def go_wifi_ap():
-     logger.info("SYS: Switching to AP")
+     def __init__(self):
+         self._client = _nm_client()
+@@ -837,11 +867,20 @@
+ def verify_password(username: str, password: str) -> bool:
+     """Verify a password against PAM."""
+     p = pam.pam()
+-    return p.authenticate(username, password, service="pifinder")
++    # PiFinder_Stellarmate: the PAM service "pifinder" comes with PiFinder's NixOS image; without it PAM refuses everyone
++    if os.path.exists("/etc/pam.d/pifinder"):
++        return p.authenticate(username, password, service="pifinder")
++    return p.authenticate(username, password)
+ 
+ 
+ def change_password(username: str, current_password: str, new_password: str) -> bool:
+     """Change the pifinder user password via the pifinder-set-password wrapper."""
++    if not shutil.which("pifinder-set-password"):  # PiFinder_Stellarmate: not on NixOS, change the account's own password
++        if "\n" in new_password:
++            return False
++        result = subprocess.run(["passwd", username], input=f"{current_password}\n{new_password}\n{new_password}\n",
++                                capture_output=True, text=True)
++        return result.returncode == 0
+     if username != "pifinder" or "\n" in new_password:
+         return False
+     if not verify_password(username, current_password):
+@@ -868,6 +907,14 @@
+     Requires reboot (dtoverlay change).
+     Returns True when the switch script started the reboot.
+     """
++    if not shutil.which("pifinder-switch-camera"):  # PiFinder_Stellarmate: not on NixOS, edit /boot/config.txt and reboot
++        logger.info("SYS: Switching camera to %s in /boot/config.txt", cam_type)
++        result = _run(["sudo", sys.executable, str(Path(__file__).with_name("switch_camera.py")), cam_type])
++        if result.returncode != 0:
++            logger.error("SYS: Camera switch failed: %s", result.stderr)
++            return False
++        restart_system()
++        return True
+     logger.info("SYS: Switching camera to %s via specialisation", cam_type)
+     result = _run(["sudo", "pifinder-switch-camera", cam_type])
+     if result.returncode != 0:
+@@ -881,7 +928,17 @@
+         with open(CAMERA_TYPE_FILE) as f:
+             return [f.read().strip()]
+     except FileNotFoundError:
+-        return ["imx462"]
++        pass
++    # PiFinder_Stellarmate: not on NixOS, the camera is the active overlay in /boot/config.txt (imx290 drives the imx462)
++    try:
++        with open("/boot/config.txt") as f:
++            for line in f:
++                if line.startswith("dtoverlay=imx"):
++                    cam = line.strip().split("=", 1)[1].split(",")[0]
++                    return ["imx462" if cam == "imx290" else cam]
++    except OSError:
++        pass
++    return ["imx462"]
+ 
+ 
+ def switch_cam_imx477() -> bool:

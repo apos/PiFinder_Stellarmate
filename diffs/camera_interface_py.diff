@@ -1,6 +1,6 @@
 --- python/PiFinder/camera_interface.py.orig
 +++ python/PiFinder/camera_interface.py
-@@ -294,7 +294,8 @@
+@@ -358,7 +358,8 @@
          pass
  
      def get_image_loop(
@@ -10,26 +10,23 @@
      ):
          try:
              # Store shared_state for access by capture() methods
-@@ -342,7 +343,13 @@
-             # 60 half-second cycles (30 seconds between captures in sleep mode)
-             sleep_delay = 60
-             was_sleeping = False
--            test_mode_on = False
-+            # initial_debug lets a caller start this loop with the "debug"
-+            # (test mode) toggle already engaged (camera_pi.py's fallback to
-+            # CameraDebug does this) - without also seeding shared_state
-+            # here, the UI's debug_solve() readback would disagree with this
-+            # loop's actual local state until the next toggle command.
-+            test_mode_on = initial_debug
-+            shared_state.set_debug_solve(test_mode_on)
-             while True:
-                 sleeping = state_utils.sleep_for_framerate(
-                     shared_state, limit_framerate=False
-@@ -514,6 +521,7 @@
-                     try:
-                         if command == "debug":
-                             test_mode_on = not test_mode_on
-+                            shared_state.set_debug_solve(test_mode_on)
- 
-                         if command.startswith("set_exp"):
-                             transient_exposure = command.startswith(
+@@ -376,6 +377,9 @@
+             # a playback camera declares is the one its *frames* were shot on,
+             # which is not the same claim a live camera makes.
+             self._test_mode_on = False
++            # initial_debug: camera_pi.py fell back to CameraDebug, so this loop only has test pictures to give
++            if initial_debug:
++                shared_state.set_debug_solve(True)
+             train_known = self._publish_optical_train_known(shared_state)
+             if not train_known:
+                 logger.info(
+@@ -446,7 +450,8 @@
+                     # and toggled from the menu), so it stays in sync with the
+                     # UI and survives restarts. A change republishes the
+                     # optical train before the first frame of the new mode.
+-                    test_mode_on = shared_state.test_mode()
++                    # debug_solve: PiFinder_Stellarmate's camera-only switch (test picture, real GPS and time)
++                    test_mode_on = shared_state.test_mode() or shared_state.debug_solve()
+                     if test_mode_on != self._test_mode_on:
+                         self._set_test_mode(shared_state, test_mode_on)
+                     if not self._test_mode_on:

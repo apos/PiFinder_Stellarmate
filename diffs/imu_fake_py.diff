@@ -1,6 +1,6 @@
---- python/PiFinder/imu_fake.py.orig	2026-09-01 22:47:00.159368383 +0200
-+++ python/PiFinder/imu_fake.py	2026-09-01 22:42:37.017276159 +0200
-@@ -5,32 +5,63 @@
+--- python/PiFinder/imu_fake.py.orig
++++ python/PiFinder/imu_fake.py
+@@ -5,14 +5,22 @@
  
  """
  
@@ -16,31 +16,15 @@
  QUEUE_LEN = 50
  AVG_LEN = 2
  MOVE_CHECK_LEN = 10
- 
-+# 2026-09-01, docs/concepts/full_simulation_imu_dead_reckoning.md (PiFinder_Stellarmate):
-+# how long since the last FakeImuSample before this class reports "stopped
-+# moving" again - a real IMU-equipped session would see the telescope
-+# genuinely settle; here, the external feeder (Full Simulation's fake IMU
-+# injector) simply stops POSTing once the simulated mount stops slewing, so
-+# a short silence is the only "stopped" signal available. Must exceed the
-+# feeder's own polling interval by a comfortable margin so an ordinary gap
-+# between samples doesn't flap moving() on/off - not tied to any real IMU
-+# sample rate, this is purely about tolerating feeder jitter.
-+FAKE_MOVING_TIMEOUT_SEC = 0.5
 +
++# PiFinder_Stellarmate, docs/concepts/full_simulation_imu_dead_reckoning.md: how long after the last FakeImuSample this class
++# reports "stopped moving" again. Longer than the feeder's polling interval, so an ordinary gap does not flap moving().
++FAKE_MOVING_TIMEOUT_SEC = 0.5
+ 
  
  class Imu:
-     """A fake IMU class for testing without hardware
-     This class mimics the interface of the real IMU class, but does not read from actual hardware.
+@@ -21,14 +29,17 @@
      It _is_ used in the real IMU class, in case the physical IMU is not available.
-+
-+    2026-09-01: extended to optionally drive avg_quat/moving() from externally
-+    injected FakeImuSample messages (Full Simulation's IMU dead-reckoning -
-+    see docs/concepts/full_simulation_imu_dead_reckoning.md in
-+    PiFinder_Stellarmate) instead of the permanently-frozen identity
-+    quaternion this class used to report. Without a queue, behaves exactly
-+    as before (never moving, identity orientation) - existing callers that
-+    construct Imu() with no arguments are unaffected.
      """
  
 -    def __init__(self):
@@ -50,31 +34,21 @@
          # Attributes imu_pi.imu_monitor reads when this class is used as
 -        # the hardware-fallback: never calibrated, never any readings.
 -        self.calibration = 0
-+        # the hardware-fallback. calibration=3 ("fully calibrated") from the
-+        # start - there is no real calibration procedure for a synthetic IMU
-+        # to go through, so "already calibrated" is the correct simulated
-+        # state, not something to fix separately (found live: imu_monitor()
-+        # gates shared_state.set_imu() on this reaching 3, so leaving it at 0
-+        # meant NO sample was ever published in Full Simulation, not merely a
-+        # stale one).
++        # the hardware-fallback. calibration=3: a synthetic IMU has no calibration to go through, and imu_monitor() only
++        # publishes samples once it reads 3.
 +        self.calibration = 3
          self.avg_quat = (1.0, 0.0, 0.0, 0.0)
-         self.gyro = None
-         self.accel = None
          self.last_read_time = 0.0
 +        self._fake_imu_command_queue = fake_imu_command_queue
 +        self._last_fake_sample_time = 0.0
  
      def moving(self):
          """
-@@ -50,11 +81,75 @@
+@@ -48,11 +59,73 @@
      def update(self):
          # Sleep to not comsume too much CPU, this also needs to be done, as the real IMU needs time to get new readings
          time.sleep(0.1)
 -        pass
--
--
--def imu_monitor(shared_state, console_queue, log_queue):
 +        if self._fake_imu_command_queue is None:
 +            return
 +        # Drain every pending sample, not just one - a burst of injections
@@ -93,8 +67,9 @@
 +            self._last_fake_sample_time = now
 +        self._moving = (now - self._last_fake_sample_time) < FAKE_MOVING_TIMEOUT_SEC
 +        self.last_read_time = now
-+
-+
+ 
+ 
+-def imu_monitor(shared_state, console_queue, log_queue):
 +def imu_monitor(shared_state, console_queue, log_queue, fake_imu_command_queue=None):
 +    """Entry point used directly (not via imu_pi.py's runtime fallback) on
 +    platforms where imu_pi.py fails to *import* at all - adafruit-blinka's
@@ -123,8 +98,6 @@
      while True:
          imu.update()
 +        imu_sample.status = imu.calibration
-+        imu_sample.gyro = imu.gyro
-+        imu_sample.accel = imu.accel
 +        if imu.last_read_time:
 +            imu_sample.timestamp = imu.last_read_time
 +

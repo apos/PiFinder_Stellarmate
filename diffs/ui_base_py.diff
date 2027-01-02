@@ -1,14 +1,14 @@
 --- python/PiFinder/ui/base.py.orig
 +++ python/PiFinder/ui/base.py
 @@ -11,6 +11,7 @@
- from typing import Type, Union
+ from typing import Union
  
  from PIL import Image, ImageDraw
 +from PiFinder import pfsm_bridge_status
- from PiFinder import utils
- from PiFinder.image_util import make_red
  from PiFinder.displays import DisplayBase
-@@ -441,20 +442,35 @@
+ from PiFinder.config import Config
+ from PiFinder.ui.help import help_screens
+@@ -453,11 +454,22 @@
          if title_bar:
              fg = self.colors.get(0)
              bg = self.colors.get(64)
@@ -31,20 +31,19 @@
              # Vertically centre the title-bar text / icons in the bar so they
              # track titlebar_height across displays (was hardcoded for 128).
              title_y = max(0, (tb_height - self.fonts.bold.height) // 2)
-             icon_y = (tb_height - self.fonts.icon_bold_large.height) // 2
-             title_text = str(self.fps) if self.ui_state.show_fps() else _(self.title)
-+            if bridge_banner is not None:
-+                title_text = bridge_banner[0]
+@@ -468,7 +480,11 @@
              # Truncate so the title never runs under the right-side status icons.
              # They start at the GPS icon (~0.8*resX); leave a small gap. Derived
              # from the screen size + bold font, so it adapts to 128/176/320.
++            if bridge_banner is not None:
++                title_text = bridge_banner[0]
              title_max_px = int(self.display_class.resX * 0.8) - 6 - 4
 +            if bridge_warning:
 +                title_max_px = self.display_class.resX - 6 - 4
              title_max_chars = max(1, title_max_px // self.fonts.bold.width)
              if len(title_text) > title_max_chars:
                  title_text = title_text[: title_max_chars - 1] + "…"
-@@ -476,15 +492,16 @@
+@@ -490,15 +506,16 @@
              _gps_color = self.colors.get(
                  self._gps_brightness if self._gps_brightness > 0 else 0
              )
@@ -68,16 +67,16 @@
  
              if moving:
                  self._unmoved = False
-@@ -502,7 +519,7 @@
+@@ -518,7 +535,7 @@
                          var_fg = min(64, int(time_since_cam_solve / 3 * 64))
                      # self.draw.rectangle([115, 2, 125, 14], fill=bg)
  
 -                    if self._unmoved:
 +                    if self._unmoved and not bridge_warning:
-                         self.draw.text(
-                             (self.display_class.resX * 0.91, icon_y),
-                             self._CAM_ICON,
-@@ -510,7 +527,7 @@
+                         is_test = self.config_object.get_option("test_mode", False)
+                         icon_x = self.display_class.resX * 0.91
+                         # In test mode the camera feed is faked, so show the
+@@ -531,7 +548,7 @@
                              fill=var_fg,
                          )
  
@@ -86,7 +85,7 @@
                          # Draw rotating constellation/SQM wheel (replaces static constellation)
  
                          # Adjust spacing a bit if the battery indicator is present
-@@ -521,7 +538,7 @@
+@@ -542,7 +559,7 @@
                              y=title_y,
                              fg=fg if self._unmoved else self.colors.get(32),
                          )

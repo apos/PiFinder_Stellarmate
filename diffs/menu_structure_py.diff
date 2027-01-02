@@ -1,6 +1,14 @@
 --- python/PiFinder/ui/menu_structure.py.orig
 +++ python/PiFinder/ui/menu_structure.py
-@@ -21,6 +21,7 @@
+@@ -6,7 +6,6 @@
+ from PiFinder.ui.object_list import UIObjectList
+ from PiFinder.ui.status import UIStatus
+ from PiFinder.ui.console import UIConsole
+-from PiFinder.ui.software import UISoftware
+ from PiFinder.ui.data_packs import UIDataPacks
+ from PiFinder.ui.gpsstatus import UIGPSStatus
+ from PiFinder.ui.chart import UIChart
+@@ -23,6 +22,7 @@
  from PiFinder.ui.radec_entry import UIRADecEntry
  from PiFinder.ui.telemetry_list import UITelemetryList
  import PiFinder.ui.callbacks as callbacks
@@ -8,7 +16,7 @@
  
  
  # override locally the gettext marker function, i.e. the strings are not translated on load, but extracted. CHECK END OF FILE
-@@ -984,24 +985,7 @@
+@@ -746,24 +746,7 @@
                          },
                      ],
                  },
@@ -34,24 +42,29 @@
                  {
                      "name": _("Mount Type"),
                      "class": UITextMenu,
-@@ -1145,6 +1129,10 @@
+@@ -906,6 +889,10 @@
+                                         {
                                              "name": _("GPSD (generic)"),
                                              "value": "gpsd",
-                                         },
++                                        },
 +                                        {
 +                                            "name": _("Stellarmate"),
 +                                            "value": "stellarmate",
-+                                        },
+                                         },
                                      ],
                                  },
-                                 {
-@@ -1253,9 +1241,28 @@
+@@ -1019,12 +1006,23 @@
                      ],
                  },
                  {"name": _("Console"), "class": UIConsole},
 -                {"name": _("Software Upd"), "class": UISoftware},
-                 {"name": _("Test Mode"), "callback": callbacks.activate_debug},
+                 {"name": _("Data packs"), "class": UIDataPacks, "label": "data_packs"},
                  {
+                     "name": _("Test Mode"),
+                     "callback": callbacks.activate_debug,
+                     "checked_callback": callbacks.test_mode_on,
++                },
++                {
 +                    # PiFinder_Stellarmate: turn the Control Center (pifinder-control-center.service) on or off; the check mark
 +                    # shows whether it runs. See PiFinder_Stellarmate's pfsm_control_center.py.
 +                    "name": _("Control Center"),
@@ -59,19 +72,9 @@
 +                    "select": "single",
 +                    "value_callback": pfsm_control_center.menu_state,
 +                    "items": [
-+                        {
-+                            "name": _("On"),
-+                            "value": pfsm_control_center.ON,
-+                            "callback": pfsm_control_center.menu_on,
-+                        },
-+                        {
-+                            "name": _("Off"),
-+                            "value": pfsm_control_center.OFF,
-+                            "callback": pfsm_control_center.menu_off,
-+                        },
++                        {"name": _("On"), "value": pfsm_control_center.ON, "callback": pfsm_control_center.menu_on},
++                        {"name": _("Off"), "value": pfsm_control_center.OFF, "callback": pfsm_control_center.menu_off},
 +                    ],
-+                },
-+                {
+                 },
+                 {
                      "name": _("Experimental"),
-                     "class": UITextMenu,
-                     "select": "Single",

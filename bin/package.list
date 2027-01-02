@@ -14,3 +14,4 @@ tree          # pifinder_pre_start.sh, self_update.sh, restore
 github-cli    # gh, restore_after_smos_update.sh
 python-numpy  # GSC sky simulation on a Control host
 python-pillow # GSC sky simulation on a Control host
+uv            # reads PiFinder 3.x's uv.lock (patch_PiFinder_installation_files.sh)

@@ -159,7 +159,8 @@ class Patches(unittest.TestCase):
 
     @unittest.skipUnless((PIFINDER / ".git").is_dir() and shutil.which("patch"), "no PiFinder checkout with git here")
     def test_the_menu_diff_applies_to_the_pinned_pifinder(self):
-        pinned = "v2.6.4"
+        setup = (DIFFS.parent / "pifinder_stellarmate_setup.sh").read_text(encoding="utf-8")
+        pinned = "v" + re.search(r'^pifinder_stellarmate_version_stable="([^"]+)"', setup, re.M).group(1)
         original = subprocess.run(["git", "-C", str(PIFINDER), "show", f"{pinned}:python/PiFinder/ui/menu_structure.py"],
                                   capture_output=True, text=True)
         if original.returncode != 0:

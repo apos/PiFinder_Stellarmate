@@ -8,7 +8,7 @@
  import time
  
  logger = logging.getLogger("Camera.Pi")
-@@ -30,6 +31,33 @@
+@@ -53,6 +54,33 @@
          from picamera2 import Picamera2
  
          self.camera = Picamera2()
@@ -42,7 +42,7 @@
          self.exposure_time = exposure_time
  
          # Detect camera type and load complete profile (hardware config + noise characteristics)
-@@ -51,14 +79,15 @@
+@@ -75,14 +103,15 @@
  
      def initialize(self) -> None:
          """Initializes the camera and set the needed control parameters"""
@@ -66,76 +66,32 @@
  
      def _default_controls(self) -> None:
          self.camera.set_controls({"AeEnable": False})
-@@ -79,35 +108,40 @@
+@@ -103,7 +132,15 @@
          it to an 8 bit mono image stretched to use the maximum
          amount of the 255 level space.
          """
 -        _request = self.camera.capture_request()
--        # raw is actually 16 bit
--        raw_capture = _request.make_array("raw").copy().view(np.uint16)
--        # tmp_image = _request.make_image("main")
--
--        # Log actual camera metadata for exposure verification (debug level only)
--        metadata = _request.get_metadata()
--        actual_exposure = metadata.get("ExposureTime", "unknown")
--        actual_gain = metadata.get("AnalogueGain", "unknown")
--        logger.debug(
--            f"Captured frame - Requested: {self.exposure_time}µs/{self.gain}x gain, "
--            f"Actual: {actual_exposure}µs/{actual_gain:.2f}x gain"
--        )
--        # Sensor die temperature (diagnostic only): the black level wanders
--        # ±2 ADU night-to-night and temperature is the prime suspect. Not all
--        # sensors report it (imx296/HQ drivers may omit or mistype the key);
--        # temperature must never be able to break a capture.
--        try:
--            temp = metadata.get("SensorTemperature")
--            self.last_sensor_temp = float(temp) if temp is not None else None
--        except (TypeError, ValueError):
--            self.last_sensor_temp = None
--        # Full driver metadata for the latest frame: calibration and sweeps
--        # need the ACTUAL ExposureTime (drivers deliver transitional frames at
--        # other-than-requested exposures) and whatever else this sensor's
--        # driver chooses to report.
--        self.last_frame_metadata = metadata
 +        # Held for the whole request, not just the capture_request() call: a
 +        # set_controls() arriving mid-request (before release()) is exactly
-+        # the sequence that crashes the IPA proxy - see the lock's own
-+        # comment in __init__.
-+        with self._camera_lock:
++        # the sequence that crashes the IPA proxy.
++        self._camera_lock.acquire()
++        try:
 +            _request = self.camera.capture_request()
-+            # raw is actually 16 bit
-+            raw_capture = _request.make_array("raw").copy().view(np.uint16)
-+            # tmp_image = _request.make_image("main")
-+
-+            # Log actual camera metadata for exposure verification (debug level only)
-+            metadata = _request.get_metadata()
-+            actual_exposure = metadata.get("ExposureTime", "unknown")
-+            actual_gain = metadata.get("AnalogueGain", "unknown")
-+            logger.debug(
-+                f"Captured frame - Requested: {self.exposure_time}µs/{self.gain}x gain, "
-+                f"Actual: {actual_exposure}µs/{actual_gain:.2f}x gain"
-+            )
-+            # Sensor die temperature (diagnostic only): the black level wanders
-+            # ±2 ADU night-to-night and temperature is the prime suspect. Not all
-+            # sensors report it (imx296/HQ drivers may omit or mistype the key);
-+            # temperature must never be able to break a capture.
-+            try:
-+                temp = metadata.get("SensorTemperature")
-+                self.last_sensor_temp = float(temp) if temp is not None else None
-+            except (TypeError, ValueError):
-+                self.last_sensor_temp = None
-+            # Full driver metadata for the latest frame: calibration and sweeps
-+            # need the ACTUAL ExposureTime (drivers deliver transitional frames at
-+            # other-than-requested exposures) and whatever else this sensor's
-+            # driver chooses to report.
-+            self.last_frame_metadata = metadata
++        except BaseException:
++            self._camera_lock.release()
++            raise
+         # raw is actually 16 bit
+         raw_capture = _request.make_array("raw").copy().view(np.uint16)
+         # tmp_image = _request.make_image("main")
+@@ -138,6 +175,7 @@
+             )
  
--        _request.release()
-+            _request.release()
+         _request.release()
++        self._camera_lock.release()
  
-         # Apply camera-specific crop and rotation
-         raw_capture = self.profile.crop_and_rotate(raw_capture)
-@@ -139,6 +173,19 @@
+         # Kept for /api/camera/rawfull. A reference, not a copy: the camera
+         # loop hands it to shared state only when a request waits.
+@@ -174,6 +212,19 @@
          # covert to 32 bit int to avoid overflow
          raw_capture = raw_capture.astype(np.float32)
  
@@ -155,7 +111,7 @@
          # sensor offset (bias pedestal from camera profile)
          raw_capture -= self.profile.bias_offset
  
-@@ -166,17 +213,18 @@
+@@ -204,17 +255,18 @@
          Captures with 0µs exposure (lens cap on) to measure sensor black level.
          Returns raw sensor values before any processing.
          """
@@ -185,7 +141,7 @@
  
          # Crop like normal capture but don't process
          if self.camera_type == "imx296":
-@@ -212,20 +260,21 @@
+@@ -250,20 +302,21 @@
          from it exactly -- while margins not written now are gone for good.
          Live photometry is unaffected: it reads ``cam_raw()``, still the crop.
          """
@@ -201,6 +157,8 @@
 -            f"Captured raw frame - Requested: {self.exposure_time}µs/{self.gain}x gain, "
 -            f"Actual: {actual_exposure}µs/{actual_gain:.2f}x gain"
 -        )
+-
+-        _request.release()
 +        with self._camera_lock:
 +            _request = self.camera.capture_request()
 +            # raw is actually 16 bit
@@ -214,13 +172,12 @@
 +                f"Captured raw frame - Requested: {self.exposure_time}µs/{self.gain}x gain, "
 +                f"Actual: {actual_exposure}µs/{actual_gain:.2f}x gain"
 +            )
- 
--        _request.release()
++
 +            _request.release()
  
          # Expose this frame's driver metadata and its CROPPED pixels so the
          # sweep capture can record per-image radiometry (exposure sweeps are
-@@ -284,16 +333,47 @@
+@@ -322,16 +375,47 @@
      def set_camera_config(
          self, exposure_time: float, gain: float
      ) -> Tuple[float, float]:
@@ -278,7 +235,7 @@
          return exposure_time, gain
  
      def set_native_ae(self, enabled: bool) -> bool:
-@@ -302,9 +382,23 @@
+@@ -340,9 +424,23 @@
          Used by the daytime alignment screen so the driver picks a short
          daylight exposure automatically. Returns True (Pi cameras support it).
          """
@@ -305,7 +262,7 @@
          return True
  
      def get_cam_type(self) -> str:
-@@ -315,6 +409,17 @@
+@@ -353,6 +451,17 @@
      """
      Instantiates the camera hardware
      then calls the universal image loop
@@ -323,7 +280,7 @@
      """
      MultiprocLogging.configurer(log_queue)
  
-@@ -325,7 +430,28 @@
+@@ -363,7 +472,28 @@
      if exposure_time == "auto":
          exposure_time = 400000  # Start with default 400ms
  

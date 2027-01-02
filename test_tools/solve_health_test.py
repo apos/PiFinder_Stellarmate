@@ -82,7 +82,7 @@ finally:
 # the patch script applies what PiFinder needs for the report
 diffs = {n: (REPO / "diffs" / n).read_text() for n in ("state_py.diff", "solver_health_py.diff", "camera_pi_py.diff", "api_extensions_py.diff")}
 ok("def solve_health" in diffs["state_py.diff"] and "note_star_extraction" in diffs["solver_health_py.diff"]
-   and "set_camera_fallback(fell_back)" in diffs["camera_pi_py.diff"] and 'data["solve_health"]' in diffs["api_extensions_py.diff"],
+   and "set_camera_fallback(fell_back)" in diffs["camera_pi_py.diff"] and '"solve_health": _field("solve_health", ss.solve_health)' in diffs["api_extensions_py.diff"],
    "the four diffs carry the report")
 ok("diffs/solver_health_py.diff" in (REPO / "bin" / "patch_PiFinder_installation_files.sh").read_text(), "the new diff is applied by the patch script")
 
