@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory() as tmp:
     own = home / "basic-memory" / "pifinder-stellarmate"
     own.mkdir(parents=True)
     mine = own / "package.list.local"
-    mine.write_text("# my tools\nvim   # editor\n\ntmux\n@include /etc/hostname\nuv\nvim\n")
+    mine.write_text("# my tools\nvim   # editor\n\ntmux\n@include /etc/hostname\nhtop\nvim\n")
 
     # 2. shell
     out, err = shell(home)

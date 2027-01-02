@@ -98,6 +98,8 @@ if [[ "$current_pifinder" == 3.* ]]; then
     done
     # the version PiFinder shows (on NixOS it comes from the image's build record)
     echo "$current_pifinder" > "${pifinder_dir}/version.txt"
+    # left over from a 2.x installation: the link would shadow the installed tetra3 package
+    [ -L "${pifinder_dir}/python/tetra3" ] && rm -f "${pifinder_dir}/python/tetra3" && echo "🔗 Removed the 2.x link python/tetra3"
     utils_py="${pifinder_dir}/python/PiFinder/utils.py"
     if ! grep -q 'PiFinder_Stellarmate: off NixOS' "$utils_py"; then
         apply_patch_or_warn "$utils_py" "${pifinder_stellarmate_dir}/diffs/utils_py.diff"
