@@ -1,0 +1,35 @@
+--- python/PiFinder/camera_interface.py.orig
++++ python/PiFinder/camera_interface.py
+@@ -337,7 +337,8 @@
+         pass
+ 
+     def get_image_loop(
+-        self, shared_state, camera_image, command_queue, console_queue, cfg
++        self, shared_state, camera_image, command_queue, console_queue, cfg,
++        initial_debug=False,
+     ):
+         try:
+             # Store shared_state for access by capture() methods
+@@ -354,7 +355,13 @@
+             # Published beside the sensor because it qualifies it: the sensor
+             # a playback camera declares is the one its *frames* were shot on,
+             # which is not the same claim a live camera makes.
+-            self._test_mode_on = False
++            # initial_debug lets a caller start this loop with the "debug"
++            # (test mode) toggle already engaged (camera_pi.py's fallback to
++            # CameraDebug does this) - without also seeding shared_state
++            # here, the UI's debug_solve() readback would disagree with this
++            # loop's actual state until the next toggle command.
++            self._test_mode_on = initial_debug
++            shared_state.set_debug_solve(initial_debug)
+             train_known = self._publish_optical_train_known(shared_state)
+             if not train_known:
+                 logger.info(
+@@ -568,6 +575,7 @@
+                     try:
+                         if command == "debug":
+                             self._set_test_mode(shared_state, not self._test_mode_on)
++                            shared_state.set_debug_solve(self._test_mode_on)
+ 
+                         if command.startswith("set_exp"):
+                             transient_exposure = command.startswith(
