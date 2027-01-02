@@ -803,7 +803,13 @@ else
     rm -f "${lock_file}"
     phase "Installing Python requirements"
     echo "Python venv is active. Installing Requirements."
-    install_requirements "${python_requirements}"
+    install_requirements "${python_requirements}" \
+        || add_warning "PiFinder's Python packages could not be installed - see the pip error above. PiFinder will not run properly."
+    # packages that must be installed without their declared dependencies (see patch_PiFinder_installation_files.sh)
+    sed -n 's/^# no-deps: //p' "${python_requirements}" | while IFS= read -r spec; do
+        echo "🔧 Installing ${spec%% @*} without its dependencies ..."
+        pip install --no-deps "${spec}" || add_warning "PiFinder's package ${spec%% @*} could not be installed - plate solving will not work."
+    done
     find "${pifinder_home}/PiFinder" -type f -name "*.pyc" -delete
     find "${pifinder_home}/PiFinder" -type d -name "__pycache__" -delete
 

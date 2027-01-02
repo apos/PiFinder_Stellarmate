@@ -142,7 +142,9 @@ if should_apply_patch "2.3.0|2.5.1|2.6.0|2.6.1|2.6.3|2.6.4|3.1.3-rc1" "general" 
     if [ ! -f "$python_requirements" ] || grep -q '^# exported from uv.lock' "$python_requirements"; then
         { echo "# exported from uv.lock"; (cd "${pifinder_dir}/python" && uv export --frozen --no-hashes --no-dev --no-emit-project); } > "$python_requirements" \
             || add_warning "uv export of PiFinder's packages failed - the Python environment cannot be installed."
-        sed -i -e 's/^picamera2==.*/# picamera2 (pinned by the setup)/' -e 's/^openexr==.*/# openexr (only for newer picamera2)/' "$python_requirements"
+        # cedar-solve declares numpy<2, which PiFinder overrides for its own build; pip would refuse the whole list, so the
+        # setup installs it on its own without dependencies (they are all in this list).
+        sed -i -e 's/^cedar-solve @ \([^ ;]*\).*/# no-deps: cedar-solve @ \1/' -e 's/^picamera2==.*/# picamera2 (pinned by the setup)/' -e 's/^openexr==.*/# openexr (only for newer picamera2)/' "$python_requirements"
     fi
     echo "🔧 Patching Python requirements in $python_requirements ..."
     cp "$python_requirements" "$python_requirements.bak"
