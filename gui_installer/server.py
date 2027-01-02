@@ -4559,6 +4559,23 @@ def _indiserver_ended_itself(log="/tmp/indiserver.log") -> bool:
         return False
 
 
+def _indiserver_connected_to(host: str, port: int) -> bool:
+    """True while this computer's indiserver holds a TCP connection to host:port, its remote driver. Only indiserver's own
+    connections count: the health checks here connect to the client as well. True too when it cannot be told - starting the
+    remote driver a second time is worse than waiting (#909)."""
+    try:
+        peers = {f"{a[4][0]}:{port}" for a in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)}
+        out = subprocess.run(["ss", "-Htnp", "state", "established"], capture_output=True, text=True, timeout=5, check=True).stdout
+    except (OSError, subprocess.SubprocessError):
+        return True
+    for line in out.splitlines():
+        cols = line.split()
+        if len(cols) >= 5 and '"indiserver"' in cols[4]:
+            if cols[3].replace("[", "").replace("]", "").replace("::ffff:", "") in peers:
+                return True
+    return False
+
+
 def _link_heal_tick(now: float) -> None:
     """One look at Ekos and at the remote PiFinder driver of the profile (#891, #892). See link_heal.py for when it acts."""
     if _maintenance_mode_since is not None:
@@ -4580,8 +4597,10 @@ def _link_heal_tick(now: float) -> None:
     if not specs or not server_ok:
         _remote_heal.tick(False, False, False, False, now)
         return
-    linked = webmanager_client.PIFINDER_LX200_LABEL in indi_client.get_properties(timeout=indi_client.TIMEOUT_FAST_POLL)
+    # Asked of the connection, not of the properties: the client's driver often takes longer than a quick read, and was
+    # then started again and again next to itself (#909).
     host, _, port = webmanager_client.pifinder_remote_target(specs[0]).rpartition(":")
+    linked = _indiserver_connected_to(host, int(port))
     answers = not linked and indiserver_health.probe(host, int(port)) == "ok"
     if _remote_heal.tick(True, linked, answers, server_ok, now):
         # The command the Web Manager itself uses. Non-blocking: without a reading indiserver this raises instead of hanging.
