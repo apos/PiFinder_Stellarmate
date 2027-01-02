@@ -2889,6 +2889,62 @@ _COLD_PROFILE_START_COOLDOWN_SEC = 30.0
 # indiserver twice (found 2026-11-27), so it must have been without a running profile this long before it counts as cold.
 _COLD_PROFILE_MIN_IDLE_SEC = 30.0
 _cold_profile_idle_since = None  # time.monotonic() when the Web Manager was first seen with no profile running
+# #905: a start can succeed and the profile still not last - indiserver 2.2.6 ends a few seconds after its remote PiFinder
+# cannot be reached. Only a profile that stayed up this long counts as a start that worked; without this the attempt budget
+# below was reset by every short-lived start and a Control host with its client switched off restarted without end.
+_COLD_PROFILE_STABLE_SEC = 90.0
+_COLD_PROFILE_PROBE_EVERY_SEC = 15.0
+_cold_profile_started_at = None     # our own start that has not yet lasted _COLD_PROFILE_STABLE_SEC
+_cold_profile_running_since = None
+_cold_profile_client_unreachable = None   # "host" of the PiFinder client that did not answer when we gave up
+_cold_profile_probe_after = 0.0
+_cold_profile_recovery_armed = True
+
+
+def _cold_profile_remote_pifinder():
+    """(host, port) of the running-or-last profile's remote PiFinder, or None."""
+    try:
+        for spec in webmanager_client.get_remote_drivers(_last_known_active_profile):
+            if webmanager_client.is_pifinder_remote_spec(spec):
+                host, _, port = webmanager_client.pifinder_remote_target(spec).partition(":")
+                return host, int(port or 7624)
+    except (webmanager_client.WebManagerError, ValueError):
+        pass
+    return None
+
+
+def _port_answers(host: str, port: int) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=1.0):
+            return True
+    except OSError:
+        return False
+
+
+def _cold_profile_wait_for_client():
+    """After giving up: a PiFinder client that answers again gets one new round of starts. Once that was used, the client has
+    to be seen away first - a client whose port is open while the profile still does not last must not restart the loop."""
+    global _cold_profile_start_attempts, _cold_profile_start_gave_up, _cold_profile_client_unreachable
+    global _cold_profile_probe_after, _cold_profile_recovery_armed, _cold_profile_idle_since
+    if time.monotonic() < _cold_profile_probe_after:
+        return
+    _cold_profile_probe_after = time.monotonic() + _COLD_PROFILE_PROBE_EVERY_SEC
+    remote = _cold_profile_remote_pifinder()
+    if remote is None:
+        _cold_profile_client_unreachable = None
+        return
+    if not _port_answers(*remote):
+        _cold_profile_client_unreachable = remote[0]
+        _cold_profile_recovery_armed = True
+        return
+    if not _cold_profile_recovery_armed:
+        return
+    _cold_profile_recovery_armed = False
+    _cold_profile_client_unreachable = None
+    _cold_profile_start_attempts = 0
+    _cold_profile_start_gave_up = False
+    _cold_profile_idle_since = time.monotonic() - _COLD_PROFILE_MIN_IDLE_SEC
+    _mb_log(f"PiFinder Client {remote[0]} answers again - starting '{_last_known_active_profile}'.")
 
 
 def _autostart_cold_profile():
@@ -2912,7 +2968,13 @@ def _autostart_cold_profile():
     it."""
     global _cold_profile_start_attempts, _cold_profile_start_cooldown_until
     global _cold_profile_start_gave_up, _cold_profile_idle_since
+    global _cold_profile_started_at, _cold_profile_running_since
+    global _cold_profile_client_unreachable, _cold_profile_recovery_armed
     if _maintenance_mode_since is not None:
+        _cold_profile_start_attempts = 0    # switching maintenance off again is a fresh try
+        _cold_profile_start_gave_up = False
+        _cold_profile_started_at = _cold_profile_client_unreachable = None
+        _cold_profile_recovery_armed = True
         return  # deliberately stopped - see /api/maintenance_mode_toggle. Found live 2026-09-19:
         # this self-heal has no maintenance-mode gate of its own, so it was starting the profile
         # straight back up (and re-enabling its autostart flag via _note_active_profile() below)
@@ -2933,24 +2995,41 @@ def _autostart_cold_profile():
         # its native autostart flag, see _note_active_profile()), and
         # reset the attempt budget so a LATER, unrelated gap gets a fresh try.
         _note_active_profile(wm_status["active_profile"])
-        _cold_profile_start_attempts = 0
         _cold_profile_start_gave_up = False
+        _cold_profile_client_unreachable = None
         _cold_profile_idle_since = None
+        if _cold_profile_running_since is None:
+            _cold_profile_running_since = time.monotonic()
+        if time.monotonic() - _cold_profile_running_since >= _COLD_PROFILE_STABLE_SEC:
+            _cold_profile_start_attempts = 0
+            _cold_profile_started_at = None
+            _cold_profile_recovery_armed = True
         return
+    _cold_profile_running_since = None
+    if _cold_profile_started_at is not None:  # our start did not last
+        _cold_profile_started_at = None
+        if _cold_profile_start_attempts >= _COLD_PROFILE_START_MAX_ATTEMPTS:
+            _cold_profile_start_gave_up = True
+            _mb_log(f"'{_last_known_active_profile}' did not stay up after {_cold_profile_start_attempts} starts - "
+                    "giving up.")
     if _cold_profile_idle_since is None:
         _cold_profile_idle_since = time.monotonic()
     if time.monotonic() - _cold_profile_idle_since < _COLD_PROFILE_MIN_IDLE_SEC:
         return
-    if _cold_profile_start_gave_up or time.monotonic() < _cold_profile_start_cooldown_until:
+    if _cold_profile_start_gave_up:
+        _cold_profile_wait_for_client()
+        return
+    if time.monotonic() < _cold_profile_start_cooldown_until:
         return
 
     def _do_start():
         global _cold_profile_start_attempts, _cold_profile_start_cooldown_until
-        global _cold_profile_start_gave_up
+        global _cold_profile_start_gave_up, _cold_profile_started_at
         _cold_profile_start_attempts += 1
         _cold_profile_start_cooldown_until = time.monotonic() + _COLD_PROFILE_START_COOLDOWN_SEC
         try:
             webmanager_client.start_server(_last_known_active_profile)
+            _cold_profile_started_at = time.monotonic()
             _mb_log(
                 f"Web Manager profile '{_last_known_active_profile}' wasn't running - started it "
                 "automatically (it was running before a restart/reboot)."
@@ -6339,6 +6418,7 @@ class Handler(BaseHTTPRequestHandler):
                     # only meaningful together, so the frontend can name the
                     # profile in its notice.
                     "cold_profile_start_gave_up": _cold_profile_start_gave_up,
+                    "cold_profile_client_unreachable": _cold_profile_client_unreachable,
                     "last_known_active_profile": _last_known_active_profile,
                     # Found live (2026-09-13): missing here the whole time -
                     # every "/state says X is None" diagnostic read during

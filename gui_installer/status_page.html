@@ -7304,12 +7304,14 @@ function applyPifinderServiceNotice(remote) {
 // a few failed attempts rather than retrying forever; this is that
 // escalation surfaced where it's actually visible, not just buried in
 // the Mount Bridge log.
-function applyColdProfileStartNotice(gaveUp, profile) {
+function applyColdProfileStartNotice(gaveUp, profile, clientAway) {
   const banner = document.getElementById('cc-cold-profile-notice-banner');
   const text = document.getElementById('cc-cold-profile-notice-text');
   if (!banner || !text) return;
   banner.style.display = gaveUp ? 'flex' : 'none';
-  text.textContent = gaveUp
+  text.textContent = gaveUp && clientAway
+    ? `PiFinder Client ${clientAway} does not answer. "${profile}" starts again when it does.`
+    : gaveUp
     ? `Could not auto-start Web Manager profile "${profile}" - open the Web Manager to check what's wrong, or try One-Click Setup below.`
     : '';
 }
@@ -7321,7 +7323,7 @@ async function pollPifinderServiceNotice() {
     applyPifinderServiceNotice(data.pifinder_service_auto_stopped_for_remote);
     applyHostGuardNotice(data.pifinder_host_guard);
     applyIndiserverHungNotice(data.indiserver_hung);
-    applyColdProfileStartNotice(data.cold_profile_start_gave_up, data.last_known_active_profile);
+    applyColdProfileStartNotice(data.cold_profile_start_gave_up, data.last_known_active_profile, data.cold_profile_client_unreachable);
   } catch (e) {
     // transient poll failure - leave the current banner as-is, next tick retries
   }
@@ -8650,7 +8652,7 @@ async function init() {
   applyPifinderServiceNotice(data.pifinder_service_auto_stopped_for_remote);
   applyHostGuardNotice(data.pifinder_host_guard);
   applyIndiserverHungNotice(data.indiserver_hung);
-  applyColdProfileStartNotice(data.cold_profile_start_gave_up, data.last_known_active_profile);
+  applyColdProfileStartNotice(data.cold_profile_start_gave_up, data.last_known_active_profile, data.cold_profile_client_unreachable);
   if (data.sim_mismatch_ever_resolved === true) simMismatchEverResolved = true;
   _simMismatchStateKnown = true;
   renderNoSolveBanner();
