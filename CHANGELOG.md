@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file. Format loosely 
 
 ## [Unreleased]
 
+### Fixed
+
+- A Control Host with its PiFinder Client switched off no longer restarts the INDI profile every 30 s without end: after three starts that did not last, the Control Center stops, says that the client does not answer, and starts the profile again once it does ([#905](https://github.com/apos/PiFinder_Stellarmate/issues/905)).
+
 ## [3.9.0] - 2026-12-31
 
 ### Added
